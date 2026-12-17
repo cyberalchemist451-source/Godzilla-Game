@@ -54,6 +54,10 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.sprintIntensity = 0;
       this.simTime = 0;
       this.tailWhipTimer = 0;
+      this.tailWhipDuration = 0.50;
+      this.tailSpinOffset = 0;
+      this.tailSpinActive = false;
+      this.pendingSweep = null;
       this.wingGaleTimer = 0;
       this.wingGaleDuration = 0.62;
       this.quakeTimer = 0;
@@ -227,7 +231,39 @@ window.Kaiju3D.KaijuRegistry = (function () {
       if (!this.activeBeam) {
         this.energy = Math.min(this.maxEnergy, this.energy + (this.def.stats.energyRegen ?? 15) * dt);
       }
-      if (this.tailWhipTimer > 0) this.tailWhipTimer = Math.max(0, this.tailWhipTimer - dt);
+      if (this.tailWhipTimer > 0) {
+        this.tailWhipTimer = Math.max(0, this.tailWhipTimer - dt);
+        if (this.tailSpinActive) {
+          const dur = this.tailWhipDuration || 0.92;
+          const p = Math.max(0, Math.min(1, 1 - this.tailWhipTimer / dur));
+          const dir = this.tailSide || 1;
+          const smooth = (t) => t * t * (3 - 2 * t);
+          if (p < 0.25) {
+            this.tailSpinOffset = -dir * smooth(p / 0.25) * 0.52;
+          } else if (p < 0.78) {
+            const sp = smooth((p - 0.25) / 0.53);
+            this.tailSpinOffset = dir * (-0.52 + sp * (Math.PI * 2 + 0.64));
+          } else {
+            const st = smooth((p - 0.78) / 0.22);
+            this.tailSpinOffset = dir * (Math.PI * 2 + 0.12 * (1 - st));
+          }
+          if (this.tailWhipTimer === 0) {
+            this.tailSpinOffset = 0;
+            this.tailSpinActive = false;
+          }
+        }
+      } else {
+        this.tailSpinOffset = 0;
+        this.tailSpinActive = false;
+      }
+      if (this.pendingSweep) {
+        this.pendingSweep.delay -= dt;
+        if (this.pendingSweep.delay <= 0) {
+          const pendingS = this.pendingSweep;
+          this.pendingSweep = null;
+          window.Kaiju3D.Abilities.executeTailSweep(this, pendingS, world);
+        }
+      }
       if (this.wingGaleTimer > 0) this.wingGaleTimer = Math.max(0, this.wingGaleTimer - dt);
       if (this.quakeTimer > 0) this.quakeTimer = Math.max(0, this.quakeTimer - dt);
       if (this.clawTimer > 0) {
@@ -414,7 +450,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
         this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 10));
         this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 10));
 
-        if (!this.activeBeam && this.clawTimer <= 0) {
+        if (!this.activeBeam && this.clawTimer <= 0 && !this.tailSpinActive) {
           const moveYaw = Math.atan2(mx, mz);
           this.yaw = MathUtil.turnTowards(this.yaw, moveYaw, 5.6 * dt, 9, dt);
         }
@@ -632,35 +668,50 @@ window.Kaiju3D.KaijuRegistry = (function () {
     _updateTail(dt) {
       const baseDist = this.radius * 0.52;
       const tailBaseY = this.def.stats.tailBaseY ?? 17;
-      let anchorX = this.x - Math.sin(this.yaw) * baseDist;
+      const bodySpinYaw = this.yaw + (this.tailSpinActive ? this.tailSpinOffset : 0);
+      let anchorX = this.x - Math.sin(bodySpinYaw) * baseDist;
       let anchorY = this.y + tailBaseY;
-      let anchorZ = this.z - Math.cos(this.yaw) * baseDist;
+      let anchorZ = this.z - Math.cos(bodySpinYaw) * baseDist;
 
-      const whipDuration = this.def.abilities.sweep?.animDuration ?? 0.34;
+      const whipDuration = this.tailWhipDuration || this.def.abilities.sweep?.animDuration || 0.34;
       const isWhipping = this.tailWhipTimer > 0;
       const whipProgress = isWhipping ? 1 - this.tailWhipTimer / whipDuration : 0;
       const tailDir = this.tailSide || 1;
       let whipOffset = 0;
+      let spinVel = 0;
       if (isWhipping) {
-        if (whipProgress < 0.28) {
-          whipOffset = -tailDir * Math.sin((whipProgress / 0.28) * Math.PI * 0.5) * 0.85;
+        if (this.tailSpinActive) {
+          if (whipProgress < 0.25) {
+            const w = Math.sin((whipProgress / 0.25) * Math.PI * 0.5);
+            whipOffset = tailDir * w * 0.38;
+          } else if (whipProgress < 0.78) {
+            spinVel = Math.sin(((whipProgress - 0.25) / 0.53) * Math.PI);
+            whipOffset = -tailDir * spinVel * 0.55;
+          } else {
+            const settle = 1 - (whipProgress - 0.78) / 0.22;
+            whipOffset = -tailDir * settle * 0.14;
+          }
+        } else if (whipProgress < 0.28) {
+          whipOffset = -tailDir * Math.sin((whipProgress / 0.28) * Math.PI * 0.5) * 0.65;
         } else {
-          whipOffset = tailDir * Math.sin(((whipProgress - 0.28) / 0.72) * Math.PI) * 2.55;
+          whipOffset = tailDir * Math.sin(((whipProgress - 0.28) / 0.72) * Math.PI) * 1.85;
         }
       }
 
       for (let i = 0; i < this.tail.length; i++) {
         const seg = this.tail[i];
         const t = i / this.tail.length;
-        const sway = Math.sin(this.walkPhase - i * 0.38) * (0.09 + t * 0.16);
-        const desiredYaw = this.yaw + Math.PI + sway + whipOffset * (0.85 + t * 0.55);
+        const sway = Math.sin(this.walkPhase - i * 0.38) * (0.09 + t * 0.16) * (this.tailSpinActive ? 0.2 : 1);
+        const curveFactor = this.tailSpinActive ? (0.45 + t * 0.72) : (0.85 + t * 0.45);
+        const desiredYaw = bodySpinYaw + Math.PI + sway + whipOffset * curveFactor;
         const targetX = anchorX + Math.sin(desiredYaw) * this.tailSegLength;
         const targetZ = anchorZ + Math.cos(desiredYaw) * this.tailSegLength;
-        const targetY = this.y + tailBaseY * (1 - t * 0.72) + Math.sin(this.walkPhase - i * 0.35) * 1.6;
+        const spinLift = this.tailSpinActive ? spinVel * t * 14 : 0;
+        const targetY = this.y + tailBaseY * (1 - t * 0.72) + spinLift + Math.sin(this.walkPhase - i * 0.35) * 1.6;
 
-        const followRate = isWhipping ? 30 : 14;
+        const followRate = this.tailSpinActive ? 22 : (isWhipping ? 20 : 14);
         seg.x += (targetX - seg.x) * Math.min(1, dt * followRate);
-        seg.y += (targetY - seg.y) * Math.min(1, dt * 12);
+        seg.y += (targetY - seg.y) * Math.min(1, dt * 14);
         seg.z += (targetZ - seg.z) * Math.min(1, dt * followRate);
 
         const dx = seg.x - anchorX;

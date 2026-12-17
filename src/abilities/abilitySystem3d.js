@@ -405,13 +405,28 @@ window.Kaiju3D.Abilities = (function () {
     }
 
     if (ability.kind === 'sweep') {
+      kaiju.tailSide = -(kaiju.tailSide || 1);
+      const dur = ability.animDuration ?? 0.34;
+      kaiju.tailWhipDuration = dur;
+      kaiju.tailWhipTimer = dur;
+
+      if (ability.spinSweep) {
+        kaiju.tailSpinActive = true;
+        kaiju.tailSpinOffset = 0;
+        vfx.addShake(3.2, 0.16);
+        kaiju.pendingSweep = {
+          delay: dur * 0.34,
+          ability,
+          tailSide: kaiju.tailSide
+        };
+        return;
+      }
+
       const originYaw = kaiju.yaw + Math.PI;
       const halfArc = (ability.arcRadians ?? Math.PI * 1.45) * 0.5;
       const range = ability.range ?? 145;
       const vReach = ability.verticalReach ?? 45;
 
-      kaiju.tailSide = -(kaiju.tailSide || 1);
-      kaiju.tailWhipTimer = ability.animDuration ?? 0.34;
       vfx.addShake(ability.shake ?? 8, 0.25);
       if (world.sfx) world.sfx.playTailSwipe();
 
@@ -472,6 +487,41 @@ window.Kaiju3D.Abilities = (function () {
       kaiju.roarWaveTimer = 0.08;
       vfx.addShake(ability.shake ?? 4.5, 1.05);
       if (world.sfx) world.sfx.playRoar(kaiju.id);
+    }
+  }
+
+  function executeTailSweep(kaiju, pending, world) {
+    const { city, vfx } = world;
+    const ability = pending.ability;
+    const originYaw = kaiju.yaw;
+    const halfArc = (ability.arcRadians ?? Math.PI * 1.45) * 0.5;
+    const range = ability.range ?? 270;
+    const vReach = ability.verticalReach ?? 110;
+    const gc = ability.glowRgb ?? [0.34, 0.81, 0.88];
+
+    vfx.addShake(ability.shake ?? 11.5, 0.34);
+    if (world.sfx) world.sfx.playTailSwipe();
+
+    const fwdX = Math.sin(originYaw);
+    const fwdZ = Math.cos(originYaw);
+    vfx.spawnSlashArc({
+      x: kaiju.x + fwdX * 18,
+      y: kaiju.y + (kaiju.def.stats.sweepHeight ?? 38),
+      z: kaiju.z + fwdZ * 18,
+      yaw: originYaw,
+      arcSpread: halfArc * 1.85,
+      radius: range * 0.78,
+      clawCount: 1,
+      r: gc[0], g: gc[1], b: gc[2],
+      life: 0.38
+    });
+    vfx.spawnShockwave(kaiju.x + fwdX * 64, kaiju.y + 12, kaiju.z + fwdZ * 64, range * 1.05, gc[0], gc[1], gc[2], 0.38);
+    city.damageInCone3D(kaiju.x, kaiju.y, kaiju.z, originYaw, halfArc, range, vReach, ability.damage ?? 170, vfx);
+    if (world.junior) {
+      world.junior.applyConeAttack(kaiju.x, kaiju.y, kaiju.z, originYaw, halfArc, range, vReach, ability.damage ?? 170, 520, 170, 0.90, world);
+    }
+    if (world.military) {
+      world.military.destroyInCone3D(kaiju.x, kaiju.y + 48, kaiju.z, originYaw, halfArc, range + 35, 140, world);
     }
   }
 
@@ -1447,5 +1497,5 @@ window.Kaiju3D.Abilities = (function () {
     pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 1.15, baseRad * 1.15, baseRad * 1.15, cc[0], cc[1], cc[2], 0.78, 2.0);
   }
 
-  return { triggerAbility, runAbility, updateSpecialAbilities3D, executeMeleeBash, renderActiveBeam3D };
+  return { triggerAbility, runAbility, updateSpecialAbilities3D, executeMeleeBash, executeTailSweep, renderActiveBeam3D };
 })();

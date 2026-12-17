@@ -255,18 +255,19 @@ window.Kaiju3D = window.Kaiju3D || {};
       },
       sweep: {
         kind: 'sweep',
+        spinSweep: true,
         key: 'T',
         id: 'tail-swipe',
         name: 'Tail Swipe',
-        description: 'Whip the colossal 18-segment Toho tail in a wide arc to obliterate surrounding structures.',
+        description: 'Coil back and unleash a sweeping 360° pivot spin that whips the colossal tail directly in front of Godzilla.',
         cooldown: 1.7,
         energyCost: 18,
-        animDuration: 0.48,
-        arcRadians: Math.PI * 1.48,
-        range: 250,
-        verticalReach: 95,
-        damage: 150,
-        shake: 10,
+        animDuration: 0.92,
+        arcRadians: Math.PI * 1.45,
+        range: 270,
+        verticalReach: 110,
+        damage: 170,
+        shake: 11.5,
         glowRgb: [0.34, 0.81, 0.88]
       },
       melee: {
@@ -324,13 +325,20 @@ window.Kaiju3D = window.Kaiju3D || {};
         : (beamRatio > 0.60 ? Math.min(1, (beamRatio - 0.60) / 0.36) : 0);
       const beamBrace = beamBraceRaw * beamBraceRaw * (3 - 2 * beamBraceRaw);
 
+      // Dynamic 360° tail-spin stance: coil low into a smooth sweeping pivot
+      const spinYaw = kaiju.tailSpinActive ? (kaiju.tailSpinOffset || 0) : 0;
+      const spinProg = (kaiju.tailSpinActive && kaiju.tailWhipTimer > 0)
+        ? 1 - kaiju.tailWhipTimer / (kaiju.tailWhipDuration || 0.92)
+        : 0;
+      const spinAmt = spinProg > 0 ? Math.sin(spinProg * Math.PI) : 0;
+
       // Whole-body organic weight shift: body settles down onto planted foot at each strike (pi/2, 3pi/2) & sways cleanly over stance leg
       const sprintInt = kaiju.sprintIntensity || 0;
-      const lateralSway = -stride * 4.4 * S * (1 - beamBrace * 0.55);
+      const lateralSway = -stride * 4.4 * S * (1 - beamBrace * 0.55 - spinAmt * 0.65);
       const strikeSettle = Math.pow(Math.abs(rawStride), 1.6);
-      const verticalHeave = (((1 - strikeSettle * 2.0) * 2.1 - 0.3) * walkInt - beamBrace * 2.2 - sprintInt * 1.6) * S;
-      const walkRoll = stride * 0.056 * (1 - beamBrace * 0.4);
-      const walkPitch = strikeSettle * 0.042 * walkInt + sprintInt * 0.26 - beamGather * 0.08 + beamBrace * 0.16;
+      const verticalHeave = (((1 - strikeSettle * 2.0) * 2.1 - 0.3) * walkInt - beamBrace * 2.2 - sprintInt * 1.6 - spinAmt * 2.6) * S;
+      const walkRoll = stride * 0.056 * (1 - beamBrace * 0.4) - (kaiju.tailSide || 1) * spinAmt * 0.07;
+      const walkPitch = strikeSettle * 0.042 * walkInt + sprintInt * 0.26 - beamGather * 0.08 + beamBrace * 0.16 + spinAmt * 0.12;
       const walkTwist = -stride * 0.085 * (1 - beamBrace * 0.5);
 
       const leftPose = computeArmPose(kaiju, -1, roarAmt, stride, walkInt, beamGather, beamBrace, sprintInt);
@@ -338,10 +346,11 @@ window.Kaiju3D = window.Kaiju3D || {};
       const activeArmLunge = kaiju.clawTimer > 0
         ? (kaiju.clawSide === -1 ? leftPose.lungeAmt : rightPose.lungeAmt) * (-kaiju.clawSide * 0.24)
         : 0;
-      const bodyYaw = kaiju.yaw + activeArmLunge + walkTwist;
+      const visualYaw = kaiju.yaw + spinYaw;
+      const bodyYaw = visualYaw + activeArmLunge + walkTwist;
 
-      const kSin = Math.sin(kaiju.yaw);
-      const kCos = Math.cos(kaiju.yaw);
+      const kSin = Math.sin(visualYaw);
+      const kCos = Math.cos(visualYaw);
       const kRightX = kCos;
       const kRightZ = -kSin;
 
@@ -389,8 +398,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const rightSwingFrac = Math.pow(Math.max(0, -swingVel), 0.78) * walkInt;
       const hipShiftX = kRightX * lateralSway;
       const hipShiftZ = kRightZ * lateralSway;
-      drawTohoLeg(renderer, kaiju, -1, stride, leftSwingFrac, hipShiftX, hipShiftZ, verticalHeave, kaiju.yaw + walkTwist * 0.22);
-      drawTohoLeg(renderer, kaiju, 1, -stride, rightSwingFrac, hipShiftX, hipShiftZ, verticalHeave, kaiju.yaw + walkTwist * 0.22);
+      drawTohoLeg(renderer, kaiju, -1, stride, leftSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22);
+      drawTohoLeg(renderer, kaiju, 1, -stride, rightSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22);
 
       // 4. Movie-accurate Heisei pear torso (slimmed pelvis waist clears hip sockets so thighs never clip body scutes)
       renderer.pushHiSphere(bodyX - sinY * (2.0 * S), baseY + 21.5 * SY, bodyZ - cosY * (2.0 * S), 27.5 * S, 31.0 * SY, 32.5 * S, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.55);
@@ -480,7 +489,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       // 8. Compact angular Toho Heisei Godzilla Head with unified pitched basis (tilts up in inhale windup, points forward in Shift run & breath)
       const HS = S * 0.78;
-      const headYaw = kaiju.yaw + activeArmLunge * 0.6 + walkTwist * 0.35;
+      const headYaw = visualYaw + activeArmLunge * 0.6 + walkTwist * 0.35;
       const headPitch = -roarAmt * 0.34 - beamGather * 0.20 + beamBrace * 0.04 + walkPitch * 0.25 + sprintInt * 0.14;
       const headRoll = walkRoll * 0.35;
       const hSin = Math.sin(headYaw);
