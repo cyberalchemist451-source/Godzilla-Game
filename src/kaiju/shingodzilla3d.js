@@ -147,11 +147,11 @@ window.Kaiju3D = window.Kaiju3D || {};
         kind: 'roar',
         key: 'R',
         id: 'shin-awakening',
-        name: 'Dorsal Awakening',
-        description: 'Part the unhinged jaws and surge purple-crimson radiation along all jagged spines.',
-        cooldown: 2.8,
+        name: 'Agonized Howl',
+        description: 'Lift the scarred neck skyward, part the split jaws, and unleash Shin Godzilla’s haunting pained 2016 howl.',
+        cooldown: 3.0,
         energyCost: 0,
-        animDuration: 2.2,
+        animDuration: 2.65,
         shake: 5.5
       }
     },
@@ -304,7 +304,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       // 3. TOWERING HUNCHED TORSO WITH BLENDED RECESSED CRIMSON CHEST FISSURES
       //    (Charred keloid armor ribs framing a recessed smoldering magma-crimson core)
       // =========================================================================
-      const upperFwd = (beamBrace * 4.0 - beamGather * 3.2 + sprintInt * 4.5) * S;
+      const upperFwd = (beamBrace * 4.0 - beamGather * 3.2 - roarAmt * 4.2 + sprintInt * 4.5) * S;
       const uOffX = rightX * (walkRoll * 14 * S) + sinY * upperFwd;
       const uOffZ = rightZ * (walkRoll * 14 * S) + cosY * upperFwd;
 
@@ -420,20 +420,24 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // =========================================================================
-      // 5. GAUNT FORWARD-PITCHED NECK WITH BLENDED GILL-SLITS & SCARRED THROAT
+      // 5. GAUNT NECK WITH BLENDED GILL-SLITS (Lifts skyward into an agonized howl on Roar!)
       // =========================================================================
-      const headPitch = -roarAmt * 0.28 - beamGather * 0.24 + beamBrace * 0.04 + shinDownTilt * 0.66 + walkPitch * 0.35;
-      const headYaw = bodyYaw;
-      let nx = bodyX + uOffX + sinY * (6.0 * S);
-      let ny = baseY + 46.8 * SY + idleRise;
-      let nz = bodyZ + uOffZ + cosY * (6.0 * S);
+      const howlLift = Math.pow(roarAmt, 0.82);
+      const howlTremor = Math.sin(time * 28) * 0.032 * roarAmt;
+      const headPitch = -howlLift * 0.98 - beamGather * 0.24 + beamBrace * 0.04 + shinDownTilt * 0.66 + walkPitch * 0.35;
+      const headYaw = bodyYaw + howlTremor;
+      let nx = bodyX + uOffX + sinY * ((6.0 - howlLift * 2.2) * S);
+      let ny = baseY + (46.8 + howlLift * 1.8) * SY + idleRise;
+      let nz = bodyZ + uOffZ + cosY * ((6.0 - howlLift * 2.2) * S);
 
+      const neckStepFwd = (1.85 - howlLift * 1.65) * S;
+      const neckStepY = (2.75 + howlLift * 1.08) * SY;
       for (let n = 0; n < 7; n++) {
         const nt = n / 6;
         const nr = (12.4 - nt * 4.8) * S;
-        nx += sinY * (1.85 * S);
-        ny += 2.75 * SY;
-        nz += cosY * (1.85 * S);
+        nx += sinY * neckStepFwd;
+        ny += neckStepY;
+        nz += cosY * neckStepFwd;
 
         // Overlapping charred-black keloid neck rings
         renderer.pushHiSphere(nx, ny, nz, nr, 6.0 * SY, nr * 1.10, hideR, hideG, hideB, 1, SKIN, headYaw);

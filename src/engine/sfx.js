@@ -2263,6 +2263,138 @@ window.Kaiju3D.SFX = (function () {
         return;
       }
 
+      // 2016 Shin Godzilla haunting, pained skyward howl:
+      // Strained 1954/2016 bowed-metal groan breaking into a quivering minor-interval wail & hollow mournful moan
+      if (kaijuId === 'shingodzilla') {
+        const dur = 2.65;
+        this._duckMusic(0.32, 2.25, 0.72);
+
+        const shinBus = ctx.createGain();
+        shinBus.gain.value = 1.0;
+        const ceiling = ctx.createBiquadFilter();
+        ceiling.type = 'lowpass';
+        ceiling.Q.value = 0.75;
+        ceiling.frequency.setValueAtTime(1680, now);
+        ceiling.frequency.exponentialRampToValueAtTime(1280, now + 0.95);
+        ceiling.frequency.exponentialRampToValueAtTime(480, now + dur);
+        ceiling.connect(shinBus);
+        shinBus.connect(out);
+        if (this.sfxHallSend) shinBus.connect(this.sfxHallSend);
+        if (this.roarEchoIn) shinBus.connect(this.roarEchoIn);
+
+        const drive = ctx.createGain();
+        drive.gain.value = 0.44;
+        const shaper = ctx.createWaveShaper();
+        shaper.curve = this.roarCurve;
+        drive.connect(shaper);
+
+        // Dual tortured vocal-tract formants: strained wail formant + deep hollow cavernous howl
+        const wailBp = ctx.createBiquadFilter();
+        wailBp.type = 'bandpass';
+        wailBp.Q.value = 3.1;
+        wailBp.frequency.setValueAtTime(760, now);
+        wailBp.frequency.exponentialRampToValueAtTime(1240, now + 0.44);
+        wailBp.frequency.exponentialRampToValueAtTime(980, now + 1.05);
+        wailBp.frequency.exponentialRampToValueAtTime(340, now + dur);
+
+        const wailG = ctx.createGain();
+        wailG.gain.setValueAtTime(0.001, now);
+        wailG.gain.linearRampToValueAtTime(0.24, now + 0.14);
+        wailG.gain.setValueAtTime(0.22, now + 0.95);
+        wailG.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        const hollowBp = ctx.createBiquadFilter();
+        hollowBp.type = 'bandpass';
+        hollowBp.Q.value = 2.2;
+        hollowBp.frequency.setValueAtTime(310, now);
+        hollowBp.frequency.exponentialRampToValueAtTime(520, now + 0.46);
+        hollowBp.frequency.exponentialRampToValueAtTime(360, now + 1.18);
+        hollowBp.frequency.exponentialRampToValueAtTime(125, now + dur);
+
+        const hollowG = ctx.createGain();
+        hollowG.gain.setValueAtTime(0.001, now);
+        hollowG.gain.linearRampToValueAtTime(0.28, now + 0.18);
+        hollowG.gain.setValueAtTime(0.28, now + 1.10);
+        hollowG.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        shaper.connect(wailBp); wailBp.connect(wailG); wailG.connect(ceiling);
+        shaper.connect(hollowBp); hollowBp.connect(hollowG); hollowG.connect(ceiling);
+
+        // Shuddering agonized vocal-cord tremor LFO (quivering pain break!)
+        const tremor = ctx.createOscillator();
+        const tremorDepth = ctx.createGain();
+        tremor.type = 'sine';
+        tremor.frequency.setValueAtTime(12, now);
+        tremor.frequency.linearRampToValueAtTime(19, now + 0.55);
+        tremor.frequency.exponentialRampToValueAtTime(6.5, now + dur);
+        tremorDepth.gain.setValueAtTime(16, now);
+        tremorDepth.gain.linearRampToValueAtTime(28, now + 0.65);
+        tremorDepth.gain.exponentialRampToValueAtTime(6, now + dur);
+        tremor.connect(tremorDepth);
+        tremor.start(now); tremor.stop(now + dur + 0.05);
+
+        // 3 dissonant bowed-string voices (minor-2nd + stretched tritone) rising into a pained break then collapsing into a hollow moan
+        const voices = [
+          { type: 'sawtooth', gain: 0.92, f: [122, 212, 198, 146, 162, 92, 46] },
+          { type: 'sawtooth', gain: 0.66, f: [130, 226, 214, 155, 174, 98, 49] }, // tragic minor-2nd dissonance!
+          { type: 'triangle', gain: 0.54, f: [184, 318, 292, 218, 240, 138, 69] }
+        ];
+        for (let i = 0; i < voices.length; i++) {
+          const v = voices[i];
+          const osc = ctx.createOscillator();
+          const vg = ctx.createGain();
+          osc.type = v.type;
+          vg.gain.value = v.gain;
+          osc.frequency.setValueAtTime(v.f[0], now);
+          osc.frequency.exponentialRampToValueAtTime(v.f[1], now + 0.42);
+          osc.frequency.exponentialRampToValueAtTime(v.f[2], now + 0.78);
+          osc.frequency.exponentialRampToValueAtTime(v.f[3], now + 0.96); // pained voice-crack dip
+          osc.frequency.exponentialRampToValueAtTime(v.f[4], now + 1.18); // straining cry surge
+          osc.frequency.exponentialRampToValueAtTime(v.f[5], now + 1.88);
+          osc.frequency.exponentialRampToValueAtTime(v.f[6], now + dur);
+          tremorDepth.connect(osc.frequency);
+          osc.connect(vg); vg.connect(drive);
+          osc.start(now); osc.stop(now + dur + 0.05);
+        }
+
+        // Deep mournful sub-bass chest groan
+        const sub = ctx.createOscillator();
+        const subLp = ctx.createBiquadFilter();
+        subLp.type = 'lowpass';
+        subLp.frequency.value = 185;
+        const subG = ctx.createGain();
+        sub.type = 'sawtooth';
+        sub.frequency.setValueAtTime(64, now);
+        sub.frequency.exponentialRampToValueAtTime(86, now + 0.44);
+        sub.frequency.exponentialRampToValueAtTime(62, now + 1.15);
+        sub.frequency.exponentialRampToValueAtTime(26, now + dur);
+        subG.gain.setValueAtTime(0.001, now);
+        subG.gain.linearRampToValueAtTime(0.24, now + 0.16);
+        subG.gain.setValueAtTime(0.24, now + 1.05);
+        subG.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        sub.connect(subLp); subLp.connect(subG); subG.connect(shinBus);
+        sub.start(now); sub.stop(now + dur + 0.05);
+
+        // Ragged wheezing scarred-gill breath rattle
+        const rasp = ctx.createBufferSource();
+        rasp.buffer = this.noiseBuffer;
+        rasp.loop = true;
+        const raspBp = ctx.createBiquadFilter();
+        raspBp.type = 'bandpass';
+        raspBp.Q.value = 2.0;
+        raspBp.frequency.setValueAtTime(480, now);
+        raspBp.frequency.exponentialRampToValueAtTime(720, now + 0.48);
+        raspBp.frequency.exponentialRampToValueAtTime(175, now + dur);
+        const raspG = ctx.createGain();
+        raspG.gain.setValueAtTime(0.001, now);
+        raspG.gain.linearRampToValueAtTime(0.15, now + 0.12);
+        raspG.gain.setValueAtTime(0.14, now + 1.00);
+        raspG.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        rasp.connect(raspBp); raspBp.connect(raspG); raspG.connect(shinBus);
+        rasp.start(now, Math.random() * 0.8); rasp.stop(now + dur + 0.05);
+        return;
+      }
+
       const dur = 2.45;
       this._duckMusic(0.36, 2.05, 0.65);
 
