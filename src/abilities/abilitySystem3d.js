@@ -1,0 +1,1147 @@
+window.Kaiju3D = window.Kaiju3D || {};
+
+window.Kaiju3D.Abilities = (function () {
+  const MathUtil = window.Kaiju3D.Math;
+
+  function triggerAbility(kaiju, slotKey, ability, world) {
+    const { city, vfx } = world;
+
+    if (typeof ability.onTrigger === 'function') {
+      ability.onTrigger(kaiju, ability, world);
+      return;
+    }
+
+    if (ability.kind === 'beam') {
+      const idleSinceBeam = kaiju.simTime - (kaiju.lastBeamEndedAt ?? -999);
+      const isEscalating = Boolean(ability.escalatingCooldown && idleSinceBeam >= ability.escalatingCooldown);
+      const fireDuration = isEscalating
+        ? (ability.escalateFireDuration ?? 4.25)
+        : (ability.fireDuration ?? 2.45);
+      kaiju.activeBeam = {
+        slotKey,
+        ability,
+        elapsed: 0,
+        chargeDuration: ability.chargeDuration ?? 0.26,
+        fireDuration,
+        isEscalating,
+        smokeEnd: isEscalating ? 0.65 : 0.16,
+        laserStart: isEscalating ? 1.37 : 0.34,
+        shinStage: 'charge',
+        shinDownTilt: 0,
+        tickTimer: 0,
+        soundFired: false,
+        sx: kaiju.x, sy: kaiju.y + 38, sz: kaiju.z,
+        ex: world.aim.x, ey: world.aim.y, ez: world.aim.z
+      };
+      kaiju.beamTargetYaw = Math.atan2(world.aim.x - kaiju.x, world.aim.z - kaiju.z);
+      vfx.addShake(3, 0.2);
+      if (world.sfx) world.sfx.playBeamCharge(kaiju.activeBeam.chargeDuration, ability.beamStyle || 'atomic');
+      return;
+    }
+
+    if (ability.kind === 'dorsalRays') {
+      const range = ability.range ?? 360;
+      const vReach = ability.verticalReach ?? 260;
+      const damage = ability.damage ?? 185;
+      const duration = ability.duration ?? 1.20;
+      const gc = ability.glowRgb ?? [0.56, 0.04, 1.0];
+
+      // 1. Vaporize ALL aircraft across the sky & blast ground units in radiating radius
+      const killedPlanes = [];
+      if (world.military && typeof world.military.clearAllAircraft3D === 'function') {
+        world.military.clearAllAircraft3D(world, killedPlanes);
+      }
+      if (world.military) {
+        world.military.destroyInRadius3D(kaiju.x, kaiju.y + 45, kaiju.z, range, vReach, world);
+      }
+
+      // 2. Radiating photon blast around Shin Godzilla's body
+      city.damageInCone3D(kaiju.x, kaiju.y, kaiju.z, kaiju.yaw, Math.PI, range, vReach, damage, vfx);
+      vfx.addShake(ability.shake ?? 11.5, 0.48);
+      vfx.spawnShockwave(kaiju.x, kaiju.y + 42, kaiju.z, range, gc[0], gc[1], gc[2], 0.56);
+      vfx.spawnShockwave(kaiju.x, kaiju.y + 18, kaiju.z, range * 0.85, 0.94, 0.65, 1.0, 0.38);
+      for (let s = 0; s < 24; s++) {
+        const ang = (s / 24) * Math.PI * 2 + Math.random() * 0.2;
+        const spd = 280 + Math.random() * 240;
+        vfx.spawnParticle({
+          x: kaiju.x + Math.cos(ang) * 26,
+          y: kaiju.y + 38 + Math.random() * 48,
+          z: kaiju.z + Math.sin(ang) * 26,
+          vx: Math.cos(ang) * spd,
+          vy: 45 + Math.random() * 140,
+          vz: Math.sin(ang) * spd,
+          gravity: 25,
+          size: 8 + Math.random() * 6,
+          endSize: 2,
+          r: gc[0], g: gc[1], b: 1.0, a: 0.95, emissive: 1,
+          life: 0.38 + Math.random() * 0.22
+        });
+      }
+      if (world.sfx && typeof world.sfx.playDorsalRays === 'function') {
+        world.sfx.playDorsalRays();
+      } else if (world.sfx) {
+        world.sfx.playBeamFire(0.95, 'shinLaser');
+      }
+
+      // 3. Build slicing dorsal spine beam array (direct locks on every downed aircraft + 18 sweeping 360° sky beams)
+      const rays = [];
+      for (let p = 0; p < killedPlanes.length; p++) {
+        const targetPos = killedPlanes[p];
+        rays.push({
+          spineIdx: p % 12,
+          targetPos,
+          az: Math.atan2(targetPos.x - kaiju.x, targetPos.z - kaiju.z),
+          elevStart: 0.35,
+          elevSweep: 0.22,
+          len: Math.hypot(targetPos.x - kaiju.x, targetPos.y - (kaiju.y + 95), targetPos.z - kaiju.z) + 40
+        });
+      }
+      const rayCount = 18;
+      for (let r = 0; r < rayCount; r++) {
+        const baseAz = (r / rayCount) * Math.PI * 2 + (r % 2) * 0.14;
+        rays.push({
+          spineIdx: r % 12,
+          targetPos: null,
+          az: baseAz,
+          elevStart: 0.22 + (r % 4) * 0.26,
+          elevSweep: 0.65 * (r % 2 === 0 ? 1 : -0.75),
+          len: 520 + (r % 3) * 140
+        });
+      }
+      kaiju.activeDorsalRays = { elapsed: 0, duration, rays };
+      return;
+    }
+
+    if (ability.kind === 'weaponsSalvo') {
+      const range = ability.range ?? 420;
+      const vReach = ability.verticalReach ?? 220;
+      const duration = ability.duration ?? 0.95;
+      const damage = ability.damage ?? 195;
+
+      // Gather priority targets (nearby standing buildings + active ground/air military)
+      const candTargets = [];
+      if (world.military && world.military.units) {
+        for (let i = 0; i < world.military.units.length; i++) {
+          const u = world.military.units[i];
+          if (!u.active) continue;
+          if (MathUtil.dist2D(kaiju.x, kaiju.z, u.x, u.z) <= range * 1.35) {
+            candTargets.push({ x: u.x, y: u.kind === 'plane' ? u.y : 10, z: u.z, unit: u });
+          }
+        }
+      }
+      const nearBuildings = city.queryRect ? city.queryRect(kaiju.x, kaiju.z, range) : city.buildings;
+      for (let i = 0; i < nearBuildings.length; i++) {
+        const b = nearBuildings[i];
+        if (b.destroyed) continue;
+        if (MathUtil.dist2D(kaiju.x, kaiju.z, b.cx, b.cz) <= range) {
+          candTargets.push({ x: b.cx, y: Math.max(16, city.getCurrentHeight(b) * 0.55), z: b.cz, building: b });
+        }
+      }
+
+      const aimYaw = Math.atan2(world.aim.x - kaiju.x, world.aim.z - kaiju.z);
+      const missiles = [];
+      const missileCount = 10;
+      for (let m = 0; m < missileCount; m++) {
+        const launchAt = (m % 5) * 0.085;
+        const flightDur = 0.36 + (m % 3) * 0.06;
+        let tgt;
+        if (candTargets.length > 0) {
+          const pick = candTargets[m % candTargets.length];
+          tgt = { x: pick.x + (Math.random() - 0.5) * 14, y: pick.y, z: pick.z + (Math.random() - 0.5) * 14 };
+        } else {
+          const spreadYaw = aimYaw + ((m / (missileCount - 1)) - 0.5) * 2.4;
+          const dist = 190 + (m % 3) * 70;
+          tgt = { x: kaiju.x + Math.sin(spreadYaw) * dist, y: 12, z: kaiju.z + Math.cos(spreadYaw) * dist };
+        }
+        missiles.push({
+          podIdx: m % 2,
+          launchAt,
+          flightDur,
+          detonated: false,
+          tx: tgt.x,
+          ty: tgt.y,
+          tz: tgt.z,
+          arcHeight: 42 + (m % 3) * 18,
+          dmg: Math.round(damage * 0.24)
+        });
+      }
+
+      // Twin eye-lasers + immediate shock & rotary plasma cannon burst damage
+      const bolts = [];
+      for (let b = 0; b < 14; b++) {
+        const bAt = 0.04 + b * 0.052;
+        const bYaw = aimYaw + (Math.sin(b * 2.1) * 1.15);
+        const dist = 220 + (b % 4) * 55;
+        bolts.push({
+          handIdx: b % 2,
+          startAt: bAt,
+          endAt: bAt + 0.16,
+          tx: kaiju.x + Math.sin(bYaw) * dist,
+          ty: 18 + (b % 3) * 22,
+          tz: kaiju.z + Math.cos(bYaw) * dist,
+          hitDone: false
+        });
+      }
+
+      vfx.addShake(ability.shake ?? 11, 0.45);
+      vfx.spawnShockwave(kaiju.x, kaiju.y + 32, kaiju.z, range * 0.72, 1.0, 0.58, 0.16, 0.36);
+      city.damageInCone3D(kaiju.x, kaiju.y, kaiju.z, aimYaw, Math.PI * 0.72, range * 0.75, vReach, damage * 0.35, vfx);
+      if (world.military) {
+        world.military.destroyInCone3D(kaiju.x, kaiju.y + 60, kaiju.z, aimYaw, Math.PI * 0.85, range, vReach, world);
+      }
+      if (world.sfx && typeof world.sfx.playAllWeaponsSalvo === 'function') {
+        world.sfx.playAllWeaponsSalvo();
+      } else if (world.sfx) {
+        world.sfx.playBeamFire(0.85, 'laser');
+      }
+
+      kaiju.activeWeaponsSalvo = {
+        elapsed: 0,
+        duration,
+        aimYaw,
+        missiles,
+        bolts
+      };
+      return;
+    }
+
+    if (ability.kind === 'sweep') {
+      const originYaw = kaiju.yaw + Math.PI;
+      const halfArc = (ability.arcRadians ?? Math.PI * 1.45) * 0.5;
+      const range = ability.range ?? 145;
+      const vReach = ability.verticalReach ?? 45;
+
+      kaiju.tailSide = -(kaiju.tailSide || 1);
+      kaiju.tailWhipTimer = ability.animDuration ?? 0.34;
+      vfx.addShake(ability.shake ?? 8, 0.25);
+      if (world.sfx) world.sfx.playTailSwipe();
+
+      const gc = ability.glowRgb ?? [0.34, 0.81, 0.88];
+      vfx.spawnSlashArc({
+        x: kaiju.x,
+        y: kaiju.y + (kaiju.def.stats.sweepHeight ?? 28),
+        z: kaiju.z,
+        yaw: originYaw + kaiju.tailSide * 0.25,
+        arcSpread: halfArc * 2,
+        radius: range * 0.72,
+        clawCount: 1,
+        r: gc[0], g: gc[1], b: gc[2],
+        life: 0.28
+      });
+      vfx.spawnShockwave(kaiju.x, kaiju.y + 8, kaiju.z, range, gc[0], gc[1], gc[2], 0.3);
+      city.damageInCone3D(kaiju.x, kaiju.y, kaiju.z, originYaw, halfArc, range, vReach, ability.damage ?? 95, vfx);
+      if (world.military) {
+        world.military.destroyInCone3D(kaiju.x, kaiju.y + 48, kaiju.z, originYaw, halfArc, range + 25, 130, world);
+      }
+      return;
+    }
+
+    if (ability.kind === 'melee') {
+      const aimYaw = Math.atan2(world.aim.x - kaiju.x, world.aim.z - kaiju.z);
+      const totalDur = ability.animDuration ?? 0.44;
+      const windUpRatio = ability.windUpRatio ?? 0.36;
+      const turnGap = MathUtil.angleDiff(kaiju.yaw, aimYaw);
+      const extraTurnDur = Math.min(0.24, Math.max(0, (turnGap - 0.35) / 10.5));
+      const stretchedDur = totalDur + extraTurnDur;
+      kaiju.clawTimer = stretchedDur;
+      kaiju.clawDuration = stretchedDur;
+      kaiju.clawSide *= -1;
+      kaiju.biteSeq = ((kaiju.biteSeq ?? 2) + 1) % 3;
+      const headCycle = [0, 2, 1]; // Left -> Right -> Center head alternating strike order
+      kaiju.meleeHeadIndex = headCycle[kaiju.biteSeq];
+      if (kaiju.def && kaiju.def.abilities?.beam?.beamCount > 1) {
+        kaiju.clawSide = kaiju.meleeHeadIndex === 0 ? -1 : kaiju.meleeHeadIndex === 2 ? 1 : kaiju.clawSide;
+      }
+      kaiju.meleeTargetYaw = aimYaw;
+
+      // Schedule bash impact after wind-up (giving body time to turn smoothly toward cursor)
+      kaiju.pendingMelee = {
+        delay: totalDur * windUpRatio + extraTurnDur,
+        ability,
+        aimYaw
+      };
+      return;
+    }
+
+    if (ability.kind === 'roar') {
+      const dur = ability.animDuration ?? 1.4;
+      kaiju.roarTimer = dur;
+      kaiju.roarDuration = dur;
+      kaiju.roarWaveTimer = 0.08;
+      vfx.addShake(ability.shake ?? 4.5, 1.05);
+      if (world.sfx) world.sfx.playRoar(kaiju.id);
+    }
+  }
+
+  function executeMeleeBash(kaiju, pending, world) {
+    const { city, vfx } = world;
+    const ability = pending.ability;
+    const aimYaw = pending.aimYaw;
+    const range = ability.range ?? 195;
+    const halfArc = (ability.arcRadians ?? 1.38) * 0.5;
+    const vReach = ability.verticalReach ?? 115;
+
+    const fwdX = Math.sin(aimYaw);
+    const fwdZ = Math.cos(aimYaw);
+    const rightX = fwdZ;
+    const rightZ = -fwdX;
+
+    kaiju.vx += fwdX * (ability.lungeSpeed ?? 95);
+    kaiju.vz += fwdZ * (ability.lungeSpeed ?? 95);
+
+    const hitBuildings = [];
+    const hits = city.damageInCone3D(kaiju.x, kaiju.y, kaiju.z, aimYaw, halfArc, range, vReach, ability.damage ?? 165, vfx, hitBuildings);
+    const militaryHits = world.military
+      ? world.military.destroyInCone3D(kaiju.x, kaiju.y + 82, kaiju.z, aimYaw, halfArc, range + 25, 120, world)
+      : 0;
+
+    if (hits > 0 || militaryHits > 0 || ability.meleeStyle === 'laserHorn') {
+      if (ability.meleeStyle === 'laserHorn') {
+        const gc = ability.glowRgb ?? [1.0, 0.78, 0.18];
+        kaiju.activeHornSlash = {
+          elapsed: 0,
+          duration: 0.24,
+          aimYaw,
+          sideSign: kaiju.clawSide || 1,
+          range: range + 35,
+          coreRgb: ability.coreRgb ?? [1.0, 0.98, 0.85],
+          glowRgb: gc
+        };
+        vfx.addShake((ability.shake ?? 7.0) * (hits > 0 ? 1.2 : 0.7), 0.24);
+        vfx.spawnSlashArc({
+          x: kaiju.x,
+          y: kaiju.y + (kaiju.def.stats.mouthHeight ?? 138),
+          z: kaiju.z,
+          yaw: aimYaw,
+          arcSpread: halfArc * 2.1,
+          radius: range * 0.92,
+          clawCount: 1,
+          r: gc[0], g: gc[1], b: gc[2],
+          life: 0.26
+        });
+        if (world.sfx && typeof world.sfx.playLaserHorn === 'function') {
+          world.sfx.playLaserHorn(hits > 0);
+        } else if (world.sfx) {
+          world.sfx.playClawSlash(hits > 0);
+        }
+      } else {
+        vfx.addShake((ability.shake ?? 6.5) * 1.15, 0.25);
+        if (world.sfx) world.sfx.playClawSlash(true);
+      }
+
+      if (hits > 0) {
+        // Trajectory of the sweeping arm/horn knocks rubble & dust chunks along the swing vector on contact
+        const acrossSign = -(kaiju.clawSide || 1);
+        const trajX = fwdX * 0.76 + rightX * acrossSign * 0.65;
+        const trajZ = fwdZ * 0.76 + rightZ * acrossSign * 0.65;
+        const maxBuildings = Math.min(hitBuildings.length, 3);
+        const chunksPerHit = maxBuildings > 1 ? 6 : 9;
+
+        for (let h = 0; h < maxBuildings; h++) {
+          const b = hitBuildings[h];
+          const bHeight = city.getCurrentHeight(b);
+          const impactY = Math.min(bHeight * 0.8, kaiju.y + (kaiju.def.stats.meleeHeight ?? 84));
+          const wallRgb = b.wallColor || [0.46, 0.48, 0.52];
+
+          for (let p = 0; p < chunksPerHit; p++) {
+            const isDust = p % 4 === 0;
+            const speed = (175 + Math.random() * 195) * (isDust ? 0.62 : 1.0);
+            const spread = (Math.random() - 0.5) * 115;
+            vfx.spawnParticle({
+              x: b.cx + (Math.random() - 0.5) * (b.w * 0.45),
+              y: Math.max(8, impactY + (Math.random() - 0.5) * 26),
+              z: b.cz + (Math.random() - 0.5) * (b.d * 0.45),
+              vx: trajX * speed - trajZ * spread,
+              vy: (isDust ? 45 : 95) + Math.random() * 130,
+              vz: trajZ * speed + trajX * spread,
+              gravity: isDust ? -20 : 360,
+              size: isDust ? 16 : 6.5 + Math.random() * 5.5,
+              endSize: isDust ? 30 : 3.5,
+              r: isDust ? 0.46 : wallRgb[0] * (0.82 + Math.random() * 0.25),
+              g: isDust ? 0.48 : wallRgb[1] * (0.82 + Math.random() * 0.25),
+              b: isDust ? 0.52 : wallRgb[2] * (0.82 + Math.random() * 0.25),
+              a: isDust ? 0.52 : 0.96,
+              emissive: ability.meleeStyle === 'laserHorn' && isDust ? 0.9 : 0,
+              life: isDust ? 0.55 : 0.58 + Math.random() * 0.22,
+              drag: isDust ? 0.91 : 0.97,
+              shape: isDust ? 'sphere' : 'box',
+              rot: Math.random() * Math.PI,
+              vRot: (Math.random() - 0.5) * 11
+            });
+          }
+        }
+      }
+    } else {
+      vfx.addShake(2.2, 0.14);
+      if (world.sfx) world.sfx.playClawSlash(false);
+    }
+  }
+
+  function endBeam(kaiju, ability, world) {
+    kaiju.lastBeamEndedAt = kaiju.simTime;
+    if (kaiju.activeBeam) {
+      kaiju.cooldowns[kaiju.activeBeam.slotKey] = ability.cooldown ?? 1.0;
+    }
+    kaiju.activeBeam = null;
+    kaiju.beamChargeRatio = 0;
+    kaiju.beamFiring = false;
+    if (world.sfx && typeof world.sfx.stopBeamAudio === 'function') {
+      world.sfx.stopBeamAudio(0.09);
+    }
+  }
+
+  function updateSpecialAbilities3D(kaiju, world, dt) {
+    if (kaiju.activeDorsalRays) {
+      const dr = kaiju.activeDorsalRays;
+      dr.elapsed += dt;
+      if (dr.elapsed >= dr.duration) {
+        kaiju.activeDorsalRays = null;
+      }
+    }
+
+    if (kaiju.activeWeaponsSalvo) {
+      const sv = kaiju.activeWeaponsSalvo;
+      sv.elapsed += dt;
+      for (let i = 0; i < sv.missiles.length; i++) {
+        const m = sv.missiles[i];
+        const age = sv.elapsed - m.launchAt;
+        if (age < 0 || m.detonated) continue;
+        const u = Math.min(1, age / m.flightDur);
+        const pod = (kaiju.podPositions && kaiju.podPositions[m.podIdx]) || {
+          x: kaiju.x + (m.podIdx === 0 ? -24 : 24),
+          y: kaiju.y + 118,
+          z: kaiju.z
+        };
+        const mx = MathUtil.lerp(pod.x, m.tx, u);
+        const my = MathUtil.lerp(pod.y, m.ty, u) + Math.sin(u * Math.PI) * m.arcHeight;
+        const mz = MathUtil.lerp(pod.z, m.tz, u);
+
+        if (u < 1 && Math.random() < 0.75) {
+          world.vfx.spawnParticle({
+            x: mx, y: my, z: mz,
+            vx: (Math.random() - 0.5) * 32,
+            vy: 15 + Math.random() * 25,
+            vz: (Math.random() - 0.5) * 32,
+            gravity: -15, size: 7.5, endSize: 14,
+            r: 1.0, g: 0.62, b: 0.18, a: 0.85, emissive: 1.0, life: 0.22
+          });
+        }
+        if (u >= 1) {
+          m.detonated = true;
+          world.vfx.spawnExplosion(m.tx, m.ty, m.tz, 0.85);
+          world.vfx.addShake(4.2, 0.14);
+          world.city.damageInCone3D(m.tx, m.ty, m.tz, 0, Math.PI, 82, 160, m.dmg, world.vfx);
+          if (world.military) world.military.destroyInRadius3D(m.tx, m.ty, m.tz, 95, 160, world);
+        }
+      }
+      for (let i = 0; i < sv.bolts.length; i++) {
+        const b = sv.bolts[i];
+        if (!b.hitDone && sv.elapsed >= b.endAt) {
+          b.hitDone = true;
+          world.city.damageInCone3D(b.tx, b.ty, b.tz, 0, Math.PI, 55, 120, 26, world.vfx);
+          world.vfx.spawnExplosion(b.tx, b.ty, b.tz, 0.42);
+        }
+      }
+      if (sv.elapsed >= sv.duration) {
+        kaiju.activeWeaponsSalvo = null;
+      }
+    }
+  }
+
+  function runAbility(kaiju, slotKey, ability, world, dt, input) {
+    if (typeof ability.onUpdate === 'function') {
+      return ability.onUpdate(kaiju, ability, world, dt, input);
+    }
+    if (ability.kind === 'beam') {
+      updateBeamAbility(kaiju, ability, world, dt, input);
+    }
+  }
+
+  function updateBeamAbility(kaiju, ability, world, dt, input) {
+    const beam = kaiju.activeBeam;
+    if (!beam) return;
+
+    beam.elapsed += dt;
+    const total = beam.chargeDuration + beam.fireDuration;
+    const hasHoldFlag = Boolean(input && typeof input.beam === 'boolean');
+
+    const targetYaw = Math.atan2(world.aim.x - kaiju.x, world.aim.z - kaiju.z);
+    const turnSpeed = beam.elapsed < beam.chargeDuration ? 7.6 : 4.8;
+    kaiju.yaw = MathUtil.turnTowards(kaiju.yaw, targetYaw, turnSpeed * dt, 11, dt);
+
+    if (beam.elapsed < beam.chargeDuration) {
+      if (hasHoldFlag && !input.beam) {
+        endBeam(kaiju, ability, world);
+        return;
+      }
+      const ratio = beam.elapsed / beam.chargeDuration;
+      kaiju.beamChargeRatio = ratio;
+      kaiju.beamFiring = false;
+      const gc = ability.glowRgb ?? [0.22, 0.85, 1.0];
+
+      // Spawn climbing electric Cherenkov sparks off the currently igniting dorsal plates (tail -> back -> neck)
+      let sparkX = kaiju.x;
+      let sparkY = kaiju.y + 65;
+      let sparkZ = kaiju.z;
+      if (ratio < 0.50 && kaiju.tail && kaiju.tail.length > 0) {
+        const tailIdx = Math.min(kaiju.tail.length - 1, Math.max(0, Math.floor((1 - ratio / 0.50) * (kaiju.tail.length - 1))));
+        const seg = kaiju.tail[tailIdx];
+        sparkX = seg.x;
+        sparkY = seg.y + 24;
+        sparkZ = seg.z;
+      } else {
+        const backT = Math.min(1, Math.max(0, (ratio - 0.50) / 0.42));
+        const sinY = Math.sin(kaiju.yaw);
+        const cosY = Math.cos(kaiju.yaw);
+        sparkX = kaiju.x + sinY * ((-26 + backT * 52) * 1.2);
+        sparkY = kaiju.y + (62 + backT * 82);
+        sparkZ = kaiju.z + cosY * ((-26 + backT * 52) * 1.2);
+      }
+      world.vfx.spawnParticle({
+        x: sparkX + (Math.random() - 0.5) * 16,
+        y: sparkY + Math.random() * 14,
+        z: sparkZ + (Math.random() - 0.5) * 16,
+        vx: (Math.random() - 0.5) * 55,
+        vy: 35 + Math.random() * 65,
+        vz: (Math.random() - 0.5) * 55,
+        size: 6 + ratio * 6,
+        endSize: 1.5,
+        r: 0.55, g: 0.96, b: 1.0,
+        emissive: 1,
+        life: 0.28
+      });
+
+      // Pull energy vortex particles into mouth(s) as charge crests
+      if (ratio > 0.65) {
+        const bCount = ability.beamCount || 1;
+        const origins = bCount > 1 && kaiju.mouthPositions ? kaiju.mouthPositions : [kaiju.mouthPos];
+        const nOrigins = bCount > 1 ? Math.min(bCount, origins.length) : 1;
+        for (let m = 0; m < nOrigins; m++) {
+          const mp = origins[m];
+          const mx = mp ? mp.x : kaiju.x + Math.sin(kaiju.yaw) * (kaiju.radius * 0.9);
+          const my = mp ? mp.y : kaiju.y + (kaiju.def.stats.mouthHeight ?? 100);
+          const mz = mp ? mp.z : kaiju.z + Math.cos(kaiju.yaw) * (kaiju.radius * 0.9);
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 16 + Math.random() * 20;
+          world.vfx.spawnParticle({
+            x: mx + Math.cos(ang) * dist,
+            y: my + (Math.random() - 0.5) * 14,
+            z: mz + Math.sin(ang) * dist,
+            vx: -Math.cos(ang) * 85,
+            vy: 0,
+            vz: -Math.sin(ang) * 85,
+            size: 5.0,
+            endSize: 0.5,
+            r: gc[0], g: gc[1], b: gc[2],
+            emissive: 1,
+            life: 0.22
+          });
+        }
+      }
+      if (beam.elapsed >= beam.chargeDuration * 0.72 && beam.isEscalating) {
+        beam.shinDownTilt = Math.min(1, (beam.elapsed - beam.chargeDuration * 0.72) / (beam.chargeDuration * 0.28));
+      }
+      return;
+    }
+
+    if (hasHoldFlag) {
+      if (!input.beam) {
+        endBeam(kaiju, ability, world);
+        return;
+      }
+      const drain = (ability.energyDrain ?? 14) * dt;
+      kaiju.energy = Math.max(0, kaiju.energy - drain);
+      if (kaiju.energy <= 0) {
+        endBeam(kaiju, ability, world);
+        return;
+      }
+    } else if (beam.elapsed >= total) {
+      endBeam(kaiju, ability, world);
+      return;
+    }
+
+    if (!beam.soundFired) {
+      beam.soundFired = true;
+      const fireStyle = beam.isEscalating ? 'shinEscalate' : (ability.beamStyle || 'atomic');
+      if (world.sfx) {
+        if (hasHoldFlag && typeof world.sfx.startBeamAudio === 'function') {
+          world.sfx.startBeamAudio(fireStyle);
+        } else {
+          world.sfx.playBeamFire(beam.fireDuration, fireStyle);
+        }
+      }
+    }
+
+    kaiju.beamChargeRatio = 1;
+    kaiju.beamFiring = true;
+
+    const fireElapsed = beam.elapsed - beam.chargeDuration;
+    const isShin = ability.beamStyle === 'shinLaser';
+    if (isShin) {
+      if (fireElapsed < beam.smokeEnd) beam.shinStage = 'smoke';
+      else if (fireElapsed < beam.laserStart) beam.shinStage = 'fire';
+      else beam.shinStage = 'laser';
+
+      if (beam.isEscalating) {
+        if (fireElapsed < beam.laserStart) {
+          beam.shinDownTilt = 1.0;
+        } else {
+          const liftT = Math.min(1, (fireElapsed - beam.laserStart) / 0.36);
+          beam.shinDownTilt = 1.0 - (liftT * liftT * (3 - 2 * liftT));
+        }
+      } else {
+        beam.shinDownTilt = 0;
+      }
+    }
+
+    // Anchor beam origin directly inside open mouth
+    const sx = kaiju.mouthPos ? kaiju.mouthPos.x : kaiju.x + Math.sin(kaiju.yaw) * (kaiju.radius * 0.9);
+    const sy = kaiju.mouthPos ? kaiju.mouthPos.y : kaiju.y + (kaiju.def.stats.mouthHeight ?? 100);
+    const sz = kaiju.mouthPos ? kaiju.mouthPos.z : kaiju.z + Math.cos(kaiju.yaw) * (kaiju.radius * 0.9);
+
+    // Blend aim downward toward pavement during 10s escalating downward smoke/firestorm
+    const downTilt = beam.shinDownTilt || 0;
+    const groundAimX = sx + Math.sin(kaiju.yaw) * 145;
+    const groundAimZ = sz + Math.cos(kaiju.yaw) * 145;
+    const targetX = world.aim.x * (1 - downTilt) + groundAimX * downTilt;
+    const targetY = world.aim.y * (1 - downTilt) + 3 * downTilt;
+    const targetZ = world.aim.z * (1 - downTilt) + groundAimZ * downTilt;
+
+    let dx = targetX - sx;
+    let dy = targetY - sy;
+    let dz = targetZ - sz;
+    const aimLen = Math.hypot(dx, dy, dz) || 1;
+    dx /= aimLen;
+    dy /= aimLen;
+    dz /= aimLen;
+
+    const maxRange = ability.range ?? 620;
+    let dist = maxRange;
+    if (dy < -0.02) {
+      const groundT = (2 - sy) / dy;
+      if (groundT > 20 && groundT < dist) {
+        dist = groundT;
+      }
+    }
+
+    const ex = sx + dx * dist;
+    const ey = Math.max(2, sy + dy * dist);
+    const ez = sz + dz * dist;
+
+    beam.sx = sx; beam.sy = sy; beam.sz = sz;
+    beam.ex = ex; beam.ey = ey; beam.ez = ez;
+
+    world.vfx.addShake(isShin && beam.shinStage === 'laser' ? 5.6 : 4.2, 0.08);
+
+    const gc = ability.glowRgb ?? [0.18, 0.77, 1.0];
+    const cc = ability.coreRgb ?? [0.94, 0.99, 1.0];
+
+    if (isShin && beam.shinStage === 'smoke') {
+      // Stage 1: Heavy belching black smoke clouds & scorching embers pouring down onto the street
+      for (let f = 0; f < 5; f++) {
+        const startFrac = 0.08 + Math.random() * 0.45;
+        const speed = 380 + Math.random() * 240;
+        const isEmber = f === 0;
+        world.vfx.spawnParticle({
+          x: sx + (ex - sx) * startFrac + (Math.random() - 0.5) * 14,
+          y: sy + (ey - sy) * startFrac + (Math.random() - 0.5) * 10,
+          z: sz + (ez - sz) * startFrac + (Math.random() - 0.5) * 14,
+          vx: dx * speed + (Math.random() - 0.5) * 95,
+          vy: dy * speed + (Math.random() - 0.3) * 55,
+          vz: dz * speed + (Math.random() - 0.5) * 95,
+          gravity: isEmber ? 80 : -35,
+          size: isEmber ? 6 : 18 + Math.random() * 14,
+          endSize: isEmber ? 2 : 42,
+          r: isEmber ? 1.0 : 0.08,
+          g: isEmber ? 0.38 : 0.07,
+          b: isEmber ? 0.06 : 0.10,
+          a: isEmber ? 0.92 : 0.86,
+          emissive: isEmber ? 1.0 : 0,
+          life: isEmber ? 0.34 : 0.58 + Math.random() * 0.25,
+          drag: 0.95,
+          shape: 'sphere'
+        });
+      }
+      if (beam.isEscalating) {
+        // Outward rolling black smoke billowing in all 360 directions from impact point
+        for (let a = 0; a < 4; a++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 190 + Math.random() * 180;
+          world.vfx.spawnParticle({
+            x: ex + Math.cos(ang) * 16, y: 10, z: ez + Math.sin(ang) * 16,
+            vx: Math.cos(ang) * spd, vy: 28 + Math.random() * 45, vz: Math.sin(ang) * spd,
+            gravity: -28, size: 22, endSize: 52, r: 0.09, g: 0.08, b: 0.11, a: 0.82, emissive: 0, life: 0.65, drag: 0.94
+          });
+        }
+      }
+    } else if (isShin && beam.shinStage === 'fire') {
+      // Stage 2: Belching fire gout! When escalating after >10s, radiates fiery gouts in ALL directions 360°!
+      if (ey < 28) world.vfx.spawnScorch(ex, ez, beam.isEscalating ? 32 : 20, 0.12, 0.04, 0.02);
+      for (let f = 0; f < 4; f++) {
+        const startFrac = 0.06 + Math.random() * 0.42;
+        const speed = 520 + Math.random() * 260;
+        const isViolet = f === 0 && fireElapsed > beam.laserStart - 0.18;
+        world.vfx.spawnParticle({
+          x: sx + (ex - sx) * startFrac + (Math.random() - 0.5) * 12,
+          y: sy + (ey - sy) * startFrac + (Math.random() - 0.5) * 10,
+          z: sz + (ez - sz) * startFrac + (Math.random() - 0.5) * 12,
+          vx: dx * speed + (Math.random() - 0.5) * 120,
+          vy: dy * speed + (Math.random() - 0.3) * 85,
+          vz: dz * speed + (Math.random() - 0.5) * 120,
+          gravity: -40,
+          size: 16 + Math.random() * 11,
+          endSize: 34,
+          r: isViolet ? 0.72 : 1.0,
+          g: isViolet ? 0.14 : 0.44 + Math.random() * 0.25,
+          b: isViolet ? 1.0 : 0.08,
+          a: 0.88,
+          emissive: 1.0,
+          life: 0.34 + Math.random() * 0.20,
+          drag: 0.96
+        });
+      }
+      if (beam.isEscalating) {
+        // 360° radiating firestreams gouting across the entire intersection in all directions
+        for (let rIdx = 0; rIdx < 6; rIdx++) {
+          const ang = (rIdx / 6) * Math.PI * 2 + fireElapsed * 5.2 + Math.random() * 0.45;
+          const rSpd = 320 + Math.random() * 260;
+          world.vfx.spawnParticle({
+            x: ex + Math.cos(ang) * 14, y: 12, z: ez + Math.sin(ang) * 14,
+            vx: Math.cos(ang) * rSpd, vy: 22 + Math.random() * 75, vz: Math.sin(ang) * rSpd,
+            gravity: -25,
+            size: 18 + Math.random() * 12, endSize: 38,
+            r: 1.0, g: 0.42 + Math.random() * 0.28, b: 0.06,
+            a: 0.88, emissive: 1.0, life: 0.42 + Math.random() * 0.18, drag: 0.95
+          });
+        }
+      }
+    } else if ((isShin && beam.shinStage === 'laser') || ability.beamStyle === 'laser') {
+      // Stage 3 / Coherent laser: keep the beam shaft completely solid and unbroken (impact sparks fire at beam end below)
+    } else {
+      // Standard plasma / deep-purple laser stream particles
+      for (let f = 0; f < 3; f++) {
+        const startFrac = 0.05 + Math.random() * 0.34;
+        const distOut = dist * startFrac;
+        const mouthClear = Math.min(1, Math.max(0.18, (distOut - 12) / 65));
+        const fx = sx + (ex - sx) * startFrac;
+        const fy = sy + (ey - sy) * startFrac;
+        const fz = sz + (ez - sz) * startFrac;
+        const jetSpeed = 620 + Math.random() * 340;
+        const jitter = 2.0 + mouthClear * 6.5;
+        const spread = (14 + startFrac * 95) * mouthClear;
+        const isHotCore = f === 0;
+        world.vfx.spawnParticle({
+          x: fx + (Math.random() - 0.5) * jitter,
+          y: fy + (Math.random() - 0.5) * jitter,
+          z: fz + (Math.random() - 0.5) * jitter,
+          vx: dx * jetSpeed + (Math.random() - 0.5) * spread,
+          vy: dy * jetSpeed + (Math.random() - 0.3) * spread + 22 * mouthClear,
+          vz: dz * jetSpeed + (Math.random() - 0.5) * spread,
+          gravity: -45,
+          size: (isHotCore ? 9 + Math.random() * 5 : 14 + Math.random() * 10) * (0.28 + 0.72 * mouthClear),
+          endSize: (isHotCore ? 4 : 26) * (0.4 + 0.6 * mouthClear),
+          r: isHotCore ? cc[0] : gc[0] * 0.9,
+          g: isHotCore ? cc[1] : gc[1] * 0.92,
+          b: isHotCore ? cc[2] : 1.0,
+          a: isHotCore ? 0.92 : 0.62,
+          emissive: 1.0,
+          life: 0.24 + Math.random() * 0.22,
+          drag: 0.97,
+          shape: 'sphere'
+        });
+      }
+    }
+
+    // Impact fire eruption & ground scorch at beam end
+    if (Math.random() < 0.85) {
+      if (ey < 22) world.vfx.spawnScorch(ex, ez, 18, 0.04, 0.04, 0.14);
+      const isFireStage = isShin && (beam.shinStage === 'smoke' || beam.shinStage === 'fire');
+      for (let k = 0; k < 2; k++) {
+        world.vfx.spawnParticle({
+          x: ex + (Math.random() - 0.5) * 18,
+          y: ey + Math.random() * 10,
+          z: ez + (Math.random() - 0.5) * 18,
+          vx: (Math.random() - 0.5) * 180,
+          vy: 55 + Math.random() * 140,
+          vz: (Math.random() - 0.5) * 180,
+          gravity: 110,
+          size: 13 + Math.random() * 9,
+          endSize: 2,
+          r: isFireStage ? 1.0 : (k === 0 ? cc[0] : gc[0]),
+          g: isFireStage ? 0.45 : (k === 0 ? cc[1] : gc[1]),
+          b: isFireStage ? 0.10 : (k === 0 ? cc[2] : gc[2]),
+          a: 0.85,
+          emissive: 1.0,
+          life: 0.28 + Math.random() * 0.18
+        });
+      }
+    }
+
+    beam.tickTimer -= dt;
+    if (beam.tickTimer <= 0) {
+      beam.tickTimer = 0.09;
+      const dmgPerTick = (ability.dps ?? 240) * 0.09;
+      if (isShin && beam.shinStage === 'fire' && beam.isEscalating) {
+        // Radiating downward firestorm scorches buildings & vehicles in ALL directions around impact!
+        world.city.damageInCone3D(ex, 16, ez, kaiju.yaw, Math.PI, 290, 125, dmgPerTick * 0.65, world.vfx);
+        if (world.military) world.military.destroyInRadius3D(ex, 24, ez, 300, 130, world);
+      } else {
+        world.city.damageInBeam3D(sx, sy, sz, ex, ey, ez, ability.beamRadius ?? 24, dmgPerTick, world.vfx);
+        if (world.military) {
+          world.military.destroyInBeam3D(sx, sy, sz, ex, ey, ez, (ability.beamRadius ?? 24) + 14, world);
+        }
+      }
+    }
+  }
+
+  function renderActiveBeam3D(renderer, kaiju, time) {
+    const pushGlowSph = renderer.pushGlowSphere ? renderer.pushGlowSphere.bind(renderer) : renderer.pushSphere.bind(renderer);
+    const pushGlowCyl = renderer.pushGlowCylinder ? renderer.pushGlowCylinder.bind(renderer) : pushGlowSph;
+    const pushSolidCyl = renderer.pushCylinder ? renderer.pushCylinder.bind(renderer) : pushGlowCyl;
+    const pushSolidSph = renderer.pushSphere ? renderer.pushSphere.bind(renderer) : pushGlowSph;
+
+    // Destoroyah glowing Laser Horn energy saber sweep (Left Click)
+    if (kaiju.activeHornSlash) {
+      const hs = kaiju.activeHornSlash;
+      const t = Math.min(1, hs.elapsed / hs.duration);
+      const fade = Math.sin(t * Math.PI);
+      const origin = kaiju.hornPos || kaiju.mouthPos || { x: kaiju.x, y: kaiju.y + 150, z: kaiju.z };
+      const sweepYaw = hs.aimYaw + (t - 0.5) * 1.48 * (hs.sideSign || 1);
+      const bLen = hs.range * (0.65 + 0.35 * fade);
+      const tipX = origin.x + Math.sin(sweepYaw) * bLen;
+      const tipY = Math.max(8, origin.y - 34);
+      const tipZ = origin.z + Math.cos(sweepYaw) * bLen;
+      const dx = tipX - origin.x, dy = tipY - origin.y, dz = tipZ - origin.z;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const bYaw = Math.atan2(dx, dz);
+      const bPitch = Math.atan2(Math.hypot(dx, dz), dy);
+      const gc = hs.glowRgb, cc = hs.coreRgb;
+      pushGlowCyl((origin.x + tipX) * 0.5, (origin.y + tipY) * 0.5, (origin.z + tipZ) * 0.5, bYaw, bPitch, 0, 14 * fade, len, 14 * fade, gc[0], gc[1], gc[2], 0.45 * fade, 2.0);
+      pushGlowCyl((origin.x + tipX) * 0.5, (origin.y + tipY) * 0.5, (origin.z + tipZ) * 0.5, bYaw, bPitch, 0, 5.5 * fade, len, 5.5 * fade, cc[0], cc[1], cc[2], 0.96 * fade, 2.0);
+      pushGlowSph(origin.x, origin.y, origin.z, 11 * fade, 11 * fade, 11 * fade, cc[0], cc[1], cc[2], 0.95 * fade, 2.0);
+    }
+
+    // Shin Godzilla T: Dorsal Spine Photon Rays arcing across sky & body
+    if (kaiju.activeDorsalRays) {
+      const dr = kaiju.activeDorsalRays;
+      const u = Math.min(1, dr.elapsed / dr.duration);
+      const fade = Math.sin(u * Math.PI);
+      const spines = kaiju.dorsalPositions;
+      const fallbackOrigin = { x: kaiju.x, y: kaiju.y + 92, z: kaiju.z };
+      for (let i = 0; i < dr.rays.length; i++) {
+        const ray = dr.rays[i];
+        const origin = (spines && spines.length > 0) ? spines[ray.spineIdx % spines.length] : fallbackOrigin;
+        let ex, ey, ez;
+        if (ray.targetPos) {
+          const sweep = (u - 0.35) * 42;
+          ex = ray.targetPos.x + Math.cos(ray.az) * sweep;
+          ey = ray.targetPos.y + Math.sin(u * Math.PI) * 18;
+          ez = ray.targetPos.z - Math.sin(ray.az) * sweep;
+        } else {
+          const elev = ray.elevStart + (u - 0.5) * ray.elevSweep;
+          const az = ray.az + u * 0.45 * (i % 2 === 0 ? 1 : -1);
+          const cosE = Math.cos(elev);
+          ex = origin.x + Math.sin(az) * cosE * ray.len;
+          ey = origin.y + Math.sin(elev) * ray.len;
+          ez = origin.z + Math.cos(az) * cosE * ray.len;
+        }
+        const dx = ex - origin.x, dy = ey - origin.y, dz = ez - origin.z;
+        const rLen = Math.hypot(dx, dy, dz) || 1;
+        const bYaw = Math.atan2(dx, dz);
+        const bPitch = Math.atan2(Math.hypot(dx, dz), dy);
+        const mx = (origin.x + ex) * 0.5, my = (origin.y + ey) * 0.5, mz = (origin.z + ez) * 0.5;
+        const rad = 5.2 * (0.45 + 0.55 * fade);
+        pushSolidCyl(mx, my, mz, bYaw, bPitch, 0, rad * 0.42, rLen, rad * 0.42, 0.96, 0.78, 1.0, 1.0, 1.0);
+        pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, rad * 1.15, rLen, rad * 1.15, 0.52, 0.04, 1.0, 0.58 * fade, 2.0);
+      }
+    }
+
+    // Mechagodzilla T: Multi-Weapon All-Weapons Salvo (Twin Eye Lasers + 3D Homing Missiles + Plasma Bolts)
+    if (kaiju.activeWeaponsSalvo) {
+      const sv = kaiju.activeWeaponsSalvo;
+      const u = Math.min(1, sv.elapsed / sv.duration);
+
+      // 1) Twin sweeping golden-crimson Eye Optic Lasers from visor
+      if (u < 0.65) {
+        const lFade = Math.sin((u / 0.65) * Math.PI);
+        const visor = kaiju.visorPos || { x: kaiju.x + Math.sin(kaiju.yaw) * 28, y: kaiju.y + 132, z: kaiju.z + Math.cos(kaiju.yaw) * 28 };
+        const rightX = Math.cos(kaiju.yaw), rightZ = -Math.sin(kaiju.yaw);
+        for (const side of [-1, 1]) {
+          const ox = visor.x + rightX * (side * 8);
+          const oy = visor.y;
+          const oz = visor.z + rightZ * (side * 8);
+          const sweepYaw = sv.aimYaw + side * 0.16 + Math.sin(u * Math.PI * 2.2) * 0.68;
+          const lLen = 460;
+          const ex = ox + Math.sin(sweepYaw) * lLen;
+          const ey = Math.max(8, oy - 95);
+          const ez = oz + Math.cos(sweepYaw) * lLen;
+          const dx = ex - ox, dy = ey - oy, dz = ez - oz;
+          const dist = Math.hypot(dx, dy, dz) || 1;
+          const bYaw = Math.atan2(dx, dz), bPitch = Math.atan2(Math.hypot(dx, dz), dy);
+          const rad = 6.2 * (0.5 + 0.5 * lFade);
+          pushSolidCyl((ox + ex) * 0.5, (oy + ey) * 0.5, (oz + ez) * 0.5, bYaw, bPitch, 0, rad * 0.42, dist, rad * 0.42, 1.0, 0.25, 0.12, 1.0, 1.0);
+          pushGlowCyl((ox + ex) * 0.5, (oy + ey) * 0.5, (oz + ez) * 0.5, bYaw, bPitch, 0, rad * 1.05, dist, rad * 1.05, 1.0, 0.45, 0.08, 0.56 * lFade, 2.0);
+        }
+      }
+
+      // 2) Streaking 3D Shoulder-Pod Missiles
+      for (let i = 0; i < sv.missiles.length; i++) {
+        const m = sv.missiles[i];
+        const age = sv.elapsed - m.launchAt;
+        if (age < 0 || m.detonated) continue;
+        const mu = Math.min(1, age / m.flightDur);
+        const pod = (kaiju.podPositions && kaiju.podPositions[m.podIdx]) || {
+          x: kaiju.x + (m.podIdx === 0 ? -24 : 24),
+          y: kaiju.y + 118,
+          z: kaiju.z
+        };
+        const mx = MathUtil.lerp(pod.x, m.tx, mu);
+        const my = MathUtil.lerp(pod.y, m.ty, mu) + Math.sin(mu * Math.PI) * m.arcHeight;
+        const mz = MathUtil.lerp(pod.z, m.tz, mu);
+        const nextMu = Math.min(1, mu + 0.05);
+        const nx = MathUtil.lerp(pod.x, m.tx, nextMu);
+        const ny = MathUtil.lerp(pod.y, m.ty, nextMu) + Math.sin(nextMu * Math.PI) * m.arcHeight;
+        const nz = MathUtil.lerp(pod.z, m.tz, nextMu);
+        const mdx = nx - mx, mdy = ny - my, mdz = nz - mz;
+        const mYaw = Math.atan2(mdx, mdz), mPitch = Math.atan2(Math.hypot(mdx, mdz), mdy);
+        pushSolidCyl(mx, my, mz, mYaw, mPitch, 0, 3.6, 16, 3.6, 0.88, 0.90, 0.95, 1.0, 0.4);
+        pushGlowSph(mx, my, mz, 5.5, 5.5, 5.5, 1.0, 0.56, 0.12, 0.92, 2.0);
+      }
+
+      // 3) Rapid Chest/Finger Rotary Plasma Tracer Bolts
+      for (let i = 0; i < sv.bolts.length; i++) {
+        const b = sv.bolts[i];
+        if (sv.elapsed < b.startAt || sv.elapsed > b.endAt) continue;
+        const bu = (sv.elapsed - b.startAt) / (b.endAt - b.startAt);
+        const hand = (kaiju.handPositions && kaiju.handPositions[b.handIdx]) || {
+          x: kaiju.x + Math.sin(kaiju.yaw) * 32,
+          y: kaiju.y + 82,
+          z: kaiju.z + Math.cos(kaiju.yaw) * 32
+        };
+        const t0 = Math.max(0, bu - 0.25), t1 = Math.min(1, bu + 0.15);
+        const ax = MathUtil.lerp(hand.x, b.tx, t0), ay = MathUtil.lerp(hand.y, b.ty, t0), az = MathUtil.lerp(hand.z, b.tz, t0);
+        const bx = MathUtil.lerp(hand.x, b.tx, t1), by = MathUtil.lerp(hand.y, b.ty, t1), bz = MathUtil.lerp(hand.z, b.tz, t1);
+        const bdx = bx - ax, bdy = by - ay, bdz = bz - az;
+        const bLen = Math.hypot(bdx, bdy, bdz) || 1;
+        const bYaw = Math.atan2(bdx, bdz), bPitch = Math.atan2(Math.hypot(bdx, bdz), bdy);
+        pushSolidCyl((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5, bYaw, bPitch, 0, 2.6, bLen, 2.6, 1.0, 0.92, 0.35, 1.0, 1.0);
+        pushGlowCyl((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5, bYaw, bPitch, 0, 6.0, bLen, 6.0, 1.0, 0.55, 0.10, 0.52, 2.0);
+      }
+    }
+
+    const beam = kaiju.activeBeam;
+    if (!beam || !kaiju.beamFiring) return;
+
+    const ability = beam.ability;
+    const gc = ability.glowRgb ?? [0.18, 0.77, 1.0];
+    const cc = ability.coreRgb ?? [0.94, 0.99, 1.0];
+
+    if (ability.beamStyle === 'shinLaser') {
+      const origin = kaiju.mouthPos || { x: beam.sx, y: beam.sy, z: beam.sz };
+      const dx = beam.ex - origin.x, dy = beam.ey - origin.y, dz = beam.ez - origin.z;
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1) return;
+      const horiz = Math.hypot(dx, dz);
+      const bYaw = Math.atan2(dx, dz);
+      const bPitch = Math.atan2(horiz, dy);
+      const stage = beam.shinStage || 'laser';
+
+      if (stage === 'smoke') {
+        // Thick belching smoke cone with ember glow deep in throat
+        pushGlowSph(origin.x, origin.y, origin.z, 12, 12, 12, 1.0, 0.38, 0.08, 0.65, 2.0);
+        return;
+      }
+
+      if (stage === 'fire') {
+        // Blazing downward/forward flame gout cone & ground fire carpet
+        const segs = 10;
+        for (let i = 0; i < segs; i++) {
+          const t = (i + 0.5) / segs;
+          const rad = (10 + t * (beam.isEscalating ? 42 : 28));
+          pushGlowSph(origin.x + dx * t, origin.y + dy * t, origin.z + dz * t, rad, rad * 1.4, rad, 1.0, 0.42 - t * 0.14, 0.06, 0.52, 2.0, bYaw, bPitch, 0);
+        }
+        pushGlowSph(beam.ex, beam.ey, beam.ez, 56, 28, 56, 1.0, 0.38, 0.06, 0.55, 2.0);
+        return;
+      }
+
+      // Stage 3: Unwavering, solid razor-sharp DEEP PURPLE particle-accelerator photon laser!
+      const fireElapsed = beam.elapsed - beam.chargeDuration;
+      const compress = Math.max(0, 1 - (fireElapsed - beam.laserStart) / 0.14);
+      const rad = (ability.beamRadius ?? 15) * (0.92 + compress * 1.15);
+      const mx = (origin.x + beam.ex) * 0.5, my = (origin.y + beam.ey) * 0.5, mz = (origin.z + beam.ez) * 0.5;
+      pushSolidCyl(mx, my, mz, bYaw, bPitch, 0, rad * 0.44, len, rad * 0.44, cc[0], cc[1], cc[2], 1.0, 1.0);
+      pushSolidSph(origin.x, origin.y, origin.z, rad * 0.46, rad * 0.46, rad * 0.46, cc[0], cc[1], cc[2], 1.0, 1.0);
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, rad * 0.90, len, rad * 0.90, gc[0], gc[1], gc[2], 0.72, 2.0);
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, rad * 1.50, len, rad * 1.50, 0.40, 0.01, 0.92, 0.36, 2.0);
+      pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 2.5, rad * 2.5, rad * 2.5, gc[0], gc[1], gc[2], 0.62, 2.0);
+      pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 1.1, rad * 1.1, rad * 1.1, cc[0], cc[1], cc[2], 0.96, 2.0);
+      return;
+    }
+
+    if (ability.beamStyle === 'laser') {
+      // Solid razor laser beam(s) — Gigan visor eye-laser, Mothra dual antennae lasers, Mechagodzilla mega-buster
+      const count = ability.beamCount || 1;
+      const origins = (count > 1 && kaiju.mouthPositions) ? kaiju.mouthPositions : [kaiju.mouthPos || { x: kaiju.x, y: kaiju.y + 100, z: kaiju.z }];
+      const baseRad = ability.beamRadius ?? 14;
+      for (let m = 0; m < count; m++) {
+        const origin = origins[m] || origins[0];
+        const dx = beam.ex - origin.x;
+        const dy = beam.ey - origin.y;
+        const dz = beam.ez - origin.z;
+        const len = Math.hypot(dx, dy, dz);
+        if (len < 1) continue;
+        const bYaw = Math.atan2(dx, dz);
+        const bPitch = Math.atan2(Math.hypot(dx, dz), dy);
+        const mx = (origin.x + beam.ex) * 0.5;
+        const my = (origin.y + beam.ey) * 0.5;
+        const mz = (origin.z + beam.ez) * 0.5;
+        pushSolidCyl(mx, my, mz, bYaw, bPitch, 0, baseRad * 0.44, len, baseRad * 0.44, cc[0], cc[1], cc[2], 1.0, 1.0);
+        pushSolidSph(origin.x, origin.y, origin.z, baseRad * 0.46, baseRad * 0.46, baseRad * 0.46, cc[0], cc[1], cc[2], 1.0, 1.0);
+        pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, baseRad * 0.98, len, baseRad * 0.98, gc[0], gc[1], gc[2], 0.56, 2.0);
+      }
+      pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 2.4, baseRad * 2.4, baseRad * 2.4, gc[0], gc[1], gc[2], 0.54, 2.0);
+      pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 1.15, baseRad * 1.15, baseRad * 1.15, cc[0], cc[1], cc[2], 0.90, 2.0);
+      return;
+    }
+
+    if (ability.beamStyle === 'lightning' && (kaiju.mouthPos || kaiju.mouthPositions)) {
+      // Razor-sharp straight zigzagging Tesla/Corona arcs converging from 1 or 3 origins
+      const count = ability.beamCount || 3;
+      const boltTick = Math.floor(time * 28);
+      const boltHash = (seed) => {
+        const v = Math.sin(seed) * 43758.5453;
+        return (v - Math.floor(v)) * 2 - 1;
+      };
+      const baseRad = ability.beamRadius ?? 20;
+      const segs = 14;
+
+      for (let h = 0; h < count; h++) {
+        const origin = (count > 1 && kaiju.mouthPositions && kaiju.mouthPositions[h])
+          ? kaiju.mouthPositions[h]
+          : (kaiju.mouthPos || { x: beam.sx, y: beam.sy, z: beam.sz });
+        const dx = beam.ex - origin.x;
+        const dy = beam.ey - origin.y;
+        const dz = beam.ez - origin.z;
+        const len = Math.hypot(dx, dy, dz);
+        if (len < 1) continue;
+
+        const mainYaw = Math.atan2(dx, dz);
+        const rightX = Math.cos(mainYaw);
+        const rightZ = -Math.sin(mainYaw);
+
+        let prevX = origin.x, prevY = origin.y, prevZ = origin.z;
+        for (let i = 0; i < segs; i++) {
+          const u1 = (i + 1) / segs;
+          const t1 = Math.pow(u1, 1.18);
+          const env = i === segs - 1 ? 0 : Math.sin(t1 * Math.PI); // tight inside mouth & converges cleanly at impact
+          const jagLat = boltHash(boltTick * 17.3 + i * 31.7 + h * 19.1) * (baseRad * 1.55) * env;
+          const jagUp = boltHash(boltTick * 23.1 + i * 47.9 + h * 13.7) * (baseRad * 1.10) * env;
+
+          const nx = origin.x + dx * t1 + rightX * jagLat;
+          const ny = origin.y + dy * t1 + jagUp;
+          const nz = origin.z + dz * t1 + rightZ * jagLat;
+
+          const sx = (prevX + nx) * 0.5;
+          const sy = (prevY + ny) * 0.5;
+          const sz = (prevZ + nz) * 0.5;
+          const sdx = nx - prevX, sdy = ny - prevY, sdz = nz - prevZ;
+          const sLen = Math.hypot(sdx, sdy, sdz) || 1;
+          const segYaw = Math.atan2(sdx, sdz);
+          const segPitch = Math.atan2(Math.hypot(sdx, sdz), sdy);
+
+          const distOut = len * t1;
+          const mouthTaper = 0.14 + 0.86 * Math.min(1, Math.pow(distOut / 36, 0.85));
+          // Straight uniform-width electric arc cylinders keep sharp angular lightning elbows without oval bead bulges
+          const coronaW = baseRad * 0.44 * mouthTaper;
+          const coreW = baseRad * 0.17 * (0.35 + 0.65 * mouthTaper);
+          pushGlowCyl(sx, sy, sz, segYaw, segPitch, 0, coronaW, sLen * 1.05, coronaW, gc[0], gc[1] * 0.86, 0.06, 0.38, 2.0);
+          pushGlowCyl(sx, sy, sz, segYaw, segPitch, 0, coreW, sLen * 1.04, coreW, cc[0], cc[1], cc[2], 0.98, 2.0);
+
+          // Sharp forked side lightning branches snapping off zigzag elbows
+          if (i === 4 || i === 8 || i === 11) {
+            const sideSign = ((i + h + boltTick) & 1) === 0 ? 1 : -1;
+            const fkLen = baseRad * (1.4 + 0.9 * Math.abs(boltHash(boltTick * 7.1 + i * 11.3 + h)));
+            const fx = nx + rightX * (sideSign * fkLen * 0.85) + (dx / len) * fkLen * 0.6;
+            const fy = ny + boltHash(boltTick * 5.3 + i) * fkLen * 0.6;
+            const fz = nz + rightZ * (sideSign * fkLen * 0.85) + (dz / len) * fkLen * 0.6;
+            const fdx = fx - nx, fdy = fy - ny, fdz = fz - nz;
+            const fSegLen = Math.hypot(fdx, fdy, fdz) || 1;
+            const fYaw = Math.atan2(fdx, fdz);
+            const fPitch = Math.atan2(Math.hypot(fdx, fdz), fdy);
+            pushGlowCyl((nx + fx) * 0.5, (ny + fy) * 0.5, (nz + fz) * 0.5, fYaw, fPitch, 0, baseRad * 0.22, fSegLen, baseRad * 0.22, gc[0], gc[1] * 0.86, 0.08, 0.36, 2.0);
+            pushGlowCyl((nx + fx) * 0.5, (ny + fy) * 0.5, (nz + fz) * 0.5, fYaw, fPitch, 0, baseRad * 0.09, fSegLen, baseRad * 0.09, cc[0], cc[1], cc[2], 0.92, 2.0);
+          }
+
+          prevX = nx; prevY = ny; prevZ = nz;
+        }
+        // Compact electric spark strictly inside each open dragon mouth
+        pushGlowSph(origin.x, origin.y, origin.z, baseRad * 0.16, baseRad * 0.18, baseRad * 0.16, cc[0], cc[1], cc[2], 0.96, 2.0);
+      }
+      // Snapping golden lightning discharge burst at target impact
+      pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 2.1, baseRad * 2.1, baseRad * 2.1, gc[0], gc[1], gc[2], 0.52, 2.0);
+      pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 0.95, baseRad * 0.95, baseRad * 0.95, cc[0], cc[1], cc[2], 0.88, 2.0);
+      return;
+    }
+
+    const dx = beam.ex - beam.sx;
+    const dy = beam.ey - beam.sy;
+    const dz = beam.ez - beam.sz;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1) return;
+
+    const horiz = Math.hypot(dx, dz);
+    const beamYaw = Math.atan2(dx, dz);
+    const beamPitch = Math.atan2(horiz, dy);
+
+    const pulse = 1 + Math.sin(time * 48) * 0.14;
+    const baseRad = (ability.beamRadius ?? 24) * pulse;
+
+    // Seamless volumetric plasma stream built from overlapping stretched flame ellipsoids (no hard cylinder end-caps or flat polygon rings)
+    const segs = 18;
+
+    for (let i = 0; i < segs; i++) {
+      const u0 = i / segs;
+      const u1 = (i + 1) / segs;
+      const t0 = Math.pow(u0, 1.48);
+      const t1 = Math.pow(u1, 1.48);
+      const tm = (t0 + t1) * 0.5;
+      const capsuleLen = Math.max(12, len * (t1 - t0) * 2.15);
+      const distOut = len * tm;
+      const mouthTaper = 0.09 + 0.91 * Math.min(1, Math.pow(distOut / 78, 0.90));
+      const farFlare = 1.0 + tm * 0.45;
+      const beamScale = mouthTaper * farFlare;
+
+      const sx = beam.sx + dx * tm;
+      const sy = beam.sy + dy * tm;
+      const sz = beam.sz + dz * tm;
+
+      pushGlowSph(sx, sy, sz, baseRad * 1.95 * beamScale, capsuleLen * 1.15, baseRad * 1.95 * beamScale, gc[0] * 0.72, gc[1] * 0.95, 1.0, 0.24, 2.0, beamYaw, beamPitch, 0);
+      pushGlowSph(sx, sy, sz, baseRad * 1.05 * beamScale, capsuleLen * 1.08, baseRad * 1.05 * beamScale, gc[0], gc[1], gc[2], 0.44, 2.0, beamYaw, beamPitch, 0);
+      pushGlowSph(sx, sy, sz, baseRad * 0.44 * (0.24 + 0.76 * mouthTaper) * (0.88 + tm * 0.32), capsuleLen * 1.04, baseRad * 0.44 * (0.24 + 0.76 * mouthTaper) * (0.88 + tm * 0.32), cc[0], cc[1], cc[2], 0.80, 2.0, beamYaw, beamPitch, 0);
+    }
+
+    // Churning volumetric nuclear flame billows racing & undulating along the beam outside the snout
+    const phase = (time * 8.2) % 1;
+    const rightX = Math.cos(beamYaw);
+    const rightZ = -Math.sin(beamYaw);
+    for (let k = 0; k < 10; k++) {
+      const kt = 0.07 + ((k / 10 + phase) % 1) * 0.93;
+      const distOut = len * kt;
+      const nodeTaper = 0.14 + 0.86 * Math.min(1, Math.max(0, (distOut - 10) / 72));
+      const wobble = Math.sin(time * 24 + k * 2.3) * baseRad * 0.24 * nodeTaper;
+      const rise = Math.cos(time * 19 + k * 1.7) * baseRad * 0.16 * nodeTaper;
+      const kx = beam.sx + dx * kt + rightX * wobble;
+      const ky = beam.sy + dy * kt + rise;
+      const kz = beam.sz + dz * kt + rightZ * wobble;
+      const kr = baseRad * nodeTaper * (0.78 + kt * 1.15);
+      pushGlowSph(kx, ky, kz, kr * 1.05, kr * 1.35, kr * 1.05, gc[0] * 0.85, gc[1] * 0.96, 1.0, 0.34, 2.0, beamYaw, beamPitch, 0);
+    }
+
+    // Contained inner-mouth plasma core (stays inside jaws) & billowing incandescent impact fireball
+    pushGlowSph(beam.sx, beam.sy, beam.sz, baseRad * 0.17, baseRad * 0.26, baseRad * 0.17, cc[0], cc[1], cc[2], 0.92, 2.0, beamYaw, beamPitch, 0);
+    pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 2.15, baseRad * 2.15, baseRad * 2.15, gc[0], gc[1], gc[2], 0.56, 2.0);
+    pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 1.15, baseRad * 1.15, baseRad * 1.15, cc[0], cc[1], cc[2], 0.78, 2.0);
+  }
+
+  return { triggerAbility, runAbility, updateSpecialAbilities3D, executeMeleeBash, renderActiveBeam3D };
+})();

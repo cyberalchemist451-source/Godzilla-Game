@@ -1,0 +1,635 @@
+window.Kaiju3D = window.Kaiju3D || {};
+
+window.Kaiju3D.Renderer = (function () {
+  const { Mat4 } = window.Kaiju3D.Math;
+
+  const VERT_SRC = `#version 300 es
+  precision highp float;
+
+  layout(location = 0) in vec3 aPos;
+  layout(location = 1) in vec3 aNormal;
+  layout(location = 2) in mat4 aModel;
+  layout(location = 6) in vec4 aColor;
+  layout(location = 7) in float aEmissive;
+
+  uniform mat4 uViewProj;
+
+  out vec3 vNormal;
+  out vec3 vWorldPos;
+  out vec3 vSkinPos;
+  out mat3 vModelRot;
+  out vec4 vColor;
+  out float vEmissive;
+
+  void main() {
+    vec4 worldPos = aModel * vec4(aPos, 1.0);
+    vec3 col0 = vec3(aModel[0].xyz);
+    vec3 col1 = vec3(aModel[1].xyz);
+    vec3 col2 = vec3(aModel[2].xyz);
+    vec3 modelScale = vec3(length(col0), length(col1), length(col2));
+    mat3 modelRot = mat3(
+      col0 / max(modelScale.x, 0.0001),
+      col1 / max(modelScale.y, 0.0001),
+      col2 / max(modelScale.z, 0.0001)
+    );
+    vec3 wNorm = normalize(mat3(aModel) * aNormal);
+
+    // Rigid object-space scaled coordinates stay 100% locked onto each body part while moving/animating
+    vec3 skinPos = aPos * modelScale;
+
+    // Subtle organic lumpy silhouette displacement on large hide volumes (aEmissive < -0.5)
+    // Kept calm on small facial features (<14 units) so close-set eyes/brows stay symmetric
+    if (aEmissive < -0.5) {
+      float lumpAmp = clamp((modelScale.x - 14.0) * 0.05, 0.0, 1.35);
+      float lump = sin(skinPos.x * 0.24 + 0.9 * cos(skinPos.z * 0.22)) * sin(skinPos.y * 0.26 + 0.8 * sin(skinPos.x * 0.20));
+      worldPos.xyz += wNorm * (lump * lumpAmp);
+    }
+
+    vWorldPos = worldPos.xyz;
+    vSkinPos = skinPos;
+    vModelRot = modelRot;
+    vNormal = wNorm;
+    vColor = aColor;
+    vEmissive = aEmissive;
+    gl_Position = uViewProj * worldPos;
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  in vec3 vNormal;
+  in vec3 vWorldPos;
+  in vec3 vSkinPos;
+  in mat3 vModelRot;
+  in vec4 vColor;
+  in float vEmissive;
+
+  uniform vec3 uCamPos;
+  uniform vec3 uFogColor;
+
+  out vec4 fragColor;
+
+  // Procedural 3D lumpy keloid/osteoderm Godzilla skin heightfield
+  float keloidScale(vec3 p) {
+    vec3 q = p * 0.30;
+    float b1 = sin(q.x + 0.85 * cos(q.z * 1.15)) * cos(q.y * 1.1 + 0.75 * sin(q.x * 0.9));
+    float b2 = sin((q.z * 1.2 + q.x * 0.7) * 1.18 + 0.6 * cos(q.y * 1.3));
+    float coarse = sqrt(abs(b1 * 0.62 + b2 * 0.38) + 0.05);
+    vec3 f = p * 0.78;
+    float fine = sqrt(abs(sin(f.x + 0.6 * sin(f.z * 1.3)) * sin(f.y * 1.25 + 0.6 * cos(f.x))) + 0.06);
+    return coarse * 0.68 + fine * 0.32;
+  }
+
+  void main() {
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(uCamPos - vWorldPos);
+    vec3 L = normalize(vec3(0.45, 0.85, 0.35));
+
+    vec3 baseRgb = vColor.rgb;
+    float rimStr = 0.05;
+
+    // Apply fixed part-locked bumpy scale normal perturbation & crease darkening on hide (vEmissive < -0.5)
+    if (vEmissive < -0.5) {
+      float eps = 0.28;
+      float h0 = keloidScale(vSkinPos);
+      float hx = keloidScale(vSkinPos + vec3(eps, 0.0, 0.0)) - h0;
+      float hy = keloidScale(vSkinPos + vec3(0.0, eps, 0.0)) - h0;
+      float hz = keloidScale(vSkinPos + vec3(0.0, 0.0, eps)) - h0;
+
+      // Rotate object-space bump gradient by exact limb orientation so scales never swim or shift lighting
+      vec3 worldGrad = vModelRot * (vec3(hx, hy, hz) / eps);
+      N = normalize(N - worldGrad * 0.50);
+
+      // Deepen scale crevices and highlight organic charcoal-olive osteoderm mounds
+      float crevice = mix(0.60, 1.28, h0);
+      float toneVar = 0.92 + 0.16 * sin(vSkinPos.y * 0.14 + vSkinPos.z * 0.09);
+      baseRgb = baseRgb * crevice * toneVar;
+      rimStr = 0.09;
+    }
+
+    // Smooth wrap-around half-Lambert shading blends overlapping organic parts seamlessly
+    float wrapDiff = clamp((dot(N, L) + 0.45) / 1.45, 0.0, 1.0);
+    float hemi = N.y * 0.5 + 0.5;
+    vec3 ambient = mix(vec3(0.18, 0.22, 0.30), vec3(0.40, 0.46, 0.58), hemi);
+    float alpha = vColor.a;
+    vec3 shaded;
+    if (vEmissive > 1.5) {
+      // Soft volumetric fire/plasma falloff: incandescent center core fading smoothly to zero at polygon silhouette edges
+      float ndotv = max(abs(dot(N, V)), 0.0);
+      float radial = pow(ndotv, 1.85);
+      float hotCore = pow(ndotv, 4.0);
+      vec3 fireTint = mix(baseRgb, vec3(0.96, 0.995, 1.0), hotCore * 0.62);
+      shaded = fireTint * (1.28 + hotCore * 1.15);
+      alpha = vColor.a * radial;
+    } else {
+      float rim = pow(1.0 - max(dot(N, V), 0.0), 4.0) * rimStr;
+      float emFactor = clamp(vEmissive, 0.0, 1.0);
+      vec3 lit = baseRgb * (ambient + wrapDiff * 0.68) + vec3(0.24, 0.30, 0.40) * rim * (1.0 - emFactor);
+      shaded = mix(lit, baseRgb * (1.0 + emFactor * 0.9), emFactor);
+    }
+
+    float dist = length(vWorldPos - uCamPos);
+    float fog = clamp((dist - 750.0) / 1150.0, 0.0, 0.65);
+    vec3 finalRgb = mix(shaded, uFogColor, fog);
+    fragColor = vec4(finalRgb, alpha);
+  }`;
+
+  // Unit cube (-0.5..0.5) with crisp per-face flat normals (24 verts, 36 indices)
+  function createBoxGeometry() {
+    const p = [
+      // +Z
+      -0.5,-0.5, 0.5,  0,0,1,   0.5,-0.5, 0.5, 0,0,1,   0.5, 0.5, 0.5, 0,0,1,  -0.5, 0.5, 0.5, 0,0,1,
+      // -Z
+       0.5,-0.5,-0.5,  0,0,-1, -0.5,-0.5,-0.5, 0,0,-1, -0.5, 0.5,-0.5, 0,0,-1,  0.5, 0.5,-0.5, 0,0,-1,
+      // +X
+       0.5,-0.5, 0.5,  1,0,0,   0.5,-0.5,-0.5, 1,0,0,   0.5, 0.5,-0.5, 1,0,0,   0.5, 0.5, 0.5, 1,0,0,
+      // -X
+      -0.5,-0.5,-0.5, -1,0,0,  -0.5,-0.5, 0.5,-1,0,0,  -0.5, 0.5, 0.5,-1,0,0,  -0.5, 0.5,-0.5,-1,0,0,
+      // +Y
+      -0.5, 0.5, 0.5,  0,1,0,   0.5, 0.5, 0.5, 0,1,0,   0.5, 0.5,-0.5, 0,1,0,  -0.5, 0.5,-0.5, 0,1,0,
+      // -Y
+      -0.5,-0.5,-0.5,  0,-1,0,  0.5,-0.5,-0.5, 0,-1,0,  0.5,-0.5, 0.5, 0,-1,0, -0.5,-0.5, 0.5, 0,-1,0
+    ];
+    const idx = [];
+    for (let f = 0; f < 6; f++) {
+      const o = f * 4;
+      idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    return { verts: new Float32Array(p), indices: new Uint16Array(idx) };
+  }
+
+  // Unit pyramid / dorsal fin (base -0.5..0.5 on XZ at y=0, apex at y=1)
+  function createWedgeGeometry() {
+    const verts = [];
+    const indices = [];
+    function pushTri(a, b, c) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy;
+      let ny = uz * vx - ux * vz;
+      let nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+      const base = verts.length / 6;
+      verts.push(a[0], a[1], a[2], nx, ny, nz);
+      verts.push(b[0], b[1], b[2], nx, ny, nz);
+      verts.push(c[0], c[1], c[2], nx, ny, nz);
+      indices.push(base, base + 1, base + 2);
+    }
+    const bl = [-0.5, 0, 0.5], br = [0.5, 0, 0.5], tr = [0.5, 0, -0.5], tl = [-0.5, 0, -0.5];
+    const tip = [0, 1, 0];
+    pushTri(bl, br, tip);
+    pushTri(br, tr, tip);
+    pushTri(tr, tl, tip);
+    pushTri(tl, bl, tip);
+    pushTri(bl, tl, tr);
+    pushTri(bl, tr, br);
+    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  // Smooth 18-sided cylinder centered on Y (-0.5..0.5, radius 0.5)
+  function createCylinderGeometry(sides = 18) {
+    const verts = [];
+    const indices = [];
+    for (let i = 0; i < sides; i++) {
+      const a0 = (i / sides) * Math.PI * 2;
+      const a1 = ((i + 1) / sides) * Math.PI * 2;
+      const x0 = Math.cos(a0) * 0.5, z0 = Math.sin(a0) * 0.5;
+      const x1 = Math.cos(a1) * 0.5, z1 = Math.sin(a1) * 0.5;
+      const nx0 = Math.cos(a0), nz0 = Math.sin(a0);
+      const nx1 = Math.cos(a1), nz1 = Math.sin(a1);
+
+      const b = verts.length / 6;
+      verts.push(x0, -0.5, z0, nx0, 0, nz0);
+      verts.push(x1, -0.5, z1, nx1, 0, nz1);
+      verts.push(x1,  0.5, z1, nx1, 0, nz1);
+      verts.push(x0,  0.5, z0, nx0, 0, nz0);
+      indices.push(b, b + 2, b + 1, b, b + 3, b + 2);
+
+      // Top & bottom caps
+      const tc = verts.length / 6;
+      verts.push(0, 0.5, 0, 0, 1, 0, x0, 0.5, z0, 0, 1, 0, x1, 0.5, z1, 0, 1, 0);
+      indices.push(tc, tc + 2, tc + 1);
+      const bc = verts.length / 6;
+      verts.push(0, -0.5, 0, 0, -1, 0, x0, -0.5, z0, 0, -1, 0, x1, -0.5, z1, 0, -1, 0);
+      indices.push(bc, bc + 1, bc + 2);
+    }
+    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  // Smooth indexed sphere builder (shared vertices = 4x less vertex work & RAM)
+  function createSphereGeometry(rings = 12, segs = 20) {
+    const verts = [];
+    const indices = [];
+    for (let r = 0; r <= rings; r++) {
+      const t = (r / rings) * Math.PI;
+      const sinT = Math.sin(t);
+      const cosT = Math.cos(t);
+      for (let s = 0; s <= segs; s++) {
+        const p = (s / segs) * Math.PI * 2;
+        const nx = sinT * Math.cos(p);
+        const ny = cosT;
+        const nz = sinT * Math.sin(p);
+        verts.push(nx * 0.5, ny * 0.5, nz * 0.5, nx, ny, nz);
+      }
+    }
+    const stride = segs + 1;
+    for (let r = 0; r < rings; r++) {
+      for (let s = 0; s < segs; s++) {
+        const a = r * stride + s;
+        const b = a + 1;
+        const c = (r + 1) * stride + s + 1;
+        const d = (r + 1) * stride + s;
+        indices.push(a, b, c, a, c, d);
+      }
+    }
+    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  // Sculpted high-detail Toho-era maple-leaf / coral dorsal fin (5 serrated peaks + beveled coral ribs)
+  function createTohoFinGeometry() {
+    const verts = [];
+    const indices = [];
+    function pushTri(a, b, c) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy;
+      let ny = uz * vx - ux * vz;
+      let nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+      const base = verts.length / 6;
+      verts.push(a[0], a[1], a[2], nx, ny, nz);
+      verts.push(b[0], b[1], b[2], nx, ny, nz);
+      verts.push(c[0], c[1], c[2], nx, ny, nz);
+      indices.push(base, base + 1, base + 2);
+    }
+
+    // 13-point serrated coral/maple-leaf outline in YZ (Y up, Z forward)
+    const profile = [
+      [0.00,  0.46, 0.50], // front base
+      [0.34,  0.48, 0.16], // front spur 1
+      [0.28,  0.32, 0.18], // notch 1
+      [0.64,  0.34, 0.14], // front spur 2
+      [0.54,  0.16, 0.16], // notch 2
+      [0.86,  0.14, 0.12], // upper front peak
+      [0.78,  0.02, 0.14], // crown notch
+      [1.00, -0.06, 0.10], // main jagged Toho apex
+      [0.72, -0.18, 0.14], // rear notch 1
+      [0.76, -0.32, 0.12], // rear spur 1
+      [0.46, -0.32, 0.16], // rear notch 2
+      [0.48, -0.46, 0.14], // rear spur 2
+      [0.00, -0.44, 0.50]  // rear base
+    ];
+
+    // Two-tier coral ridge hub for sculpted thickness
+    const midHubY = 0.28;
+    const upperHubY = 0.52;
+
+    for (let i = 0; i < profile.length - 1; i++) {
+      const p0 = profile[i];
+      const p1 = profile[i + 1];
+      const hubY0 = p0[0] > 0.55 ? upperHubY : midHubY;
+      const hubY1 = p1[0] > 0.55 ? upperHubY : midHubY;
+      const hubY = (hubY0 + hubY1) * 0.5;
+
+      const aL = [-p0[2] * 0.35, p0[0], p0[1]];
+      const bL = [-p1[2] * 0.35, p1[0], p1[1]];
+      const lc = [-0.42, hubY, 0.0];
+      pushTri(lc, aL, bL);
+
+      const aR = [p0[2] * 0.35, p0[0], p0[1]];
+      const bR = [p1[2] * 0.35, p1[0], p1[1]];
+      const rc = [0.42, hubY, 0.0];
+      pushTri(rc, bR, aR);
+
+      // Coral edge bevel
+      pushTri(aL, aR, bR);
+      pushTri(aL, bR, bL);
+    }
+
+    // Close base cap
+    pushTri([-0.42, midHubY, 0.0], [-0.18, 0, 0.46], [0.18, 0, 0.46]);
+    pushTri([-0.42, midHubY, 0.0], [0.18, 0, 0.46], [0.42, midHubY, 0.0]);
+    pushTri([-0.42, midHubY, 0.0], [0.42, midHubY, 0.0], [0.18, 0, -0.44]);
+    pushTri([-0.42, midHubY, 0.0], [0.18, 0, -0.44], [-0.18, 0, -0.44]);
+
+    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  // Smooth high-poly curved tapered claw / fang geometry (10 rings x 14 sides = 280 tris)
+  function createClawGeometry(rings = 10, sides = 14) {
+    const verts = [];
+    const indices = [];
+    for (let r = 0; r <= rings; r++) {
+      const t = r / rings;
+      const rad = 0.5 * Math.pow(1 - t * 0.92, 0.85);
+      const zOff = t * t * 0.42;
+      for (let s = 0; s <= sides; s++) {
+        const a = (s / sides) * Math.PI * 2;
+        const c = Math.cos(a), sn = Math.sin(a);
+        verts.push(c * rad, t, sn * rad + zOff, c, 0.25, sn);
+      }
+    }
+    const stride = sides + 1;
+    for (let r = 0; r < rings; r++) {
+      for (let s = 0; s < sides; s++) {
+        const a = r * stride + s;
+        const b = a + 1;
+        const c = (r + 1) * stride + s + 1;
+        const d = (r + 1) * stride + s;
+        indices.push(a, b, c, a, c, d);
+      }
+    }
+    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  // Smooth thin curved bat-wing membrane triangle (origin A=(0,0,0), edge B=(1,0,0), edge C=(0,1,0))
+  function createWingTriGeometry(subdivs = 4) {
+    const verts = [];
+    const indices = [];
+    const gridT = [];
+    const gridB = [];
+
+    for (let i = 0; i <= subdivs; i++) {
+      gridT[i] = [];
+      gridB[i] = [];
+      for (let j = 0; j <= subdivs - i; j++) {
+        let u = i / subdivs;
+        let v = j / subdivs;
+        const sum = u + v;
+        if (sum > 0.001 && u > 0 && v > 0) {
+          // Subtle concave scallop curving inward between outer wingtips while keeping bone edges straight
+          const alongEdge = u / sum;
+          const scallop = Math.sin(alongEdge * Math.PI) * sum * sum * 0.085;
+          u *= (1 - scallop);
+          v *= (1 - scallop);
+        }
+        const edgeFade = Math.max(0.08, 1 - sum * 0.85);
+        const halfThick = 0.5 * (0.22 + 0.78 * edgeFade);
+        const camber = (u > 0 && v > 0 && sum < 0.99) ? Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.14 : 0;
+
+        gridT[i][j] = verts.length / 6;
+        verts.push(u, v, halfThick + camber, 0, 0, 1);
+
+        gridB[i][j] = verts.length / 6;
+        verts.push(u, v, -halfThick + camber, 0, 0, -1);
+      }
+    }
+
+    for (let i = 0; i < subdivs; i++) {
+      for (let j = 0; j < subdivs - i; j++) {
+        indices.push(gridT[i][j], gridT[i + 1][j], gridT[i][j + 1]);
+        indices.push(gridB[i][j], gridB[i][j + 1], gridB[i + 1][j]);
+        if (j + 1 <= subdivs - i - 1) {
+          indices.push(gridT[i + 1][j], gridT[i + 1][j + 1], gridT[i][j + 1]);
+          indices.push(gridB[i + 1][j], gridB[i][j + 1], gridB[i + 1][j + 1]);
+        }
+      }
+    }
+    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  const FLOATS_PER_INSTANCE = 21; // 16 mat4 + 4 rgba + 1 emissive
+  const STRIDE_BYTES = FLOATS_PER_INSTANCE * 4;
+
+  class InstancedBatch {
+    constructor(gl, geom, capacity) {
+      this.gl = gl;
+      this.capacity = capacity;
+      this.count = 0;
+      this.data = new Float32Array(capacity * FLOATS_PER_INSTANCE);
+      this.indexCount = geom.indices.length;
+
+      this.vao = gl.createVertexArray();
+      gl.bindVertexArray(this.vao);
+
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, geom.verts, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+
+      const ibo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geom.indices, gl.STATIC_DRAW);
+
+      this.instanceVbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
+
+      for (let col = 0; col < 4; col++) {
+        const loc = 2 + col;
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, STRIDE_BYTES, col * 16);
+        gl.vertexAttribDivisor(loc, 1);
+      }
+      gl.enableVertexAttribArray(6);
+      gl.vertexAttribPointer(6, 4, gl.FLOAT, false, STRIDE_BYTES, 64);
+      gl.vertexAttribDivisor(6, 1);
+
+      gl.enableVertexAttribArray(7);
+      gl.vertexAttribPointer(7, 1, gl.FLOAT, false, STRIDE_BYTES, 80);
+      gl.vertexAttribDivisor(7, 1);
+
+      gl.bindVertexArray(null);
+    }
+
+    reset() {
+      this.count = 0;
+    }
+
+    pushMatrix(mat, r, g, b, a = 1, emissive = 0) {
+      if (this.count >= this.capacity) return;
+      const off = this.count * FLOATS_PER_INSTANCE;
+      this.data.set(mat, off);
+      this.data[off + 16] = r;
+      this.data[off + 17] = g;
+      this.data[off + 18] = b;
+      this.data[off + 19] = a;
+      this.data[off + 20] = emissive;
+      this.count++;
+    }
+
+    flush() {
+      if (this.count === 0) return;
+      const gl = this.gl;
+      gl.bindVertexArray(this.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceVbo);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data.subarray(0, this.count * FLOATS_PER_INSTANCE));
+      gl.drawElementsInstanced(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0, this.count);
+    }
+  }
+
+  class Renderer3D {
+    constructor(canvas) {
+      this.canvas = canvas;
+      const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
+      if (!gl) {
+        throw new Error('WebGL2 is required for the 3D simulator');
+      }
+      this.gl = gl;
+      this.program = this._createProgram(VERT_SRC, FRAG_SRC);
+      this.uViewProj = gl.getUniformLocation(this.program, 'uViewProj');
+      this.uCamPos = gl.getUniformLocation(this.program, 'uCamPos');
+      this.uFogColor = gl.getUniformLocation(this.program, 'uFogColor');
+
+      this.batches = {
+        box: new InstancedBatch(gl, createBoxGeometry(), 3200),
+        wedge: new InstancedBatch(gl, createWedgeGeometry(), 768),
+        cylinder: new InstancedBatch(gl, createCylinderGeometry(18), 1024),
+        sphere: new InstancedBatch(gl, createSphereGeometry(10, 16), 1536),
+        hiSphere: new InstancedBatch(gl, createSphereGeometry(20, 32), 256),
+        tohoFin: new InstancedBatch(gl, createTohoFinGeometry(), 320),
+        claw: new InstancedBatch(gl, createClawGeometry(6, 8), 512),
+        wingTri: new InstancedBatch(gl, createWingTriGeometry(4), 128),
+        glowCylinder: new InstancedBatch(gl, createCylinderGeometry(24), 128),
+        glowSphere: new InstancedBatch(gl, createSphereGeometry(16, 24), 512)
+      };
+
+      this.scratchMat = Mat4.create();
+
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    }
+
+    _compile(type, src) {
+      const gl = this.gl;
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile error');
+      }
+      return sh;
+    }
+
+    _createProgram(vs, fs) {
+      const gl = this.gl;
+      const p = gl.createProgram();
+      gl.attachShader(p, this._compile(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, this._compile(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(p) || 'Shader link error');
+      }
+      return p;
+    }
+
+    beginFrame() {
+      const gl = this.gl;
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.clearColor(0.055, 0.08, 0.125, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      this.batches.box.reset();
+      this.batches.wedge.reset();
+      this.batches.cylinder.reset();
+      this.batches.sphere.reset();
+      this.batches.hiSphere.reset();
+      this.batches.tohoFin.reset();
+      this.batches.claw.reset();
+      this.batches.wingTri.reset();
+      this.batches.glowCylinder.reset();
+      this.batches.glowSphere.reset();
+    }
+
+    pushShape(kind, tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
+      Mat4.composeYXZ(this.scratchMat, tx, ty, tz, yaw, pitch, roll, sx, sy, sz);
+      this.batches[kind].pushMatrix(this.scratchMat, r, g, b, a, emissive);
+    }
+
+    pushBox(tx, ty, tz, sx, sy, sz, r, g, b, a = 1, emissive = 0, yaw = 0, pitch = 0, roll = 0) {
+      this.pushShape('box', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushWedge(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
+      this.pushShape('wedge', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushTohoFin(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
+      this.pushShape('tohoFin', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushClaw(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
+      this.pushShape('claw', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushWingTri(ax, ay, az, bx, by, bz, cx, cy, cz, thickness, r, g, b, a = 1, emissive = -1) {
+      const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+      const e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+      let nx = e1y * e2z - e1z * e2y;
+      let ny = e1z * e2x - e1x * e2z;
+      let nz = e1x * e2y - e1y * e2x;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      nx = (nx / nLen) * thickness;
+      ny = (ny / nLen) * thickness;
+      nz = (nz / nLen) * thickness;
+
+      const m = this.scratchMat;
+      m[0] = e1x; m[1] = e1y; m[2] = e1z; m[3] = 0;
+      m[4] = e2x; m[5] = e2y; m[6] = e2z; m[7] = 0;
+      m[8] = nx;  m[9] = ny;  m[10] = nz; m[11] = 0;
+      m[12] = ax; m[13] = ay; m[14] = az; m[15] = 1;
+      this.batches.wingTri.pushMatrix(m, r, g, b, a, emissive);
+    }
+
+    pushCylinder(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
+      this.pushShape('cylinder', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushSphere(tx, ty, tz, sx, sy, sz, r, g, b, a = 1, emissive = 0, yaw = 0, pitch = 0, roll = 0) {
+      this.pushShape('sphere', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushHiSphere(tx, ty, tz, sx, sy, sz, r, g, b, a = 1, emissive = 0, yaw = 0, pitch = 0, roll = 0) {
+      this.pushShape('hiSphere', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushGlowCylinder(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 2.0) {
+      const em = emissive >= 0.9 ? Math.max(emissive, 2.0) : emissive;
+      this.pushShape('glowCylinder', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, em);
+    }
+
+    pushGlowSphere(tx, ty, tz, sx, sy, sz, r, g, b, a = 1, emissive = 2.0, yaw = 0, pitch = 0, roll = 0) {
+      const em = emissive >= 0.9 ? Math.max(emissive, 2.0) : emissive;
+      this.pushShape('glowSphere', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, em);
+    }
+
+    endFrame(viewProj, camX, camY, camZ) {
+      const gl = this.gl;
+      gl.useProgram(this.program);
+      gl.uniformMatrix4fv(this.uViewProj, false, viewProj);
+      gl.uniform3f(this.uCamPos, camX, camY, camZ);
+      gl.uniform3f(this.uFogColor, 0.055, 0.08, 0.125);
+
+      // Opaque world + Kaiju pass
+      gl.depthMask(true);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      this.batches.box.flush();
+      this.batches.wedge.flush();
+      this.batches.cylinder.flush();
+      this.batches.sphere.flush();
+      this.batches.hiSphere.flush();
+      this.batches.tohoFin.flush();
+      this.batches.claw.flush();
+      this.batches.wingTri.flush();
+
+      // Additive translucent glow pass (fiery Atomic Breath & plasma plumes)
+      gl.depthMask(false);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      this.batches.glowCylinder.flush();
+      this.batches.glowSphere.flush();
+      gl.depthMask(true);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+      gl.bindVertexArray(null);
+    }
+  }
+
+  return { Renderer3D };
+})();

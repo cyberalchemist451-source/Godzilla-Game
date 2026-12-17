@@ -1,0 +1,508 @@
+window.Kaiju3D = window.Kaiju3D || {};
+
+/**
+ * 3D KaijuRegistry & KaijuInstance
+ *
+ * Adding a new playable Kaiju (including flying Kaiju like Rodan, Mothra, King Ghidorah):
+ * 1. Create `src/kaiju/<name>3d.js` and call `Kaiju3D.KaijuRegistry.register({ ... })`.
+ * 2. Set `capabilities: { canFly: true, maxAltitude: 220, ascendSpeed: 130, flySpeedMultiplier: 1.45 }`
+ *    for aerial Kaiju (Space ascends, Ctrl/F descends; flies cleanly over shorter buildings).
+ * 3. Define `abilities` mapped to `beam` (Shift+B), `sweep` (Shift+T), and `melee` (Shift+C).
+ * 4. Implement `render3D(renderer, kaiju, time)` using renderer.pushBox / pushWedge / pushCylinder / pushSphere.
+ */
+window.Kaiju3D.KaijuRegistry = (function () {
+  const MathUtil = window.Kaiju3D.Math;
+  const registry = new Map();
+
+  function register(definition) {
+    if (!definition || !definition.id) {
+      throw new Error('Kaiju definition must include an id');
+    }
+    registry.set(definition.id, definition);
+  }
+
+  function get(id) {
+    return registry.get(id) || null;
+  }
+
+  function list() {
+    return Array.from(registry.values());
+  }
+
+  class KaijuInstance3D {
+    constructor(def, x, z) {
+      this.def = def;
+      this.id = def.id;
+      this.x = x;
+      this.y = 0; // 3D altitude above ground
+      this.z = z;
+      this.vx = 0;
+      this.vy = 0;
+      this.vz = 0;
+      this.radius = def.stats.radius ?? 30;
+      this.height = def.stats.height ?? 56;
+      this.yaw = Math.PI; // face North (-Z) initially
+      this.pitch = 0;
+      this.roll = 0;
+
+      this.energy = def.stats.maxEnergy ?? 200;
+      this.maxEnergy = def.stats.maxEnergy ?? 200;
+
+      this.walkPhase = 0;
+      this.walkIntensity = 0;
+      this.isSprinting = false;
+      this.sprintIntensity = 0;
+      this.simTime = 0;
+      this.tailWhipTimer = 0;
+      this.tailSide = 1;
+      this.clawTimer = 0;
+      this.clawDuration = 0.44;
+      this.clawSide = 1;
+      this.biteSeq = 2;
+      this.meleeHeadIndex = 0;
+      this.meleeTargetYaw = null;
+      this.pendingMelee = null;
+      this.roarTimer = 0;
+      this.roarDuration = 1.4;
+      this.roarWaveTimer = 0;
+      this.activeBeam = null;
+      this.activeDorsalRays = null;
+      this.activeWeaponsSalvo = null;
+      this.beamChargeRatio = 0;
+      this.beamFiring = false;
+      this.mouthPos = {
+        x: x + Math.sin(this.yaw) * (this.radius * 0.9),
+        y: def.stats.mouthHeight ?? 100,
+        z: z + Math.cos(this.yaw) * (this.radius * 0.9)
+      };
+      this.mouthPositions = [
+        { x: this.mouthPos.x, y: this.mouthPos.y, z: this.mouthPos.z },
+        { x: this.mouthPos.x, y: this.mouthPos.y, z: this.mouthPos.z },
+        { x: this.mouthPos.x, y: this.mouthPos.y, z: this.mouthPos.z }
+      ];
+      this.hornPos = {
+        x: this.mouthPos.x,
+        y: (def.stats.mouthHeight ?? 100) + 18,
+        z: this.mouthPos.z
+      };
+      this.activeHornSlash = null;
+      this.isFlying = false;
+      this.targetAltitude = 0;
+      this.wingPhase = 0;
+      this.wingFlapIntensity = 0;
+      this.cooldowns = { beam: 0, sweep: 0, melee: 0, roar: 0 };
+
+      const segCount = def.stats.tailSegments ?? 14;
+      const tailBaseY = def.stats.tailBaseY ?? 17;
+      this.tailSegLength = def.stats.tailSegmentLength ?? 9.5;
+      this.tail = new Array(segCount);
+      for (let i = 0; i < segCount; i++) {
+        const t = i / segCount;
+        this.tail[i] = {
+          x: x - Math.sin(this.yaw) * (this.radius * 0.55 + (i + 1) * this.tailSegLength),
+          y: tailBaseY * (1 - t * 0.7),
+          z: z - Math.cos(this.yaw) * (this.radius * 0.55 + (i + 1) * this.tailSegLength)
+        };
+      }
+    }
+
+    canFly() {
+      return Boolean(this.def.capabilities && this.def.capabilities.canFly);
+    }
+
+    isAirborne() {
+      return this.y > 2;
+    }
+
+    toggleFlight(world) {
+      if (!this.canFly()) return false;
+      const cap = this.def.capabilities;
+      this.isFlying = !this.isFlying;
+      const cruiseAlt = cap.cruiseAltitude ?? Math.round((cap.maxAltitude ?? 220) * 0.78);
+      this.targetAltitude = this.isFlying ? cruiseAlt : 0;
+      if (world && world.vfx) {
+        const gc = this.def.capabilities?.levitates
+          ? [0.35, 0.92, 1.0]
+          : this.def.theme?.accentColor === '#fbbf24'
+            ? [1.0, 0.78, 0.22]
+            : [0.7, 0.85, 1.0];
+        world.vfx.spawnShockwave(this.x, Math.max(4, this.y), this.z, this.radius * 2.2, gc[0], gc[1], gc[2], 0.36);
+        world.vfx.addShake(this.isFlying ? 3.2 : 4.2, 0.22);
+      }
+      if (world && world.sfx) {
+        if (this.def.capabilities?.levitates && typeof world.sfx.playLevitation === 'function') {
+          world.sfx.playLevitation(this.isFlying);
+        } else if (typeof world.sfx.playWingFlap === 'function') {
+          world.sfx.playWingFlap(1.1);
+        }
+      }
+      return this.isFlying;
+    }
+
+    canTrigger(slotKey) {
+      const ability = this.def.abilities[slotKey];
+      if (!ability) return { ok: false, reason: 'No ability' };
+      if ((this.cooldowns[slotKey] ?? 0) > 0) return { ok: false, reason: 'Cooldown' };
+      if (this.activeBeam && slotKey === 'beam') return { ok: false, reason: 'Active' };
+      const cost = ability.energyCost ?? 0;
+      if (this.energy < cost) return { ok: false, reason: 'Low energy' };
+      return { ok: true };
+    }
+
+    triggerAbility(slotKey, world) {
+      const check = this.canTrigger(slotKey);
+      if (!check.ok) return false;
+      const ability = this.def.abilities[slotKey];
+      this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
+      if (ability.kind !== 'beam') {
+        this.cooldowns[slotKey] = ability.cooldown ?? 1.0;
+      }
+      window.Kaiju3D.Abilities.triggerAbility(this, slotKey, ability, world);
+      return true;
+    }
+
+    update(dt, input, world) {
+      this.simTime += dt;
+      for (const key of Object.keys(this.cooldowns)) {
+        if (this.cooldowns[key] > 0) {
+          this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
+        }
+      }
+      if (!this.activeBeam) {
+        this.energy = Math.min(this.maxEnergy, this.energy + (this.def.stats.energyRegen ?? 15) * dt);
+      }
+      if (this.tailWhipTimer > 0) this.tailWhipTimer = Math.max(0, this.tailWhipTimer - dt);
+      if (this.clawTimer > 0) {
+        this.clawTimer = Math.max(0, this.clawTimer - dt);
+        if (this.meleeTargetYaw !== null) {
+          this.yaw = MathUtil.turnTowards(this.yaw, this.meleeTargetYaw, 10.8 * dt, 13, dt);
+        }
+        if (this.clawTimer === 0) this.meleeTargetYaw = null;
+      }
+
+      if (this.pendingMelee) {
+        this.pendingMelee.delay -= dt;
+        if (this.pendingMelee.delay <= 0) {
+          const pending = this.pendingMelee;
+          this.pendingMelee = null;
+          window.Kaiju3D.Abilities.executeMeleeBash(this, pending, world);
+        }
+      }
+      if (this.activeHornSlash) {
+        this.activeHornSlash.elapsed += dt;
+        if (this.activeHornSlash.elapsed >= this.activeHornSlash.duration) {
+          this.activeHornSlash = null;
+        }
+      }
+
+      if (this.roarTimer > 0) {
+        this.roarTimer = Math.max(0, this.roarTimer - dt);
+        this.roarWaveTimer -= dt;
+        if (this.roarWaveTimer <= 0 && this.roarTimer > 0.25) {
+          this.roarWaveTimer = 0.28;
+          const mouthY = this.y + (this.def.stats.mouthHeight ?? 103);
+          const mx = this.x + Math.sin(this.yaw) * (this.radius * 0.85);
+          const mz = this.z + Math.cos(this.yaw) * (this.radius * 0.85);
+          world.vfx.spawnShockwave(mx, mouthY, mz, this.radius * 3.4, 0.72, 0.90, 1.0, 0.42);
+        }
+      }
+
+      if (this.activeBeam) {
+        window.Kaiju3D.Abilities.runAbility(this, this.activeBeam.slotKey, this.activeBeam.ability, world, dt, input);
+      }
+      if (window.Kaiju3D.Abilities.updateSpecialAbilities3D) {
+        window.Kaiju3D.Abilities.updateSpecialAbilities3D(this, world, dt);
+      }
+
+      // 3D Flight Altitude & Wingbeat Cycle (supports Spacebar takeoff/landing toggle plus direct ascend/descend inputs)
+      if (this.canFly()) {
+        const cap = this.def.capabilities;
+        const ascendSpeed = cap.ascendSpeed ?? 140;
+        const maxAlt = cap.maxAltitude ?? 220;
+        const wasAirborne = this.y > 2;
+        let targetVy = 0;
+
+        if (input.ascend) {
+          targetVy = ascendSpeed;
+          this.isFlying = true;
+          this.targetAltitude = MathUtil.clamp(this.y + ascendSpeed * 0.3, 0, maxAlt);
+        } else if (input.descend) {
+          targetVy = -ascendSpeed;
+          this.targetAltitude = MathUtil.clamp(this.y - ascendSpeed * 0.3, 0, maxAlt);
+          if (this.y <= 3) this.isFlying = false;
+        } else {
+          const altDiff = this.targetAltitude - this.y;
+          if (Math.abs(altDiff) > 1.5) {
+            targetVy = MathUtil.clamp(altDiff * 3.4, -ascendSpeed * (this.isFlying ? 1.0 : 0.92), ascendSpeed);
+          } else {
+            targetVy = 0;
+            this.y = this.targetAltitude;
+          }
+        }
+
+        this.vy = MathUtil.lerp(this.vy, targetVy, Math.min(1, dt * 7.5));
+        this.y = MathUtil.clamp(this.y + this.vy * dt, 0, maxAlt);
+
+        const airborneNow = this.y > 2 || this.isFlying;
+        this.wingFlapIntensity = MathUtil.lerp(this.wingFlapIntensity, airborneNow ? 1 : 0, Math.min(1, dt * 6));
+        if (airborneNow) {
+          const prevWing = this.wingPhase;
+          const isLevitator = Boolean(cap && cap.levitates);
+          const flapSpeed = (this.vy > 18 ? 7.4 : 5.6) * (this.isSprinting ? 1.24 : 1);
+          this.wingPhase += dt * (isLevitator ? 3.2 : flapSpeed);
+          // Trigger downstroke wing-flap audio right as wings sweep down past horizontal (skip for wingless levitation)
+          if (!isLevitator && Math.floor((prevWing + Math.PI * 1.15) / (Math.PI * 2)) !== Math.floor((this.wingPhase + Math.PI * 1.15) / (Math.PI * 2))) {
+            if (world.sfx && typeof world.sfx.playWingFlap === 'function') world.sfx.playWingFlap(0.85);
+          }
+        }
+        // Impact dust + stomp shake on landing touch-down
+        if (wasAirborne && this.y <= 1.5 && !this.isFlying) {
+          this.y = 0;
+          this.vy = 0;
+          world.vfx.addShake(this.def.stats.footstepShake ?? 4.5, 0.24);
+          if (world.sfx) world.sfx.playFootstep();
+          world.vfx.spawnShockwave(this.x, 4, this.z, this.radius * 2.1, 0.65, 0.58, 0.42, 0.32);
+        }
+      } else {
+        this.y = 0;
+        this.vy = 0;
+      }
+
+      // WASD / Analog Touch Joystick Ground & Flight XZ Movement
+      let mx = typeof input.moveX === 'number' ? input.moveX : 0;
+      let mz = typeof input.moveY === 'number' ? input.moveY : 0;
+      if (input.up) mz -= 1;
+      if (input.down) mz += 1;
+      if (input.left) mx -= 1;
+      if (input.right) mx += 1;
+
+      const rawMag = Math.hypot(mx, mz);
+      const moving = rawMag > 0.08;
+      const wantsSprint = moving && Boolean(input.sprint) && !this.activeBeam;
+      this.isSprinting = wantsSprint;
+      this.sprintIntensity = MathUtil.lerp(this.sprintIntensity, wantsSprint ? 1 : 0, Math.min(1, dt * 8));
+
+      if (moving) {
+        const moveScale = Math.min(1, rawMag);
+        this.walkIntensity = MathUtil.lerp(this.walkIntensity, moveScale, Math.min(1, dt * 6));
+        mx /= rawMag;
+        mz /= rawMag;
+        const flyMult = this.isAirborne() ? (this.def.capabilities?.flySpeedMultiplier ?? 1.45) : 1;
+        const beamMult = this.activeBeam ? 0.42 : 1;
+        const sprintMult = wantsSprint ? (this.def.stats.sprintSpeedMultiplier ?? 1.75) : 1;
+        const speed = (this.def.stats.speed ?? 195) * flyMult * beamMult * sprintMult * moveScale;
+
+        this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 10));
+        this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 10));
+
+        if (!this.activeBeam && this.clawTimer <= 0) {
+          const moveYaw = Math.atan2(mx, mz);
+          this.yaw = MathUtil.turnTowards(this.yaw, moveYaw, 5.6 * dt, 9, dt);
+        }
+
+        const prevPhase = this.walkPhase;
+        const cadence = this.def.stats.walkCadence ?? 8.2;
+        const sprintCadenceMult = wantsSprint ? (this.def.stats.sprintCadenceMultiplier ?? 1.55) : 1;
+        this.walkPhase += dt * (this.activeBeam ? cadence * 0.55 : cadence) * sprintCadenceMult;
+        // Fire footstep shake, thud SFX, and dust burst right when swinging foot plants flat (pi/2, 3*pi/2, ...)
+        const prevStrike = Math.floor((prevPhase + Math.PI * 0.5) / Math.PI);
+        const currStrike = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
+        if (!this.isAirborne() && prevStrike !== currStrike) {
+          const strikeSide = (currStrike & 1) === 1 ? -1 : 1;
+          const sinY = Math.sin(this.yaw);
+          const cosY = Math.cos(this.yaw);
+          const footWorldX = this.x + cosY * (strikeSide * 21) + sinY * 14;
+          const footWorldZ = this.z - sinY * (strikeSide * 21) + cosY * 14;
+          const shakeScale = wantsSprint ? 1.45 : 1;
+          world.vfx.addShake((this.def.stats.footstepShake ?? 2.2) * shakeScale, this.def.stats.footstepShakeDuration ?? 0.14);
+          if (world.sfx) world.sfx.playFootstep();
+          if (world.military) world.military.destroyInRadius3D(this.x, this.y, this.z, this.radius * 1.42, 60, world);
+          world.vfx.spawnParticle({
+            x: footWorldX,
+            y: 3,
+            z: footWorldZ,
+            vx: (Math.random() - 0.5) * (wantsSprint ? 52 : 32),
+            vy: wantsSprint ? 22 : 14,
+            vz: (Math.random() - 0.5) * (wantsSprint ? 52 : 32),
+            size: wantsSprint ? 16 : 11,
+            endSize: wantsSprint ? 34 : 22,
+            r: 0.48, g: 0.51, b: 0.56,
+            a: wantsSprint ? 0.48 : 0.36,
+            emissive: 0,
+            life: wantsSprint ? 0.54 : 0.44
+          });
+        }
+      } else {
+        this.vx = MathUtil.lerp(this.vx, 0, Math.min(1, dt * 12));
+        this.vz = MathUtil.lerp(this.vz, 0, Math.min(1, dt * 12));
+        this.walkIntensity = MathUtil.lerp(this.walkIntensity, 0, Math.min(1, dt * 7));
+        const neutralPhase = Math.round(this.walkPhase / Math.PI) * Math.PI;
+        this.walkPhase = MathUtil.lerp(this.walkPhase, neutralPhase, Math.min(1, dt * 6));
+      }
+
+      // Subtle pitch/roll when flying
+      if (this.isAirborne()) {
+        const targetPitch = MathUtil.clamp(-this.vy / 260, -0.35, 0.35);
+        this.pitch = MathUtil.lerp(this.pitch, targetPitch, Math.min(1, dt * 6));
+      } else {
+        this.pitch = MathUtil.lerp(this.pitch, 0, Math.min(1, dt * 10));
+      }
+
+      this.x += this.vx * dt;
+      this.z += this.vz * dt;
+
+      this._resolveCollisions3D(dt, world);
+
+      const pad = this.radius + 6;
+      this.x = MathUtil.clamp(this.x, pad, world.city.width - pad);
+      this.z = MathUtil.clamp(this.z, pad, world.city.depth - 28);
+
+      world.city.crushTreesCircle(this.x, this.y, this.z, this.radius * 0.9, world.vfx);
+      if (world.military && !this.isAirborne()) {
+        world.military.destroyInRadius3D(this.x, this.y, this.z, this.radius * 1.12, 48, world);
+      }
+      this._updateTail(dt);
+    }
+
+    _resolveCollisions3D(dt, world) {
+      const baseStompDps = this.def.stats.stompDps ?? 46;
+      const activeStompDps = this.isSprinting
+        ? baseStompDps * (this.def.stats.sprintStompDpsMultiplier ?? 3.2)
+        : baseStompDps;
+      const moveSpeed = Math.hypot(this.vx, this.vz);
+      const ramReadySpeed = (this.def.stats.speed ?? 62) * 1.15;
+      const ramCooldown = this.def.stats.ramImpactCooldown ?? 0.34;
+      const ramDamage = this.def.stats.ramImpactDamage ?? 165;
+
+      const city = world.city;
+      const cellSize = city.cellSize || 264;
+      const hasGrid = Array.isArray(city.grid) && city.gridCols > 0;
+      const c0 = hasGrid ? MathUtil.clamp(Math.floor((this.x - this.radius - 120) / cellSize), 0, city.gridCols - 1) : 0;
+      const c1 = hasGrid ? MathUtil.clamp(Math.floor((this.x + this.radius + 120) / cellSize), 0, city.gridCols - 1) : 0;
+      const r0 = hasGrid ? MathUtil.clamp(Math.floor((this.z - this.radius - 120) / cellSize), 0, city.gridRows - 1) : 0;
+      const r1 = hasGrid ? MathUtil.clamp(Math.floor((this.z + this.radius + 120) / cellSize), 0, city.gridRows - 1) : 0;
+      const qId = hasGrid ? ++city._queryStamp : 0;
+
+      const testBuilding = (b) => {
+        if (b.destroyed) return;
+
+        // Flying Kaiju soaring above a building's roof fly cleanly over it!
+        const bHeight = city.getCurrentHeight(b);
+        if (this.y >= bHeight + 4) return;
+
+        const closestX = Math.max(b.x, Math.min(this.x, b.x + b.w));
+        const closestZ = Math.max(b.z, Math.min(this.z, b.z + b.d));
+        const dx = this.x - closestX;
+        const dz = this.z - closestZ;
+        const distSq = dx * dx + dz * dz;
+
+        if (distSq < this.radius * this.radius) {
+          city.damageBuilding(b, activeStompDps * dt, world.vfx);
+
+          // Holding Shift while moving slams into buildings with heavy ram impact bursts
+          if (this.isSprinting && !b.destroyed && moveSpeed >= ramReadySpeed) {
+            if (this.simTime - (b._lastRamAt ?? -99) >= ramCooldown) {
+              b._lastRamAt = this.simTime;
+              city.damageBuilding(b, ramDamage, world.vfx);
+              world.vfx.addShake(this.def.stats.ramShake ?? 6.2, 0.22);
+              world.vfx.spawnShockwave(closestX, Math.max(8, this.y + 24), closestZ, this.radius * 1.75, 1.0, 0.68, 0.22, 0.34);
+              world.vfx.spawnRubbleBurst(closestX, Math.min(bHeight * 0.65, this.y + 68), closestZ, 7, 0.65, 0.62, 0.58);
+              if (world.sfx) world.sfx.playBuildingHit();
+            }
+          }
+
+          if (!b.destroyed) {
+            const dist = Math.sqrt(distSq) || 0.001;
+            const overlap = this.radius - dist;
+            if (dist > 0.001) {
+              this.x += (dx / dist) * overlap;
+              this.z += (dz / dist) * overlap;
+            } else {
+              const left = Math.abs(this.x - b.x);
+              const right = Math.abs(b.x + b.w - this.x);
+              const top = Math.abs(this.z - b.z);
+              const bottom = Math.abs(b.z + b.d - this.z);
+              const m = Math.min(left, right, top, bottom);
+              if (m === left) this.x = b.x - this.radius;
+              else if (m === right) this.x = b.x + b.w + this.radius;
+              else if (m === top) this.z = b.z - this.radius;
+              else this.z = b.z + b.d + this.radius;
+            }
+          }
+        }
+      };
+
+      if (hasGrid) {
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            const list = city.grid[r * city.gridCols + c];
+            for (let i = 0; i < list.length; i++) {
+              const b = list[i];
+              if (b._qId === qId) continue;
+              b._qId = qId;
+              testBuilding(b);
+            }
+          }
+        }
+      } else {
+        const buildings = city.buildings;
+        for (let i = 0; i < buildings.length; i++) {
+          testBuilding(buildings[i]);
+        }
+      }
+    }
+
+    _updateTail(dt) {
+      const baseDist = this.radius * 0.52;
+      const tailBaseY = this.def.stats.tailBaseY ?? 17;
+      let anchorX = this.x - Math.sin(this.yaw) * baseDist;
+      let anchorY = this.y + tailBaseY;
+      let anchorZ = this.z - Math.cos(this.yaw) * baseDist;
+
+      const whipDuration = this.def.abilities.sweep?.animDuration ?? 0.34;
+      const isWhipping = this.tailWhipTimer > 0;
+      const whipProgress = isWhipping ? 1 - this.tailWhipTimer / whipDuration : 0;
+      const tailDir = this.tailSide || 1;
+      let whipOffset = 0;
+      if (isWhipping) {
+        if (whipProgress < 0.28) {
+          whipOffset = -tailDir * Math.sin((whipProgress / 0.28) * Math.PI * 0.5) * 0.85;
+        } else {
+          whipOffset = tailDir * Math.sin(((whipProgress - 0.28) / 0.72) * Math.PI) * 2.55;
+        }
+      }
+
+      for (let i = 0; i < this.tail.length; i++) {
+        const seg = this.tail[i];
+        const t = i / this.tail.length;
+        const sway = Math.sin(this.walkPhase - i * 0.38) * (0.09 + t * 0.16);
+        const desiredYaw = this.yaw + Math.PI + sway + whipOffset * (0.85 + t * 0.55);
+        const targetX = anchorX + Math.sin(desiredYaw) * this.tailSegLength;
+        const targetZ = anchorZ + Math.cos(desiredYaw) * this.tailSegLength;
+        const targetY = this.y + tailBaseY * (1 - t * 0.72) + Math.sin(this.walkPhase - i * 0.35) * 1.6;
+
+        const followRate = isWhipping ? 30 : 14;
+        seg.x += (targetX - seg.x) * Math.min(1, dt * followRate);
+        seg.y += (targetY - seg.y) * Math.min(1, dt * 12);
+        seg.z += (targetZ - seg.z) * Math.min(1, dt * followRate);
+
+        const dx = seg.x - anchorX;
+        const dz = seg.z - anchorZ;
+        const d = Math.hypot(dx, dz) || 1;
+        seg.x = anchorX + (dx / d) * this.tailSegLength;
+        seg.z = anchorZ + (dz / d) * this.tailSegLength;
+
+        anchorX = seg.x;
+        anchorY = seg.y;
+        anchorZ = seg.z;
+      }
+    }
+
+    render3D(renderer, time) {
+      this.def.render3D(renderer, this, time);
+      window.Kaiju3D.Abilities.renderActiveBeam3D(renderer, this, time);
+    }
+  }
+
+  return { register, get, list, KaijuInstance3D };
+})();
