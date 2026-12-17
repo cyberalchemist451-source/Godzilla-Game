@@ -99,6 +99,8 @@ window.Kaiju3D.KaijuRegistry = (function () {
       };
       this.activeHornSlash = null;
       this.activeSilkShot = null;
+      this.activeTeleport = null;
+      this.teleportCooldown = 0;
       this.isFlying = false;
       this.isBurrowed = false;
       this.burrowDustTimer = 0;
@@ -138,6 +140,10 @@ window.Kaiju3D.KaijuRegistry = (function () {
       return Boolean(this.def.capabilities && this.def.capabilities.canBurrow);
     }
 
+    canTeleport() {
+      return Boolean(this.def.capabilities && this.def.capabilities.canTeleport);
+    }
+
     isBurrowedNow() {
       return this.canBurrow() && (this.isBurrowed || this.y < -4);
     }
@@ -147,6 +153,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
     }
 
     toggleFlight(world) {
+      if (this.canTeleport()) return this.triggerTeleport(world);
       if (this.canBurrow()) return this.toggleBurrow(world);
       if (!this.canFly()) return false;
       const cap = this.def.capabilities;
@@ -201,6 +208,113 @@ window.Kaiju3D.KaijuRegistry = (function () {
         }
       }
       return this.isBurrowed;
+    }
+
+    triggerTeleport(world) {
+      if (!this.canTeleport()) return false;
+      if (this.activeTeleport || this.teleportCooldown > 0) return false;
+      const cap = this.def.capabilities || {};
+      const cost = cap.teleportEnergyCost ?? 12;
+      if (this.energy < cost) return false;
+
+      // Determine teleport direction: live movement input -> current velocity -> aim cursor -> facing yaw
+      let dirX = 0;
+      let dirZ = 0;
+      const inp = world && world.input;
+      if (inp) {
+        if (typeof inp.moveX === 'number') dirX += inp.moveX;
+        if (typeof inp.moveY === 'number') dirZ += inp.moveY;
+        if (inp.up) dirZ -= 1;
+        if (inp.down) dirZ += 1;
+        if (inp.left) dirX -= 1;
+        if (inp.right) dirX += 1;
+      }
+      let tpYaw = this.yaw;
+      if (Math.hypot(dirX, dirZ) > 0.1) {
+        tpYaw = Math.atan2(dirX, dirZ);
+      } else if (Math.hypot(this.vx, this.vz) > 14) {
+        tpYaw = Math.atan2(this.vx, this.vz);
+      } else if (world && world.aim) {
+        const adx = world.aim.x - this.x;
+        const adz = world.aim.z - this.z;
+        if (Math.hypot(adx, adz) > 28) {
+          tpYaw = Math.atan2(adx, adz);
+        }
+      }
+
+      const dist = cap.teleportDistance ?? 270;
+      const pad = this.radius + 8;
+      const maxW = (world && world.city ? world.city.width : 2400) - pad;
+      const maxD = (world && world.city ? world.city.depth : 2400) - 32;
+      const destX = MathUtil.clamp(this.x + Math.sin(tpYaw) * dist, pad, maxW);
+      const destZ = MathUtil.clamp(this.z + Math.cos(tpYaw) * dist, pad, maxD);
+
+      // Cancel any active beam cleanly so beam geometry never stretches across a blink
+      if (this.activeBeam) {
+        this.activeBeam = null;
+        this.beamFiring = false;
+        this.beamChargeRatio = 0;
+        if (world && world.sfx && typeof world.sfx.stopBeamAudio === 'function') {
+          world.sfx.stopBeamAudio(0.05);
+        }
+      }
+
+      this.energy = Math.max(0, this.energy - cost);
+      this.teleportCooldown = cap.teleportCooldown ?? 1.35;
+      this.yaw = tpYaw;
+
+      const warpAt = 0.14;
+      this.activeTeleport = {
+        elapsed: 0,
+        warpAt,
+        duration: 0.58,
+        warped: false,
+        sx: this.x,
+        sz: this.z,
+        dx: destX,
+        dz: destZ,
+        yaw: tpYaw,
+        blastRadius: cap.teleportBlastRadius ?? 162,
+        damage: cap.teleportDamage ?? 220
+      };
+
+      // Departure alien cyber-warp vortex VFX & audio
+      if (world && world.vfx) {
+        world.vfx.spawnShockwave(this.x, 16, this.z, this.radius * 2.3, 0.20, 0.92, 1.0, 0.28);
+        world.vfx.spawnShockwave(this.x, 54, this.z, this.radius * 1.7, 1.0, 0.14, 0.30, 0.24);
+        world.vfx.addShake(4.2, 0.16);
+        for (let i = 0; i < 10; i++) {
+          const ang = (i / 10) * Math.PI * 2 + Math.random() * 0.3;
+          const isRed = i % 2 === 0;
+          const rad = 26 + Math.random() * 34;
+          world.vfx.spawnParticle({
+            x: this.x + Math.cos(ang) * rad,
+            y: 18 + Math.random() * 115,
+            z: this.z + Math.sin(ang) * rad,
+            vx: -Math.cos(ang) * 140,
+            vy: 65 + Math.random() * 90,
+            vz: -Math.sin(ang) * 140,
+            gravity: -60,
+            size: 8 + Math.random() * 6,
+            endSize: 1.5,
+            r: isRed ? 1.0 : 0.25,
+            g: isRed ? 0.16 : 0.94,
+            b: isRed ? 0.32 : 1.0,
+            a: 0.94,
+            emissive: 1.0,
+            life: 0.24 + Math.random() * 0.12,
+            drag: 0.93
+          });
+        }
+      }
+      if (world && world.sfx) {
+        if (typeof world.sfx.playTeleport === 'function') {
+          world.sfx.playTeleport(warpAt);
+        } else if (typeof world.sfx.playTailSwipe === 'function') {
+          world.sfx.playTailSwipe();
+        }
+      }
+      return true;
     }
 
     canTrigger(slotKey) {
@@ -284,6 +398,76 @@ window.Kaiju3D.KaijuRegistry = (function () {
           const pending = this.pendingMelee;
           this.pendingMelee = null;
           window.Kaiju3D.Abilities.executeMeleeBash(this, pending, world);
+        }
+      }
+      if (this.teleportCooldown > 0) {
+        this.teleportCooldown = Math.max(0, this.teleportCooldown - dt);
+      }
+      if (this.activeTeleport) {
+        const tp = this.activeTeleport;
+        tp.elapsed += dt;
+        if (!tp.warped && tp.elapsed >= tp.warpAt) {
+          tp.warped = true;
+          this.x = tp.dx;
+          this.z = tp.dz;
+          this.y = 0;
+          this.vx = 0;
+          this.vz = 0;
+          this.yaw = tp.yaw;
+          // Re-seed tail cleanly behind Gigan's arrival spot so segments never stretch across the city
+          const segCount = this.tail.length;
+          const tailBaseY = this.def.stats.tailBaseY ?? 38;
+          const sinTp = Math.sin(this.yaw);
+          const cosTp = Math.cos(this.yaw);
+          for (let i = 0; i < segCount; i++) {
+            const t = i / Math.max(1, segCount);
+            this.tail[i].x = this.x - sinTp * (this.radius * 0.55 + (i + 1) * this.tailSegLength);
+            this.tail[i].y = tailBaseY * (1 - t * 0.7);
+            this.tail[i].z = this.z - cosTp * (this.radius * 0.55 + (i + 1) * this.tailSegLength);
+          }
+
+          // Arrival cyber-warp explosion: obliterate buildings underfoot & blast everything around arrival
+          if (world && world.city) {
+            this._crushBuildingsUnderFoot3D(world, 999);
+            world.city.damageInCone3D(tp.dx, 0, tp.dz, 0, Math.PI, tp.blastRadius, 195, tp.damage, world.vfx);
+            world.city.crushTreesCircle(tp.dx, 0, tp.dz, tp.blastRadius * 0.78, world.vfx);
+          }
+          if (world && world.military) {
+            world.military.destroyInRadius3D(tp.dx, 35, tp.dz, tp.blastRadius + 30, 175, world);
+          }
+          if (world && world.vfx) {
+            world.vfx.spawnExplosion(tp.dx, 34, tp.dz, 1.48);
+            world.vfx.spawnShockwave(tp.dx, 14, tp.dz, tp.blastRadius * 1.18, 1.0, 0.14, 0.30, 0.44);
+            world.vfx.spawnShockwave(tp.dx, 56, tp.dz, tp.blastRadius * 0.88, 0.24, 0.94, 1.0, 0.38);
+            world.vfx.spawnScorch(tp.dx, tp.dz, 44, 0.14, 0.04, 0.06);
+            world.vfx.addShake(10.5, 0.36);
+            for (let i = 0; i < 16; i++) {
+              const ang = (i / 16) * Math.PI * 2 + Math.random() * 0.25;
+              const spd = 140 + Math.random() * 240;
+              const isCyan = i % 3 === 0;
+              world.vfx.spawnParticle({
+                x: tp.dx + Math.cos(ang) * 14,
+                y: 24 + Math.random() * 76,
+                z: tp.dz + Math.sin(ang) * 14,
+                vx: Math.cos(ang) * spd,
+                vy: 65 + Math.random() * 175,
+                vz: Math.sin(ang) * spd,
+                gravity: 120,
+                size: 11 + Math.random() * 9,
+                endSize: 2,
+                r: isCyan ? 0.24 : 1.0,
+                g: isCyan ? 0.94 : (i % 2 === 0 ? 0.20 : 0.52),
+                b: isCyan ? 1.0 : 0.24,
+                a: 0.95,
+                emissive: 1.0,
+                life: 0.36 + Math.random() * 0.24,
+                drag: 0.94
+              });
+            }
+          }
+        }
+        if (tp.elapsed >= tp.duration) {
+          this.activeTeleport = null;
         }
       }
       if (this.activeHornSlash) {
@@ -444,7 +628,8 @@ window.Kaiju3D.KaijuRegistry = (function () {
       if (input.right) mx += 1;
 
       const rawMag = Math.hypot(mx, mz);
-      const moving = rawMag > 0.08;
+      const warpLocked = Boolean(this.activeTeleport && !this.activeTeleport.warped);
+      const moving = !warpLocked && rawMag > 0.08;
       const wantsSprint = moving && Boolean(input.sprint) && !this.activeBeam;
       this.isSprinting = wantsSprint;
       this.sprintIntensity = MathUtil.lerp(this.sprintIntensity, wantsSprint ? 1 : 0, Math.min(1, dt * 8));

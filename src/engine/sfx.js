@@ -2368,6 +2368,114 @@ window.Kaiju3D.SFX = (function () {
       air.stop(now + dur + 0.05);
       chatterLfo.stop(now + dur + 0.05);
     }
+
+    playTeleport(delaySec = 0.14) {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      this._duckMusic(0.28, delaySec + 0.65, 0.62);
+
+      // 1) Departure alien cyber-warp phase zip (rising FM-shimmered sweep + vacuum pull)
+      const depBus = ctx.createGain();
+      depBus.gain.value = 1.0;
+      const depLp = ctx.createBiquadFilter();
+      depLp.type = 'lowpass';
+      depLp.Q.value = 1.2;
+      depLp.frequency.setValueAtTime(1650, now);
+      depLp.frequency.exponentialRampToValueAtTime(920, now + delaySec + 0.16);
+      depLp.connect(depBus);
+      depBus.connect(out);
+      if (this.sfxHallSend) depBus.connect(this.sfxHallSend);
+
+      const warpOsc = ctx.createOscillator();
+      const warpOsc2 = ctx.createOscillator();
+      const fm = ctx.createOscillator();
+      const fmGain = ctx.createGain();
+      warpOsc.type = 'sawtooth';
+      warpOsc2.type = 'triangle';
+      warpOsc.frequency.setValueAtTime(210, now);
+      warpOsc.frequency.exponentialRampToValueAtTime(840, now + delaySec);
+      warpOsc2.frequency.setValueAtTime(315, now);
+      warpOsc2.frequency.exponentialRampToValueAtTime(1260, now + delaySec);
+      fm.type = 'sine';
+      fm.frequency.setValueAtTime(36, now);
+      fm.frequency.linearRampToValueAtTime(68, now + delaySec);
+      fmGain.gain.setValueAtTime(34, now);
+      fm.connect(fmGain);
+      fmGain.connect(warpOsc.frequency);
+      fmGain.connect(warpOsc2.frequency);
+
+      const wGain = ctx.createGain();
+      wGain.gain.setValueAtTime(0.001, now);
+      wGain.gain.linearRampToValueAtTime(0.18, now + 0.025);
+      wGain.gain.exponentialRampToValueAtTime(0.001, now + delaySec + 0.06);
+      warpOsc.connect(wGain);
+      warpOsc2.connect(wGain);
+      wGain.connect(depLp);
+      warpOsc.start(now); warpOsc2.start(now); fm.start(now);
+      warpOsc.stop(now + delaySec + 0.08);
+      warpOsc2.stop(now + delaySec + 0.08);
+      fm.stop(now + delaySec + 0.08);
+
+      // Departure air-implosion whoosh
+      const whoosh = ctx.createBufferSource();
+      whoosh.buffer = this.noiseBuffer;
+      const wBp = ctx.createBiquadFilter();
+      wBp.type = 'bandpass';
+      wBp.Q.value = 1.6;
+      wBp.frequency.setValueAtTime(340, now);
+      wBp.frequency.exponentialRampToValueAtTime(1400, now + delaySec);
+      const whooshG = ctx.createGain();
+      whooshG.gain.setValueAtTime(0.001, now);
+      whooshG.gain.linearRampToValueAtTime(0.16, now + delaySec * 0.72);
+      whooshG.gain.exponentialRampToValueAtTime(0.001, now + delaySec + 0.05);
+      whoosh.connect(wBp); wBp.connect(whooshG); whooshG.connect(out);
+      whoosh.start(now, Math.random() * 0.6, delaySec + 0.08);
+
+      // 2) Arrival plasma rematerialization snap + tectonic shockwave thump
+      const tArr = now + Math.max(0.02, delaySec);
+      const arrSub = ctx.createOscillator();
+      const arrSubG = ctx.createGain();
+      arrSub.type = 'sine';
+      arrSub.frequency.setValueAtTime(118, tArr);
+      arrSub.frequency.exponentialRampToValueAtTime(26, tArr + 0.42);
+      arrSubG.gain.setValueAtTime(0.001, tArr);
+      arrSubG.gain.linearRampToValueAtTime(0.32, tArr + 0.012);
+      arrSubG.gain.exponentialRampToValueAtTime(0.001, tArr + 0.46);
+      arrSub.connect(arrSubG); arrSubG.connect(out);
+      arrSub.start(tArr); arrSub.stop(tArr + 0.48);
+
+      const snapOsc = ctx.createOscillator();
+      const snapLp = ctx.createBiquadFilter();
+      snapLp.type = 'lowpass';
+      snapLp.frequency.setValueAtTime(1500, tArr);
+      snapLp.frequency.exponentialRampToValueAtTime(320, tArr + 0.32);
+      const snapG = ctx.createGain();
+      snapOsc.type = 'sawtooth';
+      snapOsc.frequency.setValueAtTime(760, tArr);
+      snapOsc.frequency.exponentialRampToValueAtTime(135, tArr + 0.30);
+      snapG.gain.setValueAtTime(0.001, tArr);
+      snapG.gain.linearRampToValueAtTime(0.20, tArr + 0.014);
+      snapG.gain.exponentialRampToValueAtTime(0.001, tArr + 0.34);
+      snapOsc.connect(snapLp); snapLp.connect(snapG); snapG.connect(out);
+      if (this.sfxHallSend) snapG.connect(this.sfxHallSend);
+      snapOsc.start(tArr); snapOsc.stop(tArr + 0.36);
+
+      const crackle = ctx.createBufferSource();
+      crackle.buffer = this.noiseBuffer;
+      const cBp = ctx.createBiquadFilter();
+      cBp.type = 'bandpass';
+      cBp.Q.value = 0.9;
+      cBp.frequency.setValueAtTime(980, tArr);
+      cBp.frequency.exponentialRampToValueAtTime(240, tArr + 0.38);
+      const cG = ctx.createGain();
+      cG.gain.setValueAtTime(0.001, tArr);
+      cG.gain.linearRampToValueAtTime(0.22, tArr + 0.012);
+      cG.gain.exponentialRampToValueAtTime(0.001, tArr + 0.40);
+      crackle.connect(cBp); cBp.connect(cG); cG.connect(out);
+      crackle.start(tArr, Math.random() * 0.8, 0.42);
+    }
   }
 
   return { SoundEngine };

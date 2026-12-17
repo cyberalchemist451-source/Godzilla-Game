@@ -93,7 +93,7 @@ window.Kaiju3D = window.Kaiju3D || {};
   };
 
   const frameInput = { up: false, down: false, left: false, right: false, moveX: 0, moveY: 0, sprint: false, ascend: false, descend: false, beam: false };
-  const frameWorld = { city, military, junior, vfx, sfx, aim: { x: 0, y: 0, z: 0 } };
+  const frameWorld = { city, military, junior, vfx, sfx, input: frameInput, aim: { x: 0, y: 0, z: 0 } };
   const frameShake = { x: 0, y: 0 };
 
   // Cached offscreen minimap to avoid redrawing 350+ rects per frame
@@ -212,17 +212,24 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     const canFly = kaiju.canFly();
     const canBurrow = kaiju.canBurrow();
+    const canTeleport = kaiju.canTeleport();
     const hasVertical = canFly || canBurrow;
+    const hasSpaceAction = hasVertical || canTeleport;
     ui.altitudeStat.classList.toggle('hidden', !hasVertical);
     const altLabel = ui.altitudeStat.querySelector('.stat-label');
     if (altLabel) altLabel.textContent = canBurrow ? 'Depth' : 'Altitude';
-    ui.flightHint.classList.toggle('hidden', !hasVertical);
-    if (hasVertical) {
-      ui.flightHint.innerHTML = canBurrow
-        ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Burrow / Surface'
-        : '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Fly / Land';
+    ui.flightHint.classList.toggle('hidden', !hasSpaceAction);
+    if (hasSpaceAction) {
+      ui.flightHint.innerHTML = canTeleport
+        ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Teleport'
+        : canBurrow
+          ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Burrow / Surface'
+          : '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Fly / Land';
     }
-    if (ui.touchBtnFly) ui.touchBtnFly.classList.toggle('hidden', !hasVertical);
+    if (ui.touchBtnFly) {
+      ui.touchBtnFly.classList.toggle('hidden', !hasSpaceAction);
+      ui.touchBtnFly.classList.remove('on-cooldown');
+    }
 
     if (ui.touchLabelSweep && def.abilities.sweep) {
       const sName = def.abilities.sweep.name;
@@ -381,7 +388,10 @@ window.Kaiju3D = window.Kaiju3D || {};
         hudCache.altText = alt;
         ui.altitudeText.textContent = alt;
       }
-      if (ui.touchBtnFly) ui.touchBtnFly.textContent = kaiju.isFlying ? 'LAND' : 'FLY';
+      if (ui.touchBtnFly) {
+        ui.touchBtnFly.textContent = kaiju.isFlying ? 'LAND' : 'FLY';
+        ui.touchBtnFly.classList.remove('on-cooldown');
+      }
       if (ui.touchBtnDescend) ui.touchBtnDescend.classList.toggle('hidden', !kaiju.isFlying && !kaiju.isAirborne());
     } else if (kaiju.canBurrow()) {
       const alt = `${Math.round(kaiju.y)}m`;
@@ -389,7 +399,18 @@ window.Kaiju3D = window.Kaiju3D || {};
         hudCache.altText = alt;
         ui.altitudeText.textContent = alt;
       }
-      if (ui.touchBtnFly) ui.touchBtnFly.textContent = kaiju.isBurrowed ? 'SURFACE' : 'BURROW';
+      if (ui.touchBtnFly) {
+        ui.touchBtnFly.textContent = kaiju.isBurrowed ? 'SURFACE' : 'BURROW';
+        ui.touchBtnFly.classList.remove('on-cooldown');
+      }
+      if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
+    } else if (kaiju.canTeleport()) {
+      if (ui.touchBtnFly) {
+        const tpCd = kaiju.teleportCooldown || 0;
+        const tpCost = kaiju.def.capabilities?.teleportEnergyCost ?? 12;
+        ui.touchBtnFly.textContent = tpCd > 0 ? `${tpCd.toFixed(1)}s` : 'WARP';
+        ui.touchBtnFly.classList.toggle('on-cooldown', tpCd > 0 || Boolean(kaiju.activeTeleport) || kaiju.energy < tpCost);
+      }
       if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
     } else if (ui.touchBtnDescend) {
       ui.touchBtnDescend.classList.add('hidden');
@@ -542,11 +563,18 @@ window.Kaiju3D = window.Kaiju3D || {};
     pressedCodes.add(code);
 
     if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (code === 'Space' && kaiju && (kaiju.canFly() || kaiju.canBurrow())) {
+      if (code === 'Space' && kaiju && (kaiju.canFly() || kaiju.canBurrow() || kaiju.canTeleport())) {
         e.preventDefault();
         if (document.activeElement && typeof document.activeElement.blur === 'function') {
           document.activeElement.blur();
         }
+        frameInput.up = pressedCodes.has('KeyW') || pressedCodes.has('ArrowUp');
+        frameInput.down = pressedCodes.has('KeyS') || pressedCodes.has('ArrowDown');
+        frameInput.left = pressedCodes.has('KeyA') || pressedCodes.has('ArrowLeft');
+        frameInput.right = pressedCodes.has('KeyD') || pressedCodes.has('ArrowRight');
+        frameInput.moveX = touchState.moveX;
+        frameInput.moveY = touchState.moveY;
+        updateAim3D();
         kaiju.toggleFlight(frameWorld);
       } else if (code === 'KeyB') {
         e.preventDefault();
@@ -763,7 +791,12 @@ window.Kaiju3D = window.Kaiju3D || {};
       e.preventDefault();
       e.stopPropagation();
       sfx.unlock();
-      if (kaiju && (kaiju.canFly() || kaiju.canBurrow())) kaiju.toggleFlight(frameWorld);
+      if (kaiju && (kaiju.canFly() || kaiju.canBurrow() || kaiju.canTeleport())) {
+        frameInput.moveX = touchState.moveX;
+        frameInput.moveY = touchState.moveY;
+        updateAim3D();
+        kaiju.toggleFlight(frameWorld);
+      }
     });
   }
 

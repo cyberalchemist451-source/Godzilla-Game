@@ -1300,6 +1300,100 @@ window.Kaiju3D.Abilities = (function () {
     const pushSolidSph = renderer.pushSphere ? renderer.pushSphere.bind(renderer) : pushGlowSph;
     const pushSolidWedge = renderer.pushWedge ? renderer.pushWedge.bind(renderer) : null;
 
+    // Gigan Spacebar: Cyber-Warp Teleportation (Departure Vortex -> Quantum Streak -> Arrival Plasma Explosion)
+    if (kaiju.activeTeleport) {
+      const tp = kaiju.activeTeleport;
+      const el = tp.elapsed;
+      const warpAt = tp.warpAt || 0.14;
+
+      // 1) Departure alien energy vortex column & collapsing transporter rings at (sx, sz)
+      const depEnd = warpAt + 0.22;
+      if (el < depEnd) {
+        const depU = Math.min(1, el / warpAt);
+        const depFade = el <= warpAt ? (0.35 + 0.65 * depU) : Math.max(0, 1 - (el - warpAt) / 0.22);
+        const colR = (el <= warpAt ? (48 - depU * 30) : (18 * depFade));
+        const colH = 265 * (0.45 + 0.55 * Math.min(1, depU * 1.4));
+        // Outer electric-cyan & inner ruby-crimson teleportation shafts
+        pushGlowCyl(tp.sx, colH * 0.5, tp.sz, 0, 0, 0, colR * 1.35, colH, colR * 1.35, 0.20, 0.90, 1.0, 0.42 * depFade, 2.0);
+        pushGlowCyl(tp.sx, colH * 0.46, tp.sz, 0, 0, 0, colR * 0.72, colH * 0.92, colR * 0.72, 1.0, 0.14, 0.30, 0.72 * depFade, 2.0);
+
+        // 3 sweeping cyber-scan rings tightening vertically around Gigan
+        for (let r = 0; r < 3; r++) {
+          const ringY = ((r / 3 + el * 4.6) % 1) * 165;
+          const ringR = Math.max(10, (66 - depU * 34) * (0.82 + 0.18 * Math.sin(r * 2.1 + time * 18)));
+          const isCyan = r === 1;
+          pushGlowCyl(tp.sx, ringY, tp.sz, 0, 0, 0, ringR, 7.5, ringR,
+            isCyan ? 0.28 : 1.0, isCyan ? 0.95 : 0.18, isCyan ? 1.0 : 0.34, 0.64 * depFade, 2.0);
+        }
+        // Bright dematerialization flash core right at warp handoff
+        const flashAmt = Math.max(0, 1 - Math.abs(el - warpAt) / 0.11);
+        if (flashAmt > 0.02) {
+          pushGlowSph(tp.sx, 74, tp.sz, 58 * flashAmt, 88 * flashAmt, 58 * flashAmt, 1.0, 0.52, 0.66, 0.85 * flashAmt, 2.0);
+        }
+      }
+
+      // 2) Quantum energy streak & holographic afterimages linking departure -> arrival
+      const streakStart = warpAt - 0.02;
+      const streakDur = 0.26;
+      if (el >= streakStart && el < streakStart + streakDur) {
+        const stFade = Math.max(0, 1 - (el - streakStart) / streakDur);
+        const sdx = tp.dx - tp.sx;
+        const sdz = tp.dz - tp.sz;
+        const sLen = Math.hypot(sdx, sdz);
+        if (sLen > 6) {
+          const sYaw = Math.atan2(sdx, sdz);
+          const midX = (tp.sx + tp.dx) * 0.5;
+          const midZ = (tp.sz + tp.dz) * 0.5;
+          // Horizontal twin plasma warp ribbons at chest height
+          pushGlowCyl(midX, 74, midZ, sYaw, Math.PI * 0.5, 0, 18 * stFade, sLen, 18 * stFade, 0.22, 0.92, 1.0, 0.52 * stFade, 2.0);
+          pushGlowCyl(midX, 74, midZ, sYaw, Math.PI * 0.5, 0, 7.5 * stFade, sLen, 7.5 * stFade, 1.0, 0.32, 0.44, 0.88 * stFade, 2.0);
+          // 2 fading holographic energy afterimage flashes along the warp path
+          for (let g = 1; g <= 2; g++) {
+            const frac = g / 3;
+            const gx = tp.sx + sdx * frac;
+            const gz = tp.sz + sdz * frac;
+            const gf = stFade * (0.45 + 0.35 * frac);
+            pushGlowSph(gx, 72, gz, 26 * gf, 58 * gf, 26 * gf, g === 1 ? 0.22 : 1.0, g === 1 ? 0.92 : 0.20, g === 1 ? 1.0 : 0.36, 0.48 * gf, 2.0);
+          }
+        }
+      }
+
+      // 3) Arrival plasma detonation fireball, towering energy pillar & expanding shockwave rings at (dx, dz)
+      if (el >= warpAt) {
+        const post = el - warpAt;
+        const postDur = Math.max(0.01, tp.duration - warpAt);
+        const p = Math.min(1, post / postDur);
+        const fade = Math.max(0, 1 - p);
+        const burst = Math.sin(Math.min(1, post / 0.14) * Math.PI * 0.5);
+
+        // Blazing multi-layered arrival explosion fireball (fiery crimson-orange core + bright white-cyan heart)
+        if (p < 0.78) {
+          const fbFade = Math.max(0, 1 - p / 0.78);
+          const fbRad = (48 + burst * 98) * (0.65 + 0.35 * fbFade);
+          pushGlowSph(tp.dx, 48, tp.dz, fbRad, fbRad * 0.82, fbRad, 1.0, 0.26, 0.16, 0.64 * fbFade, 2.0);
+          pushGlowSph(tp.dx, 56, tp.dz, fbRad * 0.62, fbRad * 0.68, fbRad * 0.62, 1.0, 0.76, 0.42, 0.82 * fbFade, 2.0);
+          pushGlowSph(tp.dx, 64, tp.dz, fbRad * 0.36, fbRad * 0.44, fbRad * 0.36, 0.72, 0.96, 1.0, 0.90 * fbFade * fbFade, 2.0);
+        }
+
+        // Tall rematerialization plasma column shooting into the sky
+        const arrH = 310 * (0.55 + 0.45 * burst);
+        const arrR = (46 * (1 - p * 0.65) + 8) * fade;
+        pushGlowCyl(tp.dx, arrH * 0.5, tp.dz, 0, 0, 0, arrR * 1.45, arrH, arrR * 1.45, 0.22, 0.92, 1.0, 0.40 * fade, 2.0);
+        pushGlowCyl(tp.dx, arrH * 0.44, tp.dz, 0, 0, 0, arrR * 0.76, arrH * 0.88, arrR * 0.76, 1.0, 0.18, 0.30, 0.68 * fade, 2.0);
+
+        // 3 concentric expanding cyber-warp rings climbing upward from ground blast
+        for (let r = 0; r < 3; r++) {
+          const rp = Math.min(1, p * (1.15 + r * 0.22));
+          const rf = Math.max(0, 1 - rp);
+          const ringR = 32 + rp * (tp.blastRadius * (0.95 - r * 0.14));
+          const ringY = 12 + r * 32 + rp * 82;
+          const isCyan = r === 1;
+          pushGlowCyl(tp.dx, ringY, tp.dz, 0, 0, 0, ringR, 8.5 * rf + 2.5, ringR,
+            isCyan ? 0.28 : 1.0, isCyan ? 0.94 : 0.22, isCyan ? 1.0 : 0.28, 0.58 * rf, 2.0);
+        }
+      }
+    }
+
     // Mothra Left Click: Pressurized Multi-Strand Silk String Shot from Mouth + Impact Web Snare
     if (kaiju.activeSilkShot) {
       const ss = kaiju.activeSilkShot;

@@ -33,9 +33,15 @@ window.Kaiju3D = window.Kaiju3D || {};
     id: 'gigan',
     name: 'Gigan',
     title: 'Cybernetic Scythe Stalker',
-    description: 'Movie-faithful alien cyborg kaiju armed with recessed crimson Cyclops Laser Vision, twin cheek mandibles, triple ribbed dorsal wing-sails, a 10-tooth chest buzzsaw, and curved chrome hook-scythes.',
+    description: 'Movie-faithful alien cyborg kaiju armed with Spacebar Cyber-Warp Teleportation, recessed crimson Cyclops Laser Vision, twin cheek mandibles, triple ribbed dorsal wing-sails, a 10-tooth chest buzzsaw, and curved chrome hook-scythes.',
     capabilities: {
       canFly: false,
+      canTeleport: true,
+      teleportDistance: 270,
+      teleportCooldown: 1.35,
+      teleportEnergyCost: 12,
+      teleportBlastRadius: 162,
+      teleportDamage: 220,
       maxAltitude: 0,
       ascendSpeed: 0,
       flySpeedMultiplier: 1
@@ -141,13 +147,29 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     render3D(renderer, kaiju, time) {
       const Wings = window.Kaiju3D.Wings;
+      const tp = kaiju.activeTeleport;
+      let warpOut = 0;
+      let warpIn = 0;
+      if (tp) {
+        if (!tp.warped) {
+          warpOut = Math.max(0, Math.min(1, tp.elapsed / Math.max(0.01, tp.warpAt)));
+          // Dematerialize into pure cyber-warp energy right as Gigan blinks out
+          if (warpOut > 0.80) return;
+        } else {
+          const post = tp.elapsed - tp.warpAt;
+          if (post < 0.03) return;
+          warpIn = Math.max(0, 1 - post / 0.30);
+        }
+      }
+      const warpEnergy = Math.max(warpOut, warpIn);
+
       const roarAmt = kaiju.roarTimer > 0
         ? Math.sin((1 - kaiju.roarTimer / (kaiju.roarDuration || 1.4)) * Math.PI)
         : 0;
       const beamRatio = kaiju.beamChargeRatio || 0;
       const beamFiring = Boolean(kaiju.beamFiring);
       const beamRecovering = Boolean(kaiju.beamReleaseTimer > 0 && !kaiju.activeBeam);
-      const opticFocus = beamFiring ? 1.0 : beamRecovering ? beamRatio : Math.min(1, beamRatio * 1.6);
+      const opticFocus = Math.max(warpEnergy, beamFiring ? 1.0 : beamRecovering ? beamRatio : Math.min(1, beamRatio * 1.6));
 
       const walkInt = kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0);
       const rawStride = Math.sin(kaiju.walkPhase);
@@ -193,9 +215,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       const lateralSway = -stride * 3.8 * S;
-      const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt - slashActive * 2.2) * S;
+      const warpCrouch = (warpOut * 5.8 + warpIn * 7.2) * S;
+      const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt - slashActive * 2.2) * S - warpCrouch;
       const walkRoll = stride * 0.055 + torsoSlashRoll;
-      const walkPitch = 0.05 * walkInt + sprintInt * 0.26 + torsoSlashPitch;
+      const walkPitch = 0.05 * walkInt + sprintInt * 0.26 + torsoSlashPitch + warpOut * 0.16 + warpIn * 0.20;
       const bodyYaw = kaiju.yaw - stride * 0.08 + sweepSpin + torsoSlashTwist;
 
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
@@ -317,8 +340,8 @@ window.Kaiju3D = window.Kaiju3D || {};
         8.6 * S, 2.4 * SY, 4.4 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.12, bodyYaw, walkPitch, walkRoll);
 
       // True 10-Tooth Spinning Vertical Chrome-Steel Chest Buzzsaw Disc!
-      const sawSpin = time * (11 + roarAmt * 20 + (kaiju.tailWhipTimer > 0 ? 32 : 0));
-      const sawEm = 0.22 + (kaiju.tailWhipTimer > 0 ? 0.55 : 0) + roarAmt * 0.25;
+      const sawSpin = time * (11 + roarAmt * 20 + (kaiju.tailWhipTimer > 0 ? 32 : 0) + warpEnergy * 28);
+      const sawEm = 0.22 + (kaiju.tailWhipTimer > 0 ? 0.55 : 0) + roarAmt * 0.25 + warpEnergy * 0.55;
       renderer.pushCylinder(sawX + sinY * (0.6 * S), sawY, sawZ + cosY * (0.6 * S), bodyYaw, 0, Math.PI * 0.5,
         11.2 * S, 1.5 * S, 11.2 * S, CHROME[0], CHROME[1], CHROME[2], 1, sawEm * 0.6);
       for (let b = 0; b < 10; b++) {
@@ -337,7 +360,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       // =========================================================================
       // 4. ICONIC TRIPLE SWEPT-BACK RIBBED GOLDEN DORSAL WING-SAILS
       // =========================================================================
-      const sailFlare = roarAmt * 0.22 + sprintInt * 0.12;
+      const sailFlare = roarAmt * 0.22 + sprintInt * 0.12 + warpEnergy * 0.34;
       for (let sIdx = 0; sIdx < SAIL_CFGS.length; sIdx++) {
         const sc = SAIL_CFGS[sIdx];
         const sYaw = bodyYaw + sc.yawOff * (1 + sailFlare);
@@ -379,11 +402,11 @@ window.Kaiju3D = window.Kaiju3D || {};
       // 5. SPIKED GOLDEN SHOULDERS & MASSIVE 2-SEGMENT CURVED CHROME HOOK-SCYTHE ARMS
       // =========================================================================
       for (const side of SIDE_PAIR) {
-        let armExt = -side * stride * 0.25 * walkInt;
-        let armRaise = roarAmt * 6.5;
-        let swingYaw = side * (0.28 + roarAmt * 0.52);
+        let armExt = -side * stride * 0.25 * walkInt + warpIn * 0.45 - warpOut * 0.25;
+        let armRaise = roarAmt * 6.5 + warpIn * 5.2 - warpOut * 2.4;
+        let swingYaw = side * (0.28 + roarAmt * 0.52 + warpIn * 0.68 - warpOut * 0.22);
         let bladeWhip = 0;
-        let bladeFlare = 0;
+        let bladeFlare = warpEnergy * 0.85;
 
         if (kaiju.clawTimer > 0) {
           if (side === slashSide) {
