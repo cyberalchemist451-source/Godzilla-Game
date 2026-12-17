@@ -98,6 +98,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
         z: this.mouthPos.z
       };
       this.activeHornSlash = null;
+      this.activeSilkShot = null;
       this.isFlying = false;
       this.isBurrowed = false;
       this.burrowDustTimer = 0;

@@ -34,10 +34,10 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
   }
 
-  function computeArmPose(kaiju, side, roarAmt, stride, walkIntensity, beamGather = 0, beamBrace = 0, sprintInt = 0) {
-    let lungeAmt = -side * stride * 0.22 * walkIntensity + sprintInt * 0.16;
-    let raiseAmt = roarAmt * 9.5 + Math.abs(stride) * 1.2 * walkIntensity + beamGather * 4.8 + beamBrace * 2.4 + sprintInt * 1.6;
-    let swingYaw = side * (0.55 * roarAmt + beamGather * 0.44 + beamBrace * 0.88 - sprintInt * 0.12);
+  function computeArmPose(kaiju, side, roarAmt, stride, walkIntensity, beamGather = 0, beamBrace = 0, sprintInt = 0, breathIn = 0) {
+    let lungeAmt = -side * stride * 0.22 * walkIntensity + sprintInt * 0.16 + breathIn * 0.04;
+    let raiseAmt = roarAmt * 9.5 + Math.abs(stride) * 1.2 * walkIntensity + beamGather * 4.8 + beamBrace * 2.4 + sprintInt * 1.6 + breathIn * 1.55;
+    let swingYaw = side * (0.55 * roarAmt + beamGather * 0.44 + beamBrace * 0.88 - sprintInt * 0.12 + breathIn * 0.045);
     if (beamGather > 0 || beamBrace > 0) {
       lungeAmt += beamBrace * 0.14 - beamGather * 0.28;
     }
@@ -335,17 +335,24 @@ window.Kaiju3D = window.Kaiju3D || {};
         : 0;
       const spinAmt = spinProg > 0 ? Math.sin(spinProg * Math.PI) : 0;
 
+      // Subtle, heavy Toho kaiju idle breathing (feet stay rock-solid planted while chest, shoulders, spines & head breathe)
+      const idleBlend = Math.max(0, 1 - walkInt * 1.35) * Math.max(0, 1 - beamBrace - roarAmt - spinAmt - (kaiju.clawTimer > 0 ? 0.85 : 0));
+      const breathWave = Math.sin(time * 1.75) * 0.82 + Math.sin(time * 3.5 - 0.8) * 0.18;
+      const breathIn = (breathWave * 0.5 + 0.5) * idleBlend;
+      const breathRise = breathIn * 1.30 * SY;
+      const chestExpand = 1 + breathIn * 0.048;
+
       // Whole-body organic weight shift: body settles down onto planted foot at each strike (pi/2, 3pi/2) & sways cleanly over stance leg
       const sprintInt = kaiju.sprintIntensity || 0;
       const lateralSway = -stride * 4.4 * S * (1 - beamBrace * 0.55 - spinAmt * 0.65);
       const strikeSettle = Math.pow(Math.abs(rawStride), 1.6);
       const verticalHeave = (((1 - strikeSettle * 2.0) * 2.1 - 0.3) * walkInt - beamBrace * 2.2 - sprintInt * 1.6 - spinAmt * 2.6) * S;
       const walkRoll = stride * 0.056 * (1 - beamBrace * 0.4) - (kaiju.tailSide || 1) * spinAmt * 0.07;
-      const walkPitch = strikeSettle * 0.042 * walkInt + sprintInt * 0.26 - beamGather * 0.08 + beamBrace * 0.16 + spinAmt * 0.12;
+      const walkPitch = strikeSettle * 0.042 * walkInt + sprintInt * 0.26 - beamGather * 0.08 + beamBrace * 0.16 + spinAmt * 0.12 - breathIn * 0.026;
       const walkTwist = -stride * 0.085 * (1 - beamBrace * 0.5);
 
-      const leftPose = computeArmPose(kaiju, -1, roarAmt, stride, walkInt, beamGather, beamBrace, sprintInt);
-      const rightPose = computeArmPose(kaiju, 1, roarAmt, stride, walkInt, beamGather, beamBrace, sprintInt);
+      const leftPose = computeArmPose(kaiju, -1, roarAmt, stride, walkInt, beamGather, beamBrace, sprintInt, breathIn);
+      const rightPose = computeArmPose(kaiju, 1, roarAmt, stride, walkInt, beamGather, beamBrace, sprintInt, breathIn);
       const activeArmLunge = kaiju.clawTimer > 0
         ? (kaiju.clawSide === -1 ? leftPose.lungeAmt : rightPose.lungeAmt) * (-kaiju.clawSide * 0.24)
         : 0;
@@ -404,24 +411,24 @@ window.Kaiju3D = window.Kaiju3D || {};
       drawTohoLeg(renderer, kaiju, -1, stride, leftSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22);
       drawTohoLeg(renderer, kaiju, 1, -stride, rightSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22);
 
-      // 4. Movie-accurate Heisei pear torso (slimmed pelvis waist clears hip sockets so thighs never clip body scutes)
+      // 4. Movie-accurate Heisei pear torso (ribcage expands & rises gently on idle inhale)
       renderer.pushHiSphere(bodyX - sinY * (2.0 * S), baseY + 21.5 * SY, bodyZ - cosY * (2.0 * S), 27.5 * S, 31.0 * SY, 32.5 * S, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.55);
-      renderer.pushHiSphere(bodyX - sinY * (0.4 * S), baseY + 28.5 * SY, bodyZ - cosY * (0.4 * S), 28.0 * S, 30.5 * SY, 31.5 * S, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.80);
-      renderer.pushHiSphere(bodyX + sinY * (1.8 * S), baseY + 35.5 * SY, bodyZ + cosY * (1.8 * S), 25.0 * S, 29.0 * SY, 28.5 * S, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(bodyX + sinY * (4.8 * S) + rightX * (walkRoll * 14 * S), baseY + 44.5 * SY, bodyZ + cosY * (4.8 * S) + rightZ * (walkRoll * 14 * S), 22.0 * S, 22.5 * SY, 24.0 * S, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
+      renderer.pushHiSphere(bodyX - sinY * (0.4 * S), baseY + 28.5 * SY + breathRise * 0.35, bodyZ - cosY * (0.4 * S), 28.0 * S * (1 + breathIn * 0.024), 30.5 * SY, 31.5 * S * (1 + breathIn * 0.032), 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.80);
+      renderer.pushHiSphere(bodyX + sinY * (1.8 * S), baseY + 35.5 * SY + breathRise * 0.72, bodyZ + cosY * (1.8 * S), 25.0 * S * chestExpand, 29.0 * SY * (1 + breathIn * 0.02), 28.5 * S * chestExpand, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX + sinY * (4.8 * S) + rightX * (walkRoll * 14 * S), baseY + 44.5 * SY + breathRise, bodyZ + cosY * (4.8 * S) + rightZ * (walkRoll * 14 * S), 22.0 * S * chestExpand, 22.5 * SY * (1 + breathIn * 0.025), 24.0 * S * chestExpand, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
 
-      const upperFwdShift = (beamBrace * 4.2 - beamGather * 2.0 + sprintInt * 4.6) * S;
+      const upperFwdShift = (beamBrace * 4.2 - beamGather * 2.0 + sprintInt * 4.6 + breathIn * 0.45) * S;
       const upperOffX = rightX * (walkRoll * 15 * S) + sinY * upperFwdShift;
       const upperOffZ = rightZ * (walkRoll * 15 * S) + cosY * upperFwdShift;
 
-      // Sloping Heisei trapezius collar & sculpted pectoral chest (tapered inward toward neck, zero giant shoulder spheres)
+      // Sloping Heisei trapezius collar & sculpted pectoral chest (heaves gently with breathing)
       for (const side of [-1, 1]) {
-        const rollY = side * walkRoll * 9 * SY;
+        const rollY = side * walkRoll * 9 * SY + breathRise;
         renderer.pushSphere(
-          bodyX + upperOffX + rightX * (side * 5.2 * S) + sinY * (8.8 * S),
+          bodyX + upperOffX + rightX * (side * (5.2 + breathIn * 0.35) * S) + sinY * ((8.8 + breathIn * 0.55) * S),
           baseY + 42.0 * SY + rollY,
-          bodyZ + upperOffZ + rightZ * (side * 5.2 * S) + cosY * (8.8 * S),
-          11.2 * S, 10.2 * SY, 11.5 * S,
+          bodyZ + upperOffZ + rightZ * (side * (5.2 + breathIn * 0.35) * S) + cosY * ((8.8 + breathIn * 0.55) * S),
+          11.2 * S * chestExpand, 10.2 * SY, 11.5 * S * chestExpand,
           0.175, 0.22, 0.195, 1, SKIN, bodyYaw, walkPitch, walkRoll
         );
         renderer.pushHiSphere(
@@ -436,9 +443,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       // 6 Broad ventral chest & belly armored scutes fitted cleanly to the slimmer Heisei silhouette
       for (let s = 0; s < 6; s++) {
         const t = s / 5;
-        const sy = baseY + (16.5 + t * 28.0) * SY;
-        const fwd = (13.4 - Math.abs(t * 5.2 - 1.9) * 1.1) * S;
-        const sw = (16.2 - t * 6.2) * S;
+        const sy = baseY + (16.5 + t * 28.0) * SY + breathRise * t;
+        const fwd = (13.4 - Math.abs(t * 5.2 - 1.9) * 1.1 + breathIn * Math.sin(t * Math.PI * 0.85) * 1.05) * S;
+        const sw = (16.2 - t * 6.2) * S * (1 + breathIn * 0.03 * t);
         renderer.pushSphere(
           bodyX + upperOffX * t + sinY * fwd, sy, bodyZ + upperOffZ * t + cosY * fwd,
           sw, 5.6 * SY, 9.8 * S,
@@ -447,8 +454,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // 5. Compact muscular Kaiju arms seated closely into the sloping upper chest
-      drawMuscularArm(renderer, bodyX + upperOffX - rightX * (8.8 * S) + sinY * (6.2 * S), baseY + 42.2 * SY - walkRoll * 11 * SY, bodyZ + upperOffZ - rightZ * (8.8 * S) + cosY * (6.2 * S), bodyYaw, -1, leftPose);
-      drawMuscularArm(renderer, bodyX + upperOffX + rightX * (8.8 * S) + sinY * (6.2 * S), baseY + 42.2 * SY + walkRoll * 11 * SY, bodyZ + upperOffZ + rightZ * (8.8 * S) + cosY * (6.2 * S), bodyYaw, 1, rightPose);
+      drawMuscularArm(renderer, bodyX + upperOffX - rightX * ((8.8 + breathIn * 0.3) * S) + sinY * (6.2 * S), baseY + 42.2 * SY + breathRise - walkRoll * 11 * SY, bodyZ + upperOffZ - rightZ * ((8.8 + breathIn * 0.3) * S) + cosY * (6.2 * S), bodyYaw, -1, leftPose);
+      drawMuscularArm(renderer, bodyX + upperOffX + rightX * ((8.8 + breathIn * 0.3) * S) + sinY * (6.2 * S), baseY + 42.2 * SY + breathRise + walkRoll * 11 * SY, bodyZ + upperOffZ + rightZ * ((8.8 + breathIn * 0.3) * S) + cosY * (6.2 * S), bodyYaw, 1, rightPose);
 
       // 6. Signature 3-row Toho coral dorsal plates moving cleanly along the sculpted back
       const spineLayout = [
@@ -466,7 +473,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         const glow = calcSpineGlow(backOrder, beamRatio, beamFiring, roarAmt, time);
         const px = bodyX + upperOffX * spineT + sinY * (sp.backZ * S);
         const pz = bodyZ + upperOffZ * spineT + cosY * (sp.backZ * S);
-        const py = baseY + sp.yOff * SY;
+        const py = baseY + sp.yOff * SY + breathRise * (0.25 + 0.75 * spineT);
 
         drawTohoFin(renderer, px, py, pz, bodyYaw, -0.52 + walkPitch, walkRoll, sp.size * S, glow);
 
@@ -480,8 +487,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       // 7. Sleekly tapered 7-ring Toho Heisei neck curving up from chest/traps (cranes horizontally forward during dinosaur Shift-run)
       for (let n = 0; n < 7; n++) {
         const t = n / 6;
-        const neckReachFwd = (5.6 + t * (10.0 - roarAmt * 1.8 + beamBrace * 3.8 - beamGather * 1.8 + sprintInt * 6.0)) * S;
-        const neckReachY = (46.2 + t * (13.6 + roarAmt * 2.8 - beamBrace * 1.8 + beamGather * 1.5 - sprintInt * 4.8)) * SY;
+        const neckReachFwd = (5.6 + t * (10.0 - roarAmt * 1.8 + beamBrace * 3.8 - beamGather * 1.8 + sprintInt * 6.0 - breathIn * 0.35)) * S;
+        const neckReachY = (46.2 + t * (13.6 + roarAmt * 2.8 - beamBrace * 1.8 + beamGather * 1.5 - sprintInt * 4.8)) * SY + breathRise;
         const nx = bodyX + upperOffX * (0.4 + 0.6 * t) + sinY * neckReachFwd;
         const ny = baseY + neckReachY;
         const nz = bodyZ + upperOffZ * (0.4 + 0.6 * t) + cosY * neckReachFwd;
@@ -490,10 +497,11 @@ window.Kaiju3D = window.Kaiju3D || {};
         renderer.pushSphere(nx, ny, nz, nr, nh, nr * 1.12, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw);
       }
 
-      // 8. Compact angular Toho Heisei Godzilla Head with unified pitched basis (tilts up in inhale windup, points forward in Shift run & breath)
+      // 8. Compact angular Toho Heisei Godzilla Head with unified pitched basis (calm watchful nod & breath when idle)
       const HS = S * 0.78;
-      const headYaw = visualYaw + activeArmLunge * 0.6 + walkTwist * 0.35;
-      const headPitch = -roarAmt * 0.34 - beamGather * 0.20 + beamBrace * 0.04 + walkPitch * 0.25 + sprintInt * 0.14;
+      const idleLookYaw = Math.sin(time * 0.62) * 0.032 * idleBlend;
+      const headYaw = visualYaw + activeArmLunge * 0.6 + walkTwist * 0.35 + idleLookYaw;
+      const headPitch = -roarAmt * 0.34 - beamGather * 0.20 + beamBrace * 0.04 + walkPitch * 0.25 + sprintInt * 0.14 - breathIn * 0.024 + Math.sin(time * 0.85) * 0.012 * idleBlend;
       const headRoll = walkRoll * 0.35;
       const hSin = Math.sin(headYaw);
       const hCos = Math.cos(headYaw);
@@ -504,9 +512,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       const hFwdX = hSin * hpCos, hFwdY = -hpSin, hFwdZ = hCos * hpCos;
       const hUpX = hSin * hpSin, hUpY = hpCos, hUpZ = hCos * hpSin;
 
-      const headX = bodyX + upperOffX + sinY * ((17.6 - roarAmt * 2.2 + beamBrace * 4.2 - beamGather * 1.8 + sprintInt * 6.4) * S);
-      const headY = baseY + (61.6 + roarAmt * 4.2 - beamBrace * 2.2 + beamGather * 1.8 - sprintInt * 4.8) * SY;
-      const headZ = bodyZ + upperOffZ + cosY * ((17.6 - roarAmt * 2.2 + beamBrace * 4.2 - beamGather * 1.8 + sprintInt * 6.4) * S);
+      const headX = bodyX + upperOffX + sinY * ((17.6 - roarAmt * 2.2 + beamBrace * 4.2 - beamGather * 1.8 + sprintInt * 6.4 - breathIn * 0.40) * S);
+      const headY = baseY + (61.6 + roarAmt * 4.2 - beamBrace * 2.2 + beamGather * 1.8 - sprintInt * 4.8) * SY + breathRise * 1.05;
+      const headZ = bodyZ + upperOffZ + cosY * ((17.6 - roarAmt * 2.2 + beamBrace * 4.2 - beamGather * 1.8 + sprintInt * 6.4 - breathIn * 0.40) * S);
 
       // Low-crowned angular reptilian cranium & flat armored brow crest framing close-set sockets
       renderer.pushHiSphere(
@@ -630,8 +638,8 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // Sleek tapered dinosaur lower jaw angled cleanly up toward skull while leaving ajar fangs visible
-      const jawOpenAmt = Math.max(0.36, mouthCharge, roarAmt * 1.15, beamBrace * 1.05);
+      // Sleek tapered dinosaur lower jaw angled cleanly up toward skull (breathes subtly when idle)
+      const jawOpenAmt = Math.max(0.36 + breathIn * 0.08, mouthCharge, roarAmt * 1.15, beamBrace * 1.05);
       const jawDrop = jawOpenAmt * 5.8 * HS;
       const jawPitch = headPitch - 0.08 + jawOpenAmt * 0.42;
       const jawFwd = 5.2 * HS;

@@ -151,6 +151,9 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       const flyBlend = Math.min(1, kaiju.y / 44);
       const grounded = 1 - flyBlend;
+      const moveFactor = Math.min(1, Math.max(kaiju.walkIntensity || 0, Math.hypot(kaiju.vx, kaiju.vz) / 55));
+      const flyMoveRaw = flyBlend * moveFactor * (1 - roarAmt * 0.45);
+      const horizFly = flyMoveRaw * flyMoveRaw * (3 - 2 * flyMoveRaw);
       const walkInt = (kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0)) * grounded;
       const rawStride = Math.sin(kaiju.walkPhase);
       const swingVel = Math.cos(kaiju.walkPhase);
@@ -161,7 +164,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       const flightBob = flyBlend * (-Math.cos(kaiju.wingPhase - 0.35)) * 2.2 * S;
       const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt) * S + flightBob;
       const walkRoll = stride * 0.052 + kaiju.roll;
-      const walkPitch = 0.03 * walkInt + sprintInt * 0.20 + flyBlend * 0.24 + hornSlashAmt * 0.24;
+      const aeroPitch = horizFly * (1.14 + sprintInt * 0.14);
+      const walkPitch = 0.03 * walkInt + sprintInt * 0.20 * (1 - horizFly * 0.65) + flyBlend * 0.20 * (1 - horizFly) + hornSlashAmt * 0.24;
+      const torsoPitch = walkPitch + aeroPitch;
       const bodyYaw = kaiju.yaw - stride * 0.06;
 
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
@@ -170,19 +175,32 @@ window.Kaiju3D = window.Kaiju3D || {};
       const bodyZ = kaiju.z + rightZ * lateralSway;
       const baseY = kaiju.y + verticalHeave;
 
+      // Rigid torso-pitch helper rotating Destoroyah smoothly around mid-torso into horizontal demon flight
+      const pivotY = baseY + 28.0 * SY;
+      const pCos = Math.cos(aeroPitch);
+      const pSin = Math.sin(aeroPitch);
+      const tpX = (f, u, l) => bodyX + sinY * (f * pCos + u * pSin) + rightX * l;
+      const tpY = (f, u) => pivotY + (-f * pSin + u * pCos);
+      const tpZ = (f, u, l) => bodyZ + cosY * (f * pCos + u * pSin) + rightZ * l;
+
       const shadowScale = Math.max(0.40, 1 - kaiju.y / 380);
       renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 58 * S * shadowScale, 0.3, 58 * S * shadowScale, 0.04, 0.02, 0.03, 0.46 * shadowScale, 0);
 
       // 1. Heavy demonic armored tail with dorsal carapace ridges & crustacean pincer tip
+      const tailAnchorY = tpY(-8.5 * S, -4.5 * SY);
       Wings.drawTailChain(renderer, kaiju, {
-        anchorX: bodyX - sinY * (8.5 * S),
-        anchorY: baseY + 23.5 * SY,
-        anchorZ: bodyZ - cosY * (8.5 * S),
+        anchorX: tpX(-8.5 * S, -4.5 * SY, 0),
+        anchorY: tailAnchorY,
+        anchorZ: tpZ(-8.5 * S, -4.5 * SY, 0),
         heaveY: verticalHeave,
         baseR: 9.2 * S,
         tipR: 2.8 * S,
         r: CRIMSON_R, g: CRIMSON_G, b: CRIMSON_B,
         emissive: SKIN,
+        extraLiftFn: horizFly > 0.01 ? (seg, i, t) => {
+          const streamY = (tailAnchorY - verticalHeave) + t * (2.5 * SY);
+          return seg.y * (1 - horizFly) + streamY * horizFly;
+        } : null,
         onSegment: (nx, ny, nz, sYaw, rad, i, t, len) => {
           if (i >= 1 && i < len - 1) {
             const dorsalSize = rad * 1.15;
@@ -220,102 +238,128 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       });
 
-      // 2. Spiked armored demon thighs, shins & clawed feet (tucked cleanly in aerial flight)
+      // 2. Spiked armored demon thighs, shins & clawed feet (streamline backward cleanly in horizontal flight)
       for (const side of SIDE_PAIR) {
         const lStride = side === -1 ? stride : -stride;
         const swingFrac = Math.pow(Math.max(0, side === -1 ? swingVel : -swingVel), 0.78) * walkInt;
         const liftY = swingFrac * 6.5 * S + flyBlend * 8.0 * S;
-        const hipX = bodyX + rightX * (side * 12.6 * S);
-        const hipZ = bodyZ + rightZ * (side * 12.6 * S);
-        const outYaw = bodyYaw + side * 0.08;
-        const thighX = hipX + sinY * (lStride * 4.2 * S), thighY = baseY + 21.5 * SY + liftY * 0.3, thighZ = hipZ + cosY * (lStride * 4.2 * S);
-        renderer.pushHiSphere(thighX, thighY, thighZ, 15.0 * S, 24.5 * SY, 20.8 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, outYaw, -lStride * 0.24 + flyBlend * 0.45, 0);
+        const hipLat = side * (12.6 - horizFly * 1.2) * S;
+        const hipX = tpX(0, -6.5 * SY, hipLat);
+        const hipY = tpY(0, -6.5 * SY);
+        const hipZ = tpZ(0, -6.5 * SY, hipLat);
+        const outYaw = bodyYaw + side * (0.08 * (1 - horizFly * 0.5));
+        const thighPitch = -lStride * 0.24 + flyBlend * 0.45 + horizFly * 0.84;
+        const thighX = hipX + sinY * ((lStride * 4.2 - horizFly * 4.5) * S);
+        const thighY = hipY + liftY * 0.3;
+        const thighZ = hipZ + cosY * ((lStride * 4.2 - horizFly * 4.5) * S);
+        renderer.pushHiSphere(thighX, thighY, thighZ, 15.0 * S, 24.5 * SY, 20.8 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, outYaw, thighPitch, 0);
         // Lateral dark maroon thigh armor plate
         renderer.pushWedge(thighX + rightX * (side * 5.8 * S), thighY + 2.0 * SY, thighZ + rightZ * (side * 5.8 * S),
-          outYaw, -0.18, -side * 0.36, 7.2 * S, 16.5 * SY, 12.0 * S, DARK_R, DARK_G, DARK_B, 1, SKIN);
-        const footX = hipX + sinY * (lStride * 7.2 + 4.2) * S, footY = baseY + 2.8 * SY + liftY, footZ = hipZ + cosY * (lStride * 7.2 + 4.2) * S;
+          outYaw, -0.18 + horizFly * 0.88, -side * 0.36, 7.2 * S, 16.5 * SY, 12.0 * S, DARK_R, DARK_G, DARK_B, 1, SKIN);
+        const footX = hipX + sinY * ((lStride * 7.2 + 4.2 - horizFly * 28.0) * S);
+        const footY = (baseY + 2.8 * SY + liftY) * (1 - horizFly) + (hipY - 3.0 * SY) * horizFly;
+        const footZ = hipZ + cosY * ((lStride * 7.2 + 4.2 - horizFly * 28.0) * S);
         Wings.drawBone(renderer, thighX, thighY, thighZ, footX, footY, footZ, 5.1 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, SKIN);
         // Dual spiked knee armor spur + patella guard
-        const kneeX = (thighX + footX) * 0.5 + sinY * (4.4 * S);
-        const kneeY = (thighY + footY) * 0.5 + 2.2 * SY;
-        const kneeZ = (thighZ + footZ) * 0.5 + cosY * (4.4 * S);
-        renderer.pushWedge(kneeX, kneeY, kneeZ, outYaw, 0.55, 0, 5.8 * S, 7.5 * SY, 6.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN);
-        renderer.pushClaw(kneeX + sinY * (1.8 * S), kneeY + 1.2 * SY, kneeZ + cosY * (1.8 * S),
-          outYaw, 0.85, 0, 2.1 * S, 6.8 * S, 2.1 * S, DARK_R, DARK_G, DARK_B, 1, 0);
-        renderer.pushSphere(footX, footY, footZ, 12.8 * S, 8.6 * SY, 16.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, outYaw);
+        const kneeX = (thighX + footX) * 0.5 + sinY * ((4.4 * (1 - horizFly * 1.1)) * S);
+        const kneeY = (thighY + footY) * 0.5 + (2.2 - horizFly * 3.5) * SY;
+        const kneeZ = (thighZ + footZ) * 0.5 + cosY * ((4.4 * (1 - horizFly * 1.1)) * S);
+        renderer.pushWedge(kneeX, kneeY, kneeZ, outYaw, 0.55 + horizFly * 1.10, 0, 5.8 * S, 7.5 * SY, 6.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN);
+        renderer.pushClaw(kneeX + sinY * (1.8 * S * (1 - horizFly)), kneeY + (1.2 - horizFly * 2.2) * SY, kneeZ + cosY * (1.8 * S * (1 - horizFly)),
+          outYaw, 0.85 + horizFly * 1.35, 0, 2.1 * S, 6.8 * S, 2.1 * S, DARK_R, DARK_G, DARK_B, 1, 0);
+        const footPitch = flyBlend * 0.45 + horizFly * 1.50;
+        const toeClawPitch = 1.55 + flyBlend * 0.55 + horizFly * 1.95;
+        const toeDir = 1 - horizFly * 1.85;
+        renderer.pushSphere(footX, footY, footZ, 12.8 * S, 8.6 * SY, 16.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, outYaw, footPitch, 0);
         for (let toe = -1; toe <= 1; toe++) {
           const tYaw = outYaw + toe * 0.22;
-          renderer.pushClaw(footX + Math.sin(tYaw) * (6.2 * S), footY - 1.2 * SY, footZ + Math.cos(tYaw) * (6.2 * S),
-            tYaw, 1.55, 0, 1.8 * S, 4.6 * S, 1.8 * S, 0.85, 0.78, 0.64, 1, 0);
+          renderer.pushClaw(footX + Math.sin(tYaw) * (6.2 * S * toeDir), footY - 1.2 * SY * (1 - horizFly * 0.6), footZ + Math.cos(tYaw) * (6.2 * S * toeDir),
+            tYaw, toeClawPitch, 0, 1.8 * S, 4.6 * S, 1.8 * S, 0.85, 0.78, 0.64, 1, 0);
         }
       }
 
       // 3. Segmented crustacean torso, ridged blood-red belly, armored chest carapace & spiked aggregate shoulders
-      const upperFwd = (sprintInt * 4.5 + flyBlend * 6.5 + hornSlashAmt * 3.5) * S;
-      const uOffX = rightX * (walkRoll * 12 * S) + sinY * upperFwd;
-      const uOffZ = rightZ * (walkRoll * 12 * S) + cosY * upperFwd;
-      renderer.pushHiSphere(bodyX, baseY + 22.5 * SY, bodyZ, 23.0 * S, 24.5 * SY, 26.2 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(bodyX + uOffX, baseY + 39.0 * SY, bodyZ + uOffZ, 26.6 * S, 22.2 * SY, 25.2 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      const upperFwd = (sprintInt * 4.5 * (1 - horizFly * 0.6) + flyBlend * 6.5 * (1 - horizFly * 0.75) + hornSlashAmt * 3.5) * S;
+      const upperLat = walkRoll * 12 * S;
+      renderer.pushHiSphere(tpX(0, -5.5 * SY, 0), tpY(0, -5.5 * SY), tpZ(0, -5.5 * SY, 0), 23.0 * S, 24.5 * SY, 26.2 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
+      renderer.pushHiSphere(tpX(upperFwd, 11.0 * SY, upperLat), tpY(upperFwd, 11.0 * SY), tpZ(upperFwd, 11.0 * SY, upperLat), 26.6 * S, 22.2 * SY, 25.2 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
       // Segmented blood-red abdominal armor plates
       for (let ab = 0; ab < 3; ab++) {
         const tAb = ab / 2;
-        const abY = baseY + (20.5 + ab * 6.2) * SY;
-        const abFwd = (12.8 - ab * 0.6) * S + upperFwd * (0.25 + tAb * 0.45);
-        renderer.pushSphere(bodyX + uOffX * (0.25 + tAb * 0.45) + sinY * abFwd, abY, bodyZ + uOffZ * (0.25 + tAb * 0.45) + cosY * abFwd,
-          (12.2 + ab * 1.4) * S, 3.8 * SY, 5.2 * S, BELLY_R, BELLY_G, BELLY_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+        const abU = (-7.5 + ab * 6.2) * SY;
+        const abF = (12.8 - ab * 0.6) * S + upperFwd * (0.25 + tAb * 0.45);
+        const abL = upperLat * (0.25 + tAb * 0.45);
+        renderer.pushSphere(tpX(abF, abU, abL), tpY(abF, abU), tpZ(abF, abU, abL),
+          (12.2 + ab * 1.4) * S, 3.8 * SY, 5.2 * S, BELLY_R, BELLY_G, BELLY_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
       }
       // Sculpted dark maroon pectoral shield plates + glowing central Micro-Oxygen sternum fissure
       for (const side of SIDE_PAIR) {
+        const pF = upperFwd + 10.5 * S;
+        const pU = 13.2 * SY + side * walkRoll * 4 * SY;
+        const pL = upperLat + side * 9.2 * S;
         renderer.pushWedge(
-          bodyX + uOffX + rightX * (side * 9.2 * S) + sinY * (10.5 * S),
-          baseY + 41.2 * SY + side * walkRoll * 4 * SY,
-          bodyZ + uOffZ + rightZ * (side * 9.2 * S) + cosY * (10.5 * S),
-          bodyYaw - side * 0.24, 0.28, -side * 0.28, 12.2 * S, 13.5 * SY, 9.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN
+          tpX(pF, pU, pL), tpY(pF, pU), tpZ(pF, pU, pL),
+          bodyYaw - side * 0.24, 0.28 + aeroPitch, -side * 0.28, 12.2 * S, 13.5 * SY, 9.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN
         );
       }
       const coreGlow = 0.45 + beamRatio * 0.55;
-      renderer.pushSphere(bodyX + uOffX + sinY * (13.6 * S), baseY + 39.2 * SY, bodyZ + uOffZ + cosY * (13.6 * S),
-        5.8 * S, 8.2 * SY, 4.4 * S, 1.0, 0.36 + beamRatio * 0.45, 0.52, 1, coreGlow, bodyYaw, walkPitch, walkRoll);
+      renderer.pushSphere(tpX(upperFwd + 13.6 * S, 11.2 * SY, upperLat), tpY(upperFwd + 13.6 * S, 11.2 * SY), tpZ(upperFwd + 13.6 * S, 11.2 * SY, upperLat),
+        5.8 * S, 8.2 * SY, 4.4 * S, 1.0, 0.36 + beamRatio * 0.45, 0.52, 1, coreGlow, bodyYaw, torsoPitch, walkRoll);
 
       for (const side of SIDE_PAIR) {
-        const sx = bodyX + uOffX + rightX * (side * 13.2 * S) + sinY * (2.6 * S);
-        const sy = baseY + 42.2 * SY + side * walkRoll * 6 * SY;
-        const sz = bodyZ + uOffZ + rightZ * (side * 13.2 * S) + cosY * (2.6 * S);
+        const sF = upperFwd + 2.6 * S;
+        const sU = 14.2 * SY + side * walkRoll * 6 * SY;
+        const sL = upperLat + side * 13.2 * S;
+        const sx = tpX(sF, sU, sL);
+        const sy = tpY(sF, sU);
+        const sz = tpZ(sF, sU, sL);
         // Heavy crustacean shoulder carapace flared outward + 3-spike aggregate cluster
-        renderer.pushWedge(sx + rightX * (side * 2.5 * S), sy + 3.0 * SY, sz + rightZ * (side * 2.5 * S),
-          bodyYaw - side * 0.25, -0.18, -side * 0.62, 12.0 * S, 15.0 * SY, 14.8 * S, DARK_R, DARK_G, DARK_B, 1, SKIN);
+        renderer.pushWedge(tpX(sF, sU + 3.0 * SY, sL + side * 2.5 * S), tpY(sF, sU + 3.0 * SY), tpZ(sF, sU + 3.0 * SY, sL + side * 2.5 * S),
+          bodyYaw - side * 0.25, -0.18 + aeroPitch * 0.85, -side * 0.62, 12.0 * S, 15.0 * SY, 14.8 * S, DARK_R, DARK_G, DARK_B, 1, SKIN);
         for (let sp = 0; sp < 3; sp++) {
+          const spF = sF - (sp - 1) * 3.0 * S;
+          const spU = sU + (6.8 - sp * 1.6) * SY;
+          const spL = sL + side * (4.8 + sp * 1.4) * S;
           renderer.pushClaw(
-            sx + rightX * (side * (4.8 + sp * 1.4) * S) - sinY * ((sp - 1) * 3.0 * S),
-            sy + (6.8 - sp * 1.6) * SY,
-            sz + rightZ * (side * (4.8 + sp * 1.4) * S) - cosY * ((sp - 1) * 3.0 * S),
-            bodyYaw - side * (0.55 + sp * 0.22), 0.32 - sp * 0.16, -side * 0.72,
+            tpX(spF, spU, spL), tpY(spF, spU), tpZ(spF, spU, spL),
+            bodyYaw - side * (0.55 + sp * 0.22), 0.32 - sp * 0.16 + aeroPitch * 0.8, -side * 0.72,
             2.1 * S, (9.2 - sp * 1.4) * S, 2.1 * S, DARK_R, DARK_G, DARK_B, 1, 0
           );
         }
         renderer.pushSphere(sx, sy, sz, 9.0 * S, 8.8 * SY, 9.4 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw);
-        const ex = sx + rightX * (side * 3.8 * S) + sinY * (4.8 * S), ey = sy - 5.4 * SY, ez = sz + rightZ * (side * 3.8 * S) + cosY * (4.8 * S);
+        // Forearms tuck sleekly under horizontal chest when flying forward
+        const ex = sx + rightX * (side * (3.8 - horizFly * 1.2) * S) + sinY * ((4.8 - horizFly * 5.2) * S);
+        const ey = sy - (5.4 + horizFly * 2.6) * SY;
+        const ez = sz + rightZ * (side * (3.8 - horizFly * 1.2) * S) + cosY * ((4.8 - horizFly * 5.2) * S);
         Wings.drawBone(renderer, sx, sy, sz, ex, ey, ez, 3.8 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, SKIN);
-        const hxA = ex + sinY * (8.8 * S), hyA = ey - 1.6 * SY, hzA = ez + cosY * (8.8 * S);
+        const hxA = ex + sinY * ((8.8 - horizFly * 2.0) * S);
+        const hyA = ey - (1.6 + horizFly * 1.5) * SY;
+        const hzA = ez + cosY * ((8.8 - horizFly * 2.0) * S);
         Wings.drawBone(renderer, ex, ey, ez, hxA, hyA, hzA, 3.4 * S, DARK_R, DARK_G, DARK_B, SKIN);
         for (let c = -1; c <= 1; c++) {
           renderer.pushClaw(hxA + rightX * (c * 1.5 * S) + sinY * (2.2 * S), hyA, hzA + rightZ * (c * 1.5 * S) + cosY * (2.2 * S),
-            bodyYaw + c * 0.14, 1.48, 0, 1.2 * S, 4.2 * S, 1.2 * S, 0.88, 0.82, 0.72, 1, 0);
+            bodyYaw + c * 0.14, 1.48 + horizFly * 0.35, 0, 1.2 * S, 4.2 * S, 1.2 * S, 0.88, 0.82, 0.72, 1, 0);
         }
       }
 
-      // 4. Four Movie-Accurate Crimson Devil Bat Wings (Giant upper pair + Secondary lower devil wings)
+      // 4. Four Movie-Accurate Crimson Devil Bat Wings locked seamlessly onto horizontal torso
       const wingRaise = Math.max(roarAmt * 0.9, beamBrace * 0.7, flyBlend * 0.45);
-      const wingSweepYaw = sweepAmt * 0.75 + roarAmt * 0.35;
+      const wingSweepYaw = sweepAmt * 0.75 + roarAmt * 0.35 - horizFly * 0.16;
       for (const side of SIDE_PAIR) {
+        const uShF = upperFwd - 2.8 * S;
+        const uShU = 18.2 * SY + side * walkRoll * 7 * SY;
+        const uShL = upperLat + side * 11.8 * S;
+        const uHpF = -3.5 * S;
+        const uHpU = -6.0 * SY;
+        const uHpL = side * 9.0 * S;
         // Upper colossal primary wings
         Wings.drawDragonBatWing(renderer, {
-          shoulderX: bodyX + uOffX + rightX * (side * 11.8 * S) - sinY * (2.8 * S),
-          shoulderY: baseY + 46.2 * SY + side * walkRoll * 7 * SY,
-          shoulderZ: bodyZ + uOffZ + rightZ * (side * 11.8 * S) - cosY * (2.8 * S),
-          hipX: bodyX + rightX * (side * 9.0 * S) - sinY * (3.5 * S),
-          hipY: baseY + 22.0 * SY,
-          hipZ: bodyZ + rightZ * (side * 9.0 * S) - cosY * (3.5 * S),
+          shoulderX: tpX(uShF, uShU, uShL),
+          shoulderY: tpY(uShF, uShU),
+          shoulderZ: tpZ(uShF, uShU, uShL),
+          hipX: tpX(uHpF, uHpU, uHpL),
+          hipY: tpY(uHpF, uHpU),
+          hipZ: tpZ(uHpF, uHpU, uHpL),
           bodyYaw, side, wingPhase: kaiju.wingPhase, flyBlend, wingSweepYaw, wingRaise, time,
           S, SY,
           boneRgb: [DARK_R, DARK_G, DARK_B],
@@ -325,14 +369,20 @@ window.Kaiju3D = window.Kaiju3D || {};
           spanScaleMul: 1.08,
           clawRgb: [0.92, 0.76, 0.24]
         });
+        const lShF = upperFwd * 0.65 - 6.2 * S;
+        const lShU = 6.5 * SY + side * walkRoll * 5 * SY;
+        const lShL = upperLat * 0.65 + side * 9.8 * S;
+        const lHpF = -5.5 * S;
+        const lHpU = -10.5 * SY;
+        const lHpL = side * 7.8 * S;
         // Lower secondary devil wings (1995 Perfect Form 4-wing silhouette)
         Wings.drawDragonBatWing(renderer, {
-          shoulderX: bodyX + uOffX * 0.65 + rightX * (side * 9.8 * S) - sinY * (6.2 * S),
-          shoulderY: baseY + 34.5 * SY + side * walkRoll * 5 * SY,
-          shoulderZ: bodyZ + uOffZ * 0.65 + rightZ * (side * 9.8 * S) - cosY * (6.2 * S),
-          hipX: bodyX + rightX * (side * 7.8 * S) - sinY * (5.5 * S),
-          hipY: baseY + 17.5 * SY,
-          hipZ: bodyZ + rightZ * (side * 7.8 * S) - cosY * (5.5 * S),
+          shoulderX: tpX(lShF, lShU, lShL),
+          shoulderY: tpY(lShF, lShU),
+          shoulderZ: tpZ(lShF, lShU, lShL),
+          hipX: tpX(lHpF, lHpU, lHpL),
+          hipY: tpY(lHpF, lHpU),
+          hipZ: tpZ(lHpF, lHpU, lHpL),
           bodyYaw, side, wingPhase: kaiju.wingPhase, flyBlend,
           wingSweepYaw: wingSweepYaw - 0.14,
           wingRaise: wingRaise * 0.75,
@@ -348,17 +398,22 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // 5. Armored neck bridge leading to 1995 Demonic Head, Swept-Back Devil Frills & LASER HORN
+      // Head stays aimed fiercely straight ahead along flight path even while torso flies horizontally!
       const hPitch = -roarAmt * 0.30 + walkPitch * 0.35 + hornSlashAmt * 0.38;
-      const chestTopX = bodyX + uOffX + sinY * (3.2 * S), chestTopY = baseY + 46.8 * SY, chestTopZ = bodyZ + uOffZ + cosY * (3.2 * S);
-      const midNx = bodyX + uOffX + sinY * (5.8 * S), midNy = baseY + 52.2 * SY, midNz = bodyZ + uOffZ + cosY * (5.8 * S);
-      const hx = bodyX + uOffX + sinY * (9.2 * S);
-      const hy = baseY + 57.5 * SY;
-      const hz = bodyZ + uOffZ + cosY * (9.2 * S);
-      Wings.drawBone(renderer, chestTopX, chestTopY, chestTopZ, hx, hy - 2.0 * SY, hz, 7.6 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, SKIN);
-      renderer.pushHiSphere(midNx, midNy, midNz, 13.0 * S, 10.2 * SY, 13.4 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw);
+      const chestTopX = tpX(upperFwd + 3.2 * S, 18.8 * SY, upperLat);
+      const chestTopY = tpY(upperFwd + 3.2 * S, 18.8 * SY);
+      const chestTopZ = tpZ(upperFwd + 3.2 * S, 18.8 * SY, upperLat);
+      const midNx = tpX(upperFwd + 5.8 * S, 24.2 * SY, upperLat) + sinY * (horizFly * 3.5 * S);
+      const midNy = tpY(upperFwd + 5.8 * S, 24.2 * SY) + horizFly * 2.5 * SY;
+      const midNz = tpZ(upperFwd + 5.8 * S, 24.2 * SY, upperLat) + cosY * (horizFly * 3.5 * S);
+      const hx = tpX(upperFwd + 9.2 * S, 29.5 * SY, upperLat) + sinY * (horizFly * 7.0 * S);
+      const hy = tpY(upperFwd + 9.2 * S, 29.5 * SY) + horizFly * 5.2 * SY;
+      const hz = tpZ(upperFwd + 9.2 * S, 29.5 * SY, upperLat) + cosY * (horizFly * 7.0 * S);
+      Wings.drawBone(renderer, chestTopX, chestTopY, chestTopZ, hx, hy - 2.0 * SY * (1 - horizFly * 0.65), hz, 7.6 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, SKIN);
+      renderer.pushHiSphere(midNx, midNy, midNz, 13.0 * S, 10.2 * SY, 13.4 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw, aeroPitch * 0.55, 0);
       // Dorsal neck armor crests
       renderer.pushWedge(midNx - sinY * (4.2 * S), midNy + 4.5 * SY, midNz - cosY * (4.2 * S),
-        bodyYaw, -0.35, 0, 5.2 * S, 9.5 * SY, 8.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN);
+        bodyYaw, -0.35 + aeroPitch * 0.35, 0, 5.2 * S, 9.5 * SY, 8.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN);
 
       const HS = S * 0.84;
       const hpCos = Math.cos(hPitch), hpSin = Math.sin(hPitch);

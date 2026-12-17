@@ -772,42 +772,75 @@ window.Kaiju3D.SFX = (function () {
       }
 
       if (style === 'shinLaser') {
-        // Eerie rising mechanical-wind whistle + dorsal tectonic hum (2016 Shin jaw-unhinge buildup)
+        // 2016 Shin Godzilla jaw-unhinge buildup: deep tectonic spine rumble, pulsing reactor hum,
+        // and cavernous inward vacuum-inhale whoosh dropping into an eerie brief hush right before firing
+        const hushAt = now + duration * 0.90;
+        const endAt = now + duration + 0.03;
+
         const wSub = ctx.createOscillator();
         const wSubG = ctx.createGain();
         wSub.type = 'sine';
-        wSub.frequency.setValueAtTime(42, now);
-        wSub.frequency.exponentialRampToValueAtTime(88, now + duration);
+        wSub.frequency.setValueAtTime(36, now);
+        wSub.frequency.exponentialRampToValueAtTime(78, hushAt);
         wSubG.gain.setValueAtTime(0, now);
-        wSubG.gain.linearRampToValueAtTime(0.18, now + duration * 0.85);
-        wSubG.gain.linearRampToValueAtTime(0, now + duration + 0.04);
+        wSubG.gain.linearRampToValueAtTime(0.22, now + duration * 0.82);
+        wSubG.gain.linearRampToValueAtTime(0.03, hushAt);
+        wSubG.gain.linearRampToValueAtTime(0, endAt);
         wSub.connect(wSubG); wSubG.connect(out);
-        wSub.start(now); wSub.stop(now + duration + 0.05);
+        wSub.start(now); wSub.stop(endAt + 0.02);
 
-        const whistle = ctx.createOscillator();
-        const wGain = ctx.createGain();
-        whistle.type = 'sine';
-        whistle.frequency.setValueAtTime(520, now);
-        whistle.frequency.exponentialRampToValueAtTime(1140, now + duration);
-        wGain.gain.setValueAtTime(0, now);
-        wGain.gain.linearRampToValueAtTime(0.14, now + duration * 0.88);
-        wGain.gain.linearRampToValueAtTime(0, now + duration + 0.04);
-        whistle.connect(wGain); wGain.connect(out);
-        if (this.sfxHallSend) wGain.connect(this.sfxHallSend);
-        whistle.start(now); whistle.stop(now + duration + 0.05);
+        // Pulsing low-mid dorsal reactor throb (warm 92->230Hz & 138->345Hz, zero high-pitched whistle)
+        const c1 = ctx.createOscillator();
+        const c2 = ctx.createOscillator();
+        c1.type = 'sawtooth';
+        c1.frequency.setValueAtTime(92, now);
+        c1.frequency.exponentialRampToValueAtTime(230, hushAt);
+        c2.type = 'triangle';
+        c2.detune.value = 6;
+        c2.frequency.setValueAtTime(138, now);
+        c2.frequency.exponentialRampToValueAtTime(345, hushAt);
 
+        const cLp = ctx.createBiquadFilter();
+        cLp.type = 'lowpass';
+        cLp.Q.value = 0.85;
+        cLp.frequency.setValueAtTime(280, now);
+        cLp.frequency.exponentialRampToValueAtTime(820, hushAt);
+
+        const pulseLfo = ctx.createOscillator();
+        const pulseDepth = ctx.createGain();
+        pulseLfo.type = 'sine';
+        pulseLfo.frequency.setValueAtTime(10, now);
+        pulseLfo.frequency.linearRampToValueAtTime(24, hushAt);
+        pulseDepth.gain.value = 105;
+        pulseLfo.connect(pulseDepth);
+        pulseDepth.connect(cLp.frequency);
+
+        const cGain = ctx.createGain();
+        cGain.gain.setValueAtTime(0, now);
+        cGain.gain.linearRampToValueAtTime(0.20, now + duration * 0.82);
+        cGain.gain.linearRampToValueAtTime(0.015, hushAt);
+        cGain.gain.linearRampToValueAtTime(0, endAt);
+
+        c1.connect(cLp); c2.connect(cLp);
+        cLp.connect(cGain); cGain.connect(out);
+        if (this.sfxHallSend) cGain.connect(this.sfxHallSend);
+        c1.start(now); c2.start(now); pulseLfo.start(now);
+        c1.stop(endAt + 0.02); c2.stop(endAt + 0.02); pulseLfo.stop(endAt + 0.02);
+
+        // Cavernous inward air-suck vacuum whoosh as jaws split apart
         const air = ctx.createBufferSource();
         air.buffer = this.noiseBuffer;
         air.loop = true;
         const bp = ctx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.Q.value = 3.2;
-        bp.frequency.setValueAtTime(720, now);
-        bp.frequency.exponentialRampToValueAtTime(1480, now + duration);
+        bp.Q.value = 0.9;
+        bp.frequency.setValueAtTime(190, now);
+        bp.frequency.exponentialRampToValueAtTime(540, hushAt);
         const aGain = ctx.createGain();
         aGain.gain.setValueAtTime(0, now);
-        aGain.gain.linearRampToValueAtTime(0.12, now + duration * 0.88);
-        aGain.gain.linearRampToValueAtTime(0, now + duration + 0.04);
+        aGain.gain.linearRampToValueAtTime(0.17, now + duration * 0.80);
+        aGain.gain.linearRampToValueAtTime(0.01, hushAt);
+        aGain.gain.linearRampToValueAtTime(0, endAt);
         air.connect(bp); bp.connect(aGain); aGain.connect(out);
         air.start(now, Math.random() * 1.4, duration + 0.05);
         return;
@@ -1008,87 +1041,174 @@ window.Kaiju3D.SFX = (function () {
         const isEsc = style === 'shinEscalate';
         const smokeEnd = isEsc ? 0.65 : 0.16;
         const laserStart = isEsc ? 1.37 : 0.34;
-        beamCeiling.frequency.setValueAtTime(3200, now);
+        const dipTime = now + Math.max(0.08, laserStart - 0.085);
+        const lockTime = now + laserStart;
+        // Warm protective ceiling eliminates ear-fatiguing 1.5kHz+ whistles while keeping full plasma bite
+        beamCeiling.frequency.setValueAtTime(1520, now);
 
+        // 1. Stage 1 & 2: Billowing black-smoke belch -> roaring firestorm gout -> brief vacuum hush -> blowtorch bed
         const smokeSrc = ctx.createBufferSource();
         smokeSrc.buffer = this.noiseBuffer;
         smokeSrc.loop = true;
         const smokeLp = ctx.createBiquadFilter();
         smokeLp.type = 'lowpass';
-        smokeLp.Q.value = 0.7;
-        smokeLp.frequency.setValueAtTime(420, now);
-        smokeLp.frequency.linearRampToValueAtTime(isEsc ? 1120 : 860, now + smokeEnd + 0.15);
-        smokeLp.frequency.exponentialRampToValueAtTime(360, now + laserStart + 0.55);
+        smokeLp.Q.value = 0.68;
+        smokeLp.frequency.setValueAtTime(260, now);
+        smokeLp.frequency.linearRampToValueAtTime(isEsc ? 820 : 660, now + smokeEnd + 0.10);
+        smokeLp.frequency.exponentialRampToValueAtTime(220, dipTime);
+        smokeLp.frequency.linearRampToValueAtTime(390, lockTime + 0.08);
 
         const smokeG = ctx.createGain();
         smokeG.gain.setValueAtTime(0, now);
-        smokeG.gain.linearRampToValueAtTime(0.24, now + 0.06);
-        smokeG.gain.linearRampToValueAtTime(isEsc ? 0.32 : 0.26, now + smokeEnd + 0.08);
-        smokeG.gain.linearRampToValueAtTime(0.11, now + laserStart + 0.16);
+        smokeG.gain.linearRampToValueAtTime(0.24, now + 0.05);
+        smokeG.gain.linearRampToValueAtTime(isEsc ? 0.34 : 0.28, now + smokeEnd + 0.06);
+        // Signature movie drop-out right as billowing fire sucks inward into a razor-thin laser
+        smokeG.gain.linearRampToValueAtTime(0.035, dipTime);
+        smokeG.gain.linearRampToValueAtTime(0.21, lockTime + 0.06);
         smokeSrc.connect(smokeLp); smokeLp.connect(smokeG); smokeG.connect(beamBus);
         smokeSrc.start(now, noiseOff());
         nodes.push(smokeSrc);
 
+        // Cavernous furnace sub-rumble during smoke & firestorm gouts
         const fSub = ctx.createOscillator();
         const fSubG = ctx.createGain();
         fSub.type = 'sine';
-        fSub.frequency.setValueAtTime(92, now + smokeEnd * 0.7);
-        fSub.frequency.exponentialRampToValueAtTime(30, now + laserStart + 0.2);
+        fSub.frequency.setValueAtTime(76, now);
+        fSub.frequency.exponentialRampToValueAtTime(32, lockTime);
         fSubG.gain.setValueAtTime(0, now);
-        fSubG.gain.setValueAtTime(0, now + smokeEnd * 0.7);
-        fSubG.gain.linearRampToValueAtTime(0.22, now + smokeEnd + 0.06);
-        fSubG.gain.linearRampToValueAtTime(0, now + laserStart + 0.22);
+        fSubG.gain.linearRampToValueAtTime(0.22, now + Math.min(0.12, smokeEnd * 0.75));
+        fSubG.gain.linearRampToValueAtTime(0.02, dipTime);
+        fSubG.gain.linearRampToValueAtTime(0, lockTime + 0.03);
         fSub.connect(fSubG); fSubG.connect(beamBus);
-        fSub.start(now); fSub.stop(now + laserStart + 0.25);
+        fSub.start(now); fSub.stop(lockTime + 0.05);
+        nodes.push(fSub);
 
-        const sT = now + laserStart * 0.88;
-        const lockTime = sT + 0.14;
-        const whistle1 = ctx.createOscillator();
-        whistle1.type = 'sine';
-        whistle1.frequency.setValueAtTime(760, sT);
-        whistle1.frequency.exponentialRampToValueAtTime(1180, lockTime);
-        whistle1.frequency.setValueAtTime(1180, lockTime);
+        // 2. Coherent Laser Focus Ignition Snap at lockTime (shockwave thud + downward plasma-focus snap)
+        const snapSub = ctx.createOscillator();
+        const snapSubG = ctx.createGain();
+        snapSub.type = 'sine';
+        snapSub.frequency.setValueAtTime(116, now);
+        snapSub.frequency.setValueAtTime(116, lockTime);
+        snapSub.frequency.exponentialRampToValueAtTime(29, lockTime + 0.28);
+        snapSubG.gain.setValueAtTime(0, now);
+        snapSubG.gain.setValueAtTime(0, Math.max(now, lockTime - 0.005));
+        snapSubG.gain.linearRampToValueAtTime(0.28, lockTime + 0.012);
+        snapSubG.gain.exponentialRampToValueAtTime(0.0001, lockTime + 0.30);
+        snapSub.connect(snapSubG); snapSubG.connect(beamBus);
+        snapSub.start(now); snapSub.stop(lockTime + 0.32);
+        nodes.push(snapSub);
 
-        const whistle2 = ctx.createOscillator();
-        whistle2.type = 'triangle';
-        whistle2.frequency.setValueAtTime(1140, sT);
-        whistle2.frequency.exponentialRampToValueAtTime(1770, lockTime);
-        whistle2.frequency.setValueAtTime(1770, lockTime);
+        const snapOsc = ctx.createOscillator();
+        const snapLp = ctx.createBiquadFilter();
+        const snapG = ctx.createGain();
+        snapOsc.type = 'sawtooth';
+        snapOsc.frequency.setValueAtTime(520, now);
+        snapOsc.frequency.setValueAtTime(520, lockTime);
+        snapOsc.frequency.exponentialRampToValueAtTime(128, lockTime + 0.19);
+        snapLp.type = 'lowpass';
+        snapLp.frequency.setValueAtTime(1150, lockTime);
+        snapLp.frequency.exponentialRampToValueAtTime(340, lockTime + 0.19);
+        snapG.gain.setValueAtTime(0, now);
+        snapG.gain.setValueAtTime(0, Math.max(now, lockTime - 0.005));
+        snapG.gain.linearRampToValueAtTime(0.21, lockTime + 0.008);
+        snapG.gain.exponentialRampToValueAtTime(0.0001, lockTime + 0.21);
+        snapOsc.connect(snapLp); snapLp.connect(snapG); snapG.connect(beamBus);
+        snapOsc.start(now); snapOsc.stop(lockTime + 0.23);
+        nodes.push(snapOsc);
 
-        const wLp = ctx.createBiquadFilter();
-        wLp.type = 'lowpass';
-        wLp.frequency.value = 2400;
-        wLp.Q.value = 0.7;
+        // 3. Stage 3 Sustained Purple Photon Laser: tectonic sub-bass earthquake + searing low-mid plasma-welder hum
+        const tectSub = ctx.createOscillator();
+        const tectSubG = ctx.createGain();
+        tectSub.type = 'sine';
+        tectSub.frequency.setValueAtTime(49, now);
+        tectSub.frequency.setValueAtTime(49, lockTime);
+        tectSub.frequency.exponentialRampToValueAtTime(42, lockTime + 1.2);
+        tectSubG.gain.setValueAtTime(0, now);
+        tectSubG.gain.setValueAtTime(0, lockTime);
+        tectSubG.gain.linearRampToValueAtTime(0.23, lockTime + 0.05);
+        tectSub.connect(tectSubG); tectSubG.connect(beamBus);
+        tectSub.start(now);
+        nodes.push(tectSub);
 
-        const w1G = ctx.createGain(); w1G.gain.value = 0.62;
-        const w2G = ctx.createGain(); w2G.gain.value = 0.26;
+        const pOsc1 = ctx.createOscillator();
+        pOsc1.type = 'sawtooth';
+        pOsc1.detune.value = -6;
+        pOsc1.frequency.setValueAtTime(108, now);
+
+        const pOsc2 = ctx.createOscillator();
+        pOsc2.type = 'sawtooth';
+        pOsc2.detune.value = 6;
+        pOsc2.frequency.setValueAtTime(162, now);
+
+        const pOsc3 = ctx.createOscillator();
+        pOsc3.type = 'triangle';
+        pOsc3.frequency.setValueAtTime(216, now);
+
+        const plasmaLfo = ctx.createOscillator();
+        const lfoPitch = ctx.createGain();
+        const lfoFilt = ctx.createGain();
+        plasmaLfo.type = 'sine';
+        plasmaLfo.frequency.value = 27;
+        lfoPitch.gain.value = 6.5;
+        lfoFilt.gain.value = 90;
+        plasmaLfo.connect(lfoPitch);
+        plasmaLfo.connect(lfoFilt);
+        lfoPitch.connect(pOsc1.frequency);
+        lfoPitch.connect(pOsc2.frequency);
+
+        const pMix = ctx.createGain();
+        pMix.gain.value = 0.52;
+        const p1G = ctx.createGain(); p1G.gain.value = 0.48;
+        const p2G = ctx.createGain(); p2G.gain.value = 0.36;
+        const p3G = ctx.createGain(); p3G.gain.value = 0.28;
+        pOsc1.connect(p1G); p1G.connect(pMix);
+        pOsc2.connect(p2G); p2G.connect(pMix);
+        pOsc3.connect(p3G); p3G.connect(pMix);
+
+        const pLp = ctx.createBiquadFilter();
+        pLp.type = 'lowpass';
+        pLp.Q.value = 0.9;
+        pLp.frequency.setValueAtTime(840, now);
+        pLp.frequency.setValueAtTime(840, lockTime);
+        pLp.frequency.exponentialRampToValueAtTime(620, lockTime + 0.65);
+        lfoFilt.connect(pLp.frequency);
+
+        if (this.warmCurve) {
+          const shaper = ctx.createWaveShaper();
+          shaper.curve = this.warmCurve;
+          pMix.connect(shaper);
+          shaper.connect(pLp);
+        } else {
+          pMix.connect(pLp);
+        }
+
         const sGain = ctx.createGain();
         sGain.gain.setValueAtTime(0, now);
-        sGain.gain.setValueAtTime(0, sT);
-        sGain.gain.linearRampToValueAtTime(0.24, lockTime);
+        sGain.gain.setValueAtTime(0, dipTime);
+        sGain.gain.linearRampToValueAtTime(0.02, lockTime);
+        sGain.gain.linearRampToValueAtTime(0.23, lockTime + 0.035);
+        pLp.connect(sGain); sGain.connect(beamBus);
 
-        whistle1.connect(w1G); w1G.connect(wLp);
-        whistle2.connect(w2G); w2G.connect(wLp);
-        wLp.connect(sGain); sGain.connect(beamBus);
-        whistle1.start(sT); whistle2.start(sT);
-        nodes.push(whistle1, whistle2);
+        pOsc1.start(now); pOsc2.start(now); pOsc3.start(now); plasmaLfo.start(now);
+        nodes.push(pOsc1, pOsc2, pOsc3, plasmaLfo);
 
+        // Broad non-resonant pressurized cutting-torch air shear (replaces Q=3.6 1320Hz whistle)
         const pSrc = ctx.createBufferSource();
         pSrc.buffer = this.noiseBuffer;
         pSrc.loop = true;
         const pBp = ctx.createBiquadFilter();
         pBp.type = 'bandpass';
-        pBp.Q.value = 3.6;
-        pBp.frequency.setValueAtTime(920, sT);
-        pBp.frequency.exponentialRampToValueAtTime(1320, lockTime);
-        pBp.frequency.setValueAtTime(1320, lockTime);
+        pBp.Q.value = 0.80;
+        pBp.frequency.setValueAtTime(660, now);
+        pBp.frequency.setValueAtTime(660, lockTime);
+        pBp.frequency.exponentialRampToValueAtTime(510, lockTime + 0.55);
 
         const pGain = ctx.createGain();
         pGain.gain.setValueAtTime(0, now);
-        pGain.gain.setValueAtTime(0, sT);
-        pGain.gain.linearRampToValueAtTime(0.20, lockTime);
+        pGain.gain.setValueAtTime(0, Math.max(now, lockTime - 0.01));
+        pGain.gain.linearRampToValueAtTime(0.16, lockTime + 0.04);
         pSrc.connect(pBp); pBp.connect(pGain); pGain.connect(beamBus);
-        pSrc.start(sT, noiseOff());
+        pSrc.start(now, noiseOff());
         nodes.push(pSrc);
         return;
       }
@@ -1297,49 +1417,72 @@ window.Kaiju3D.SFX = (function () {
       const out = this.sfxBus || this.masterGain;
       this._duckMusic(0.34, 1.05, 0.55);
 
+      // Deep photon shockwave sub-boom
       const sub = ctx.createOscillator();
       const subG = ctx.createGain();
       sub.type = 'sine';
-      sub.frequency.setValueAtTime(92, now);
-      sub.frequency.exponentialRampToValueAtTime(28, now + 0.85);
+      sub.frequency.setValueAtTime(98, now);
+      sub.frequency.exponentialRampToValueAtTime(27, now + 0.88);
       subG.gain.setValueAtTime(0.001, now);
-      subG.gain.linearRampToValueAtTime(0.26, now + 0.025);
-      subG.gain.exponentialRampToValueAtTime(0.001, now + 0.90);
+      subG.gain.linearRampToValueAtTime(0.26, now + 0.02);
+      subG.gain.exponentialRampToValueAtTime(0.001, now + 0.92);
       sub.connect(subG); subG.connect(out);
-      sub.start(now); sub.stop(now + 0.92);
+      sub.start(now); sub.stop(now + 0.94);
 
-      const ray1 = ctx.createOscillator();
-      const ray2 = ctx.createOscillator();
+      // Warm 2016 Shin multi-beam plasma volley (low-mid plasma arc sweeps instead of high whistles)
+      const lfo = ctx.createOscillator();
+      const lfoDepth = ctx.createGain();
+      lfo.type = 'sine';
+      lfo.frequency.value = 26;
+      lfoDepth.gain.value = 11;
+      lfo.connect(lfoDepth);
+      lfo.start(now); lfo.stop(now + 1.14);
+
       const rLp = ctx.createBiquadFilter();
       rLp.type = 'lowpass';
-      rLp.frequency.value = 2600;
-      const rGain = ctx.createGain();
-      ray1.type = 'sine';
-      ray1.frequency.setValueAtTime(740, now);
-      ray1.frequency.exponentialRampToValueAtTime(1280, now + 0.45);
-      ray1.frequency.exponentialRampToValueAtTime(860, now + 1.05);
-      ray2.type = 'triangle';
-      ray2.frequency.setValueAtTime(1110, now);
-      ray2.frequency.exponentialRampToValueAtTime(1920, now + 0.45);
-      ray2.frequency.exponentialRampToValueAtTime(1290, now + 1.05);
-      rGain.gain.setValueAtTime(0.001, now);
-      rGain.gain.linearRampToValueAtTime(0.20, now + 0.04);
-      rGain.gain.exponentialRampToValueAtTime(0.001, now + 1.08);
-      ray1.connect(rLp); ray2.connect(rLp); rLp.connect(rGain); rGain.connect(out);
-      if (this.sfxHallSend) rGain.connect(this.sfxHallSend);
-      ray1.start(now); ray2.start(now);
-      ray1.stop(now + 1.12); ray2.stop(now + 1.12);
+      rLp.Q.value = 0.85;
+      rLp.frequency.setValueAtTime(980, now);
+      rLp.frequency.exponentialRampToValueAtTime(520, now + 1.05);
 
+      const rBus = ctx.createGain();
+      rBus.gain.value = 1.0;
+      rLp.connect(rBus);
+      rBus.connect(out);
+      if (this.sfxHallSend) rBus.connect(this.sfxHallSend);
+
+      const sweeps = [
+        { delay: 0.00, fStart: 390, fMid: 210, fEnd: 132, type: 'sawtooth', peak: 0.13 },
+        { delay: 0.06, fStart: 465, fMid: 255, fEnd: 162, type: 'triangle', peak: 0.12 },
+        { delay: 0.12, fStart: 325, fMid: 175, fEnd: 108, type: 'sawtooth', peak: 0.12 }
+      ];
+      for (let i = 0; i < sweeps.length; i++) {
+        const sw = sweeps[i];
+        const t = now + sw.delay;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = sw.type;
+        osc.frequency.setValueAtTime(sw.fStart, t);
+        osc.frequency.exponentialRampToValueAtTime(sw.fMid, t + 0.24);
+        osc.frequency.exponentialRampToValueAtTime(sw.fEnd, now + 1.06);
+        lfoDepth.connect(osc.frequency);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(sw.peak, t + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.08);
+        osc.connect(g); g.connect(rLp);
+        osc.start(t); osc.stop(now + 1.12);
+      }
+
+      // Pressurized blowtorch air-shear sweep across the sky
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.Q.value = 2.4;
-      bp.frequency.setValueAtTime(980, now);
-      bp.frequency.exponentialRampToValueAtTime(1480, now + 0.55);
+      bp.Q.value = 0.85;
+      bp.frequency.setValueAtTime(640, now);
+      bp.frequency.exponentialRampToValueAtTime(320, now + 0.95);
       const nGain = ctx.createGain();
       nGain.gain.setValueAtTime(0.001, now);
-      nGain.gain.linearRampToValueAtTime(0.16, now + 0.05);
+      nGain.gain.linearRampToValueAtTime(0.18, now + 0.04);
       nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.02);
       src.connect(bp); bp.connect(nGain); nGain.connect(out);
       src.start(now, 0, 1.05);
@@ -1845,6 +1988,54 @@ window.Kaiju3D.SFX = (function () {
       g.gain.linearRampToValueAtTime(0, now + 0.23);
       osc.connect(lp); lp.connect(g); g.connect(out);
       osc.start(now); osc.stop(now + 0.25);
+    }
+
+    playSilkShot() {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Pressurized liquid-silk jet hiss & taut whip-whoosh from Mothra's mouth
+      const jetSrc = ctx.createBufferSource();
+      jetSrc.buffer = this.noiseBuffer;
+      const jetBp = ctx.createBiquadFilter();
+      jetBp.type = 'bandpass';
+      jetBp.Q.value = 1.45;
+      jetBp.frequency.setValueAtTime(1180, now);
+      jetBp.frequency.exponentialRampToValueAtTime(520, now + 0.14);
+      jetBp.frequency.exponentialRampToValueAtTime(860, now + 0.28);
+      const jetG = ctx.createGain();
+      jetG.gain.setValueAtTime(0.001, now);
+      jetG.gain.linearRampToValueAtTime(0.20, now + 0.022);
+      jetG.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+      jetSrc.connect(jetBp); jetBp.connect(jetG); jetG.connect(out);
+      jetSrc.start(now, Math.random() * 0.8, 0.32);
+
+      // Elastic silk-strand whip snap
+      const whip = ctx.createOscillator();
+      const whipG = ctx.createGain();
+      whip.type = 'triangle';
+      whip.frequency.setValueAtTime(340, now);
+      whip.frequency.exponentialRampToValueAtTime(112, now + 0.14);
+      whipG.gain.setValueAtTime(0.001, now);
+      whipG.gain.linearRampToValueAtTime(0.14, now + 0.012);
+      whipG.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      whip.connect(whipG); whipG.connect(out);
+      whip.start(now); whip.stop(now + 0.18);
+
+      // Delayed sticky web-snare impact thump (~0.13s flight time)
+      const hitAt = now + 0.13;
+      const splat = ctx.createOscillator();
+      const splatG = ctx.createGain();
+      splat.type = 'sine';
+      splat.frequency.setValueAtTime(135, hitAt);
+      splat.frequency.exponentialRampToValueAtTime(44, hitAt + 0.12);
+      splatG.gain.setValueAtTime(0.001, hitAt);
+      splatG.gain.linearRampToValueAtTime(0.16, hitAt + 0.01);
+      splatG.gain.exponentialRampToValueAtTime(0.001, hitAt + 0.14);
+      splat.connect(splatG); splatG.connect(out);
+      splat.start(hitAt); splat.stop(hitAt + 0.16);
     }
 
     playRoar(kaijuId = 'godzilla') {

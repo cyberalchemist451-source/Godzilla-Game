@@ -455,6 +455,76 @@ window.Kaiju3D.Abilities = (function () {
       return;
     }
 
+    if (ability.kind === 'silkShot') {
+      const aimYaw = Math.atan2(world.aim.x - kaiju.x, world.aim.z - kaiju.z);
+      const duration = ability.animDuration ?? 0.56;
+      const range = ability.range ?? 460;
+      const damage = ability.damage ?? 150;
+      const impactRadius = ability.impactRadius ?? 92;
+
+      kaiju.clawTimer = duration;
+      kaiju.clawDuration = duration;
+      kaiju.meleeTargetYaw = aimYaw;
+
+      const origin = kaiju.mouthPos || {
+        x: kaiju.x + Math.sin(aimYaw) * 28,
+        y: kaiju.y + (kaiju.def.stats.mouthHeight ?? 68),
+        z: kaiju.z + Math.cos(aimYaw) * 28
+      };
+      let dx = world.aim.x - origin.x;
+      let dy = Math.max(6, world.aim.y) - origin.y;
+      let dz = world.aim.z - origin.z;
+      const rawDist = Math.hypot(dx, dy, dz) || 1;
+      const dist = Math.max(85, Math.min(range, rawDist));
+      dx /= rawDist; dy /= rawDist; dz /= rawDist;
+
+      const tx = origin.x + dx * dist;
+      const ty = Math.max(6, origin.y + dy * dist);
+      const tz = origin.z + dz * dist;
+
+      // Immediate mouth silk spray puffs
+      for (let i = 0; i < 6; i++) {
+        const spd = 190 + Math.random() * 190;
+        vfx.spawnParticle({
+          x: origin.x + (Math.random() - 0.5) * 6,
+          y: origin.y + (Math.random() - 0.5) * 6,
+          z: origin.z + (Math.random() - 0.5) * 6,
+          vx: dx * spd + (Math.random() - 0.5) * 55,
+          vy: dy * spd + (Math.random() - 0.3) * 45,
+          vz: dz * spd + (Math.random() - 0.5) * 55,
+          gravity: 110,
+          size: 4.5 + Math.random() * 3.5,
+          endSize: 1.2,
+          r: 0.96, g: 0.97, b: 1.0,
+          a: 0.88,
+          emissive: 0.45,
+          life: 0.24 + Math.random() * 0.14
+        });
+      }
+
+      vfx.addShake(ability.shake ?? 3.6, 0.16);
+      if (world.sfx && typeof world.sfx.playSilkShot === 'function') {
+        world.sfx.playSilkShot();
+      } else if (world.sfx) {
+        world.sfx.playClawSlash(false);
+      }
+
+      kaiju.activeSilkShot = {
+        elapsed: 0,
+        duration,
+        flightDur: 0.13,
+        hitDone: false,
+        aimYaw,
+        tx, ty, tz,
+        dx, dy, dz,
+        range,
+        damage,
+        impactRadius,
+        seed: Math.random() * 50
+      };
+      return;
+    }
+
     if (ability.kind === 'melee') {
       const aimYaw = Math.atan2(world.aim.x - kaiju.x, world.aim.z - kaiju.z);
       const totalDur = ability.animDuration ?? 0.44;
@@ -765,6 +835,54 @@ window.Kaiju3D.Abilities = (function () {
       }
       if (wg.elapsed >= wg.duration) {
         kaiju.activeWingGale = null;
+      }
+    }
+
+    if (kaiju.activeSilkShot) {
+      const ss = kaiju.activeSilkShot;
+      ss.elapsed += dt;
+      if (!ss.hitDone && ss.elapsed >= ss.flightDur) {
+        ss.hitDone = true;
+        const origin = kaiju.mouthPos || { x: kaiju.x, y: kaiju.y + 68, z: kaiju.z };
+        const beamHits = world.city.damageInBeam3D(origin.x, origin.y, origin.z, ss.tx, ss.ty, ss.tz, 24, ss.damage * 0.45, world.vfx);
+        const coneHits = world.city.damageInCone3D(ss.tx, Math.max(0, ss.ty - 20), ss.tz, 0, Math.PI, ss.impactRadius, 155, ss.damage * 0.85, world.vfx);
+        if (world.junior) {
+          world.junior.applyBeamSegment(origin.x, origin.y, origin.z, ss.tx, ss.ty, ss.tz, 32, ss.damage * 0.85, ss.dx, ss.dz, world);
+        }
+        if (world.military) {
+          world.military.destroyInBeam3D(origin.x, origin.y, origin.z, ss.tx, ss.ty, ss.tz, 32, world);
+          world.military.destroyInRadius3D(ss.tx, ss.ty, ss.tz, ss.impactRadius + 15, 145, world);
+        }
+        if (ss.ty < 36) {
+          world.vfx.spawnScorch(ss.tx, ss.tz, 26, 0.86, 0.88, 0.92);
+        }
+        world.vfx.spawnShockwave(ss.tx, Math.max(8, ss.ty), ss.tz, ss.impactRadius * 0.85, 0.94, 0.96, 1.0, 0.28);
+        if (beamHits > 0 || coneHits > 0) {
+          world.vfx.addShake(5.0, 0.18);
+        }
+        // Sticky white silk web splatter burst at impact
+        for (let p = 0; p < 14; p++) {
+          const ang = (p / 14) * Math.PI * 2 + Math.random() * 0.35;
+          const spd = 85 + Math.random() * 165;
+          world.vfx.spawnParticle({
+            x: ss.tx + (Math.random() - 0.5) * 14,
+            y: Math.max(6, ss.ty + (Math.random() - 0.5) * 12),
+            z: ss.tz + (Math.random() - 0.5) * 14,
+            vx: Math.cos(ang) * spd,
+            vy: 45 + Math.random() * 115,
+            vz: Math.sin(ang) * spd,
+            gravity: 220,
+            size: 5.5 + Math.random() * 5.0,
+            endSize: 2.0,
+            r: 0.96, g: 0.97, b: 1.0,
+            a: 0.92,
+            emissive: 0.42,
+            life: 0.36 + Math.random() * 0.22
+          });
+        }
+      }
+      if (ss.elapsed >= ss.duration) {
+        kaiju.activeSilkShot = null;
       }
     }
   }
@@ -1159,6 +1277,96 @@ window.Kaiju3D.Abilities = (function () {
     const pushSolidCyl = renderer.pushCylinder ? renderer.pushCylinder.bind(renderer) : pushGlowCyl;
     const pushSolidSph = renderer.pushSphere ? renderer.pushSphere.bind(renderer) : pushGlowSph;
     const pushSolidWedge = renderer.pushWedge ? renderer.pushWedge.bind(renderer) : null;
+
+    // Mothra Left Click: Pressurized Multi-Strand Silk String Shot from Mouth + Impact Web Snare
+    if (kaiju.activeSilkShot) {
+      const ss = kaiju.activeSilkShot;
+      const origin = kaiju.mouthPos || { x: kaiju.x, y: kaiju.y + 68, z: kaiju.z };
+      const reach = Math.min(1, ss.elapsed / ss.flightDur);
+      const fadeOut = ss.elapsed > ss.duration * 0.58
+        ? Math.max(0, 1 - (ss.elapsed - ss.duration * 0.58) / (ss.duration * 0.42))
+        : 1;
+      const detachHead = ss.elapsed > ss.duration * 0.46
+        ? Math.min(0.82, (ss.elapsed - ss.duration * 0.46) / (ss.duration * 0.54))
+        : 0;
+
+      const curEx = origin.x + (ss.tx - origin.x) * reach;
+      const curEy = origin.y + (ss.ty - origin.y) * reach;
+      const curEz = origin.z + (ss.tz - origin.z) * reach;
+      const dx = curEx - origin.x, dy = curEy - origin.y, dz = curEz - origin.z;
+      const len = Math.hypot(dx, dy, dz);
+
+      if (len > 2 && fadeOut > 0.02) {
+        const bYaw = Math.atan2(dx, dz);
+        const rX = Math.cos(bYaw), rZ = -Math.sin(bYaw);
+        const segs = 10;
+
+        // 3 intertwined gleaming ivory-white silk strands (1 primary cord + 2 helical whipping ribbons)
+        for (let st = 0; st < 3; st++) {
+          const isMain = st === 0;
+          const phaseOff = ss.seed + st * 2.15;
+          const swirlAmp = isMain ? 3.2 : 6.4;
+          const baseW = (isMain ? 3.8 : 2.1) * (0.35 + 0.65 * fadeOut);
+          let prevX = 0, prevY = 0, prevZ = 0, hasPrev = false;
+
+          for (let i = 0; i <= segs; i++) {
+            const u = i / segs;
+            if (u < detachHead) continue;
+            const env = Math.sin(u * Math.PI);
+            const whipWave = Math.sin(u * Math.PI * 3.0 - time * 26 + phaseOff) * swirlAmp * env;
+            const whipUp = Math.cos(u * Math.PI * 2.5 - time * 22 + phaseOff) * (swirlAmp * 0.68) * env;
+            // Subtle natural silk rope catenary droop
+            const sag = -Math.sin(u * Math.PI) * Math.min(22, len * 0.055) * (0.45 + 0.55 * reach);
+
+            const px = origin.x + dx * u + rX * whipWave;
+            const py = Math.max(3, origin.y + dy * u + whipUp + sag);
+            const pz = origin.z + dz * u + rZ * whipWave;
+
+            if (hasPrev) {
+              const sdx = px - prevX, sdy = py - prevY, sdz = pz - prevZ;
+              const sLen = Math.hypot(sdx, sdy, sdz) || 1;
+              const sYaw = Math.atan2(sdx, sdz);
+              const sPitch = Math.atan2(Math.hypot(sdx, sdz), sdy);
+              const mx = (prevX + px) * 0.5, my = (prevY + py) * 0.5, mz = (prevZ + pz) * 0.5;
+              const taper = baseW * (0.55 + 0.55 * Math.min(1, u * 3.2));
+              pushSolidCyl(
+                mx, my, mz, sYaw, sPitch, 0,
+                taper, sLen * 1.08, taper,
+                isMain ? 0.97 : 0.92, isMain ? 0.98 : 0.94, 1.0,
+                fadeOut, isMain ? 0.52 : 0.42
+              );
+            }
+            prevX = px; prevY = py; prevZ = pz;
+            hasPrev = true;
+          }
+        }
+
+        // Leading liquid-silk glob at mouth & shot tip
+        if (detachHead < 0.05) {
+          pushSolidSph(origin.x, origin.y, origin.z, 5.2 * fadeOut, 5.2 * fadeOut, 5.2 * fadeOut, 0.98, 0.99, 1.0, fadeOut, 0.58);
+        }
+        pushSolidSph(curEx, curEy, curEz, (reach < 1 ? 8.5 : 13.5) * fadeOut, (reach < 1 ? 8.5 : 11.5) * fadeOut, (reach < 1 ? 8.5 : 13.5) * fadeOut, 0.96, 0.97, 1.0, fadeOut * 0.92, 0.50);
+
+        // Crisscrossing sticky silk web-snare strands wrapping the impact site on contact
+        if (ss.hitDone) {
+          const webPop = Math.min(1, (ss.elapsed - ss.flightDur) / 0.08);
+          const webRad = 28 * webPop * (0.55 + 0.45 * fadeOut);
+          for (let w = 0; w < 6; w++) {
+            const wAng = ss.seed + (w / 6) * Math.PI;
+            const wTilt = 0.55 + (w % 3) * 0.34;
+            pushSolidCyl(
+              ss.tx + Math.cos(wAng) * (webRad * 0.28),
+              Math.max(5, ss.ty + (w % 2 === 0 ? 4 : -2)),
+              ss.tz + Math.sin(wAng) * (webRad * 0.28),
+              wAng, wTilt, 0,
+              2.4 * fadeOut, webRad * 2.1, 2.4 * fadeOut,
+              0.96, 0.97, 1.0, fadeOut * 0.94, 0.46
+            );
+          }
+          pushGlowSph(ss.tx, Math.max(6, ss.ty), ss.tz, 22 * fadeOut, 16 * fadeOut, 22 * fadeOut, 0.92, 0.96, 1.0, 0.36 * fadeOut, 2.0);
+        }
+      }
+    }
 
     // Destoroyah glowing Laser Horn energy saber sweep (Left Click)
     if (kaiju.activeHornSlash) {

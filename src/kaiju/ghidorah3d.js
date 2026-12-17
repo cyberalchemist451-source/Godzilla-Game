@@ -20,7 +20,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   const DARK_GOLD_R = 0.54, DARK_GOLD_G = 0.39, DARK_GOLD_B = 0.09;
 
-  function drawDragonLeg(renderer, kaiju, side, legStride, swingFrac, hipShiftX, hipShiftZ, hipDropY, walkYaw, flyBlend) {
+  function drawDragonLeg(renderer, kaiju, side, legStride, swingFrac, hipShiftX, hipShiftZ, hipDropY, walkYaw, flyBlend, horizFly = 0) {
     const legYaw = walkYaw;
     const sinY = Math.sin(legYaw);
     const cosY = Math.cos(legYaw);
@@ -31,48 +31,53 @@ window.Kaiju3D = window.Kaiju3D || {};
     const grounded = 1 - flyBlend;
     const swingArc = Math.sin(swingFrac * Math.PI * 0.5) * grounded;
     const liftY = (swingFrac * 6.8 * grounded + flyBlend * 3.5) * S;
-    const thighPitch = (-legStride * 0.25 * grounded) + flyBlend * 0.42;
-    const toePitch = (-swingArc * 0.20 * grounded) + flyBlend * 0.55;
-    const outYaw = legYaw + side * 0.10;
+    const thighPitch = (-legStride * 0.25 * grounded) + flyBlend * 0.42 + horizFly * 0.86;
+    const footPitch = (-swingArc * 0.20 * grounded) + flyBlend * 0.55 + horizFly * 1.45;
+    const clawPitch = 1.56 + (-swingArc * 0.20 * grounded) + flyBlend * 0.65 + horizFly * 1.85;
+    const outYaw = legYaw + side * (0.10 * (1 - horizFly * 0.5));
 
-    // Outer hip socket coupled cleanly to pelvic sway (zero clipping through lower belly scutes)
-    const hipX = kaiju.x + hipShiftX * 0.85 + rightX * (side * 12.0 * S) - sinY * ((1.2 + flyBlend * 3.5) * S);
-    const hipZ = kaiju.z + hipShiftZ * 0.85 + rightZ * (side * 12.0 * S) - cosY * ((1.2 + flyBlend * 3.5) * S);
+    // Outer hip socket coupled cleanly to pelvic sway & horizontal flight pitch pivot
+    const hipBack = (1.2 + flyBlend * 3.5 + horizFly * 10.5) * S;
+    const hipX = kaiju.x + hipShiftX * 0.85 + rightX * (side * (12.0 - horizFly * 1.2) * S) - sinY * hipBack;
+    const hipZ = kaiju.z + hipShiftZ * 0.85 + rightZ * (side * (12.0 - horizFly * 1.2) * S) - cosY * hipBack;
+    const hipLift = horizFly * 3.2 * SY;
 
     const fStride = legStride * grounded - flyBlend * 0.65;
 
-    const thighX = hipX + sinY * ((fStride * 4.4 + swingArc * 0.8 + 0.8) * S);
-    const thighY = baseY + 21.8 * SY + hipDropY * 0.65 + liftY * 0.35;
-    const thighZ = hipZ + cosY * ((fStride * 4.4 + swingArc * 0.8 + 0.8) * S);
+    const thighX = hipX + sinY * ((fStride * 4.4 + swingArc * 0.8 + 0.8 - horizFly * 3.5) * S);
+    const thighY = baseY + 21.8 * SY + hipDropY * 0.65 + liftY * 0.35 + hipLift;
+    const thighZ = hipZ + cosY * ((fStride * 4.4 + swingArc * 0.8 + 0.8 - horizFly * 3.5) * S);
     renderer.pushHiSphere(thighX, thighY, thighZ, 13.6 * S, 24.5 * SY, 19.2 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, outYaw, thighPitch, 0);
 
-    const kneeX = hipX + sinY * ((fStride * 7.0 + swingArc * 2.1 + 3.6 - flyBlend * 3.5) * S);
-    const kneeY = baseY + (13.6 - flyBlend * 1.4) * SY + hipDropY * 0.35 + liftY * 0.85;
-    const kneeZ = hipZ + cosY * ((fStride * 7.0 + swingArc * 2.1 + 3.6 - flyBlend * 3.5) * S);
+    const kneeX = hipX + sinY * ((fStride * 7.0 + swingArc * 2.1 + 3.6 - flyBlend * 3.5 - horizFly * 12.0) * S);
+    const kneeY = baseY + (13.6 - flyBlend * 1.4 + horizFly * 8.2) * SY + hipDropY * 0.35 + liftY * 0.85;
+    const kneeZ = hipZ + cosY * ((fStride * 7.0 + swingArc * 2.1 + 3.6 - flyBlend * 3.5 - horizFly * 12.0) * S);
     renderer.pushHiSphere(kneeX, kneeY, kneeZ, 11.2 * S, 14.2 * SY, 13.8 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, outYaw);
 
-    const calfX = hipX + sinY * ((fStride * 7.0 - swingArc * 0.9 + 3.0 - flyBlend * 5.2) * S);
-    const calfY = baseY + (6.6 - flyBlend * 1.8) * SY + liftY * 0.92;
-    const calfZ = hipZ + cosY * ((fStride * 7.0 - swingArc * 0.9 + 3.0 - flyBlend * 5.2) * S);
-    renderer.pushSphere(calfX, calfY, calfZ, 11.0 * S, 14.4 * SY, 13.6 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, outYaw, toePitch * 0.4, 0);
+    const calfX = hipX + sinY * ((fStride * 7.0 - swingArc * 0.9 + 3.0 - flyBlend * 5.2 - horizFly * 19.5) * S);
+    const calfY = baseY + (6.6 - flyBlend * 1.8 + horizFly * 13.8) * SY + liftY * 0.92;
+    const calfZ = hipZ + cosY * ((fStride * 7.0 - swingArc * 0.9 + 3.0 - flyBlend * 5.2 - horizFly * 19.5) * S);
+    renderer.pushSphere(calfX, calfY, calfZ, 11.0 * S, 14.4 * SY, 13.6 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, outYaw, thighPitch * 0.95, 0);
 
-    const footX = hipX + sinY * ((fStride * 7.6 - swingArc * 0.5 + 4.2 - flyBlend * 6.5) * S);
-    const footY = baseY + (2.5 - flyBlend * 2.2) * SY + liftY;
-    const footZ = hipZ + cosY * ((fStride * 7.6 - swingArc * 0.5 + 4.2 - flyBlend * 6.5) * S);
-    renderer.pushSphere(footX, footY, footZ, 12.6 * S, 8.6 * SY, 16.4 * S, DARK_GOLD_R, DARK_GOLD_G, DARK_GOLD_B, 1, SKIN, outYaw, toePitch, 0);
+    const footX = hipX + sinY * ((fStride * 7.6 - swingArc * 0.5 + 4.2 - flyBlend * 6.5 - horizFly * 26.5) * S);
+    const footY = baseY + (2.5 - flyBlend * 2.2 + horizFly * 17.5) * SY + liftY;
+    const footZ = hipZ + cosY * ((fStride * 7.6 - swingArc * 0.5 + 4.2 - flyBlend * 6.5 - horizFly * 26.5) * S);
+    renderer.pushSphere(footX, footY, footZ, 12.6 * S, 8.6 * SY, 16.4 * S, DARK_GOLD_R, DARK_GOLD_G, DARK_GOLD_B, 1, SKIN, outYaw, footPitch, 0);
 
-    // 4 sharp golden dragon talons
+    // 4 sharp golden dragon talons (sweep cleanly backward behind ankles in horizontal flight)
+    const toeFwdOff = (5.8 * (1 - horizFly * 1.85)) * S;
+    const clawDir = 1 - horizFly * 1.85;
     for (let toe = -1.5; toe <= 1.5; toe += 1) {
       const toeYaw = outYaw + toe * 0.22;
       const tSin = Math.sin(toeYaw);
       const tCos = Math.cos(toeYaw);
-      const tx = footX + sinY * (5.8 * S) + rightX * (toe * 2.7 * S);
-      const tz = footZ + cosY * (5.8 * S) + rightZ * (toe * 2.7 * S);
-      const toeY = baseY + (1.4 - flyBlend * 2.6) * SY + liftY * 0.88 - swingArc * 1.0 * S;
-      renderer.pushSphere(tx, toeY, tz, 3.8 * S, 3.8 * SY, 6.2 * S, DARK_GOLD_R, DARK_GOLD_G, DARK_GOLD_B, 1, SKIN, toeYaw, toePitch, 0);
+      const tx = footX + sinY * toeFwdOff + rightX * (toe * 2.7 * S);
+      const tz = footZ + cosY * toeFwdOff + rightZ * (toe * 2.7 * S);
+      const toeY = baseY + (1.4 - flyBlend * 2.6 + horizFly * 17.4) * SY + liftY * 0.88 - swingArc * 1.0 * S;
+      renderer.pushSphere(tx, toeY, tz, 3.8 * S, 3.8 * SY, 6.2 * S, DARK_GOLD_R, DARK_GOLD_G, DARK_GOLD_B, 1, SKIN, toeYaw, footPitch, 0);
       renderer.pushClaw(
-        tx + tSin * (2.6 * S), toeY, tz + tCos * (2.6 * S),
-        toeYaw, 1.56 + toePitch, 0,
+        tx + tSin * (2.6 * S * clawDir), toeY, tz + tCos * (2.6 * S * clawDir),
+        toeYaw, clawPitch, 0,
         1.65 * S, 4.1 * S, 1.65 * S,
         0.85, 0.78, 0.45, 1, 0
       );
@@ -214,7 +219,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     );
   }
 
-  function drawDragonNeckAndHead(renderer, kaiju, headIdx, side, rootX, rootY, rootZ, headYaw, headPitch, neckRoll, neckArch, headExtend, mouthIdx, glowAmt, beamFiring, jawExtra, biteLunge, time) {
+  function drawDragonNeckAndHead(renderer, kaiju, headIdx, side, rootX, rootY, rootZ, headYaw, headPitch, neckRoll, neckArch, headExtend, mouthIdx, glowAmt, beamFiring, jawExtra, biteLunge, time, horizFly = 0) {
     const HS = S * 0.74;
     const hSin = Math.sin(headYaw);
     const hCos = Math.cos(headYaw);
@@ -224,27 +229,27 @@ window.Kaiju3D = window.Kaiju3D || {};
     const idleSwayX = Math.sin(time * 2.1 + headIdx * 1.9) * (3.0 * S) * (1 - beamFiring * 0.75);
     const idleSwayY = Math.cos(time * 1.8 + headIdx * 1.4) * (2.0 * SY) * (1 - beamFiring * 0.75);
 
-    const spreadLat = side * (16.5 + neckArch * 4.5) * S;
-    const reachFwd = (15.0 + headExtend * 12.5 + biteLunge * 21.0) * S;
-    const topY = rootY + (headIdx === 1 ? 30.0 : 25.0) * SY + neckArch * 7.5 * SY + idleSwayY - biteLunge * 7.2 * SY;
+    const spreadLat = side * (16.5 + neckArch * 4.5 - horizFly * 2.4) * S;
+    const reachFwd = (15.0 + headExtend * 12.5 + biteLunge * 21.0 + horizFly * (headIdx === 1 ? 26.0 : 21.5)) * S;
+    const uprightRise = (headIdx === 1 ? 30.0 : 25.0) * (1 - horizFly * 0.78) + horizFly * (headIdx === 1 ? 6.5 : 3.5);
+    const topY = rootY + uprightRise * SY + neckArch * 7.5 * SY + idleSwayY - biteLunge * 7.2 * SY;
 
     const endX = rootX + hRightX * spreadLat + hSin * reachFwd + hRightX * idleSwayX;
     const endY = topY;
     const endZ = rootZ + hRightZ * spreadLat + hCos * reachFwd + hRightZ * idleSwayX;
 
-    // Seamless muscular S-curved serpent neck emerging smoothly from shoulder collar (continuous tapered cylinders, zero beaded balls)
+    // Seamless muscular S-curved serpent neck emerging smoothly from shoulder collar (stretches forward sleekly in horizontal flight)
     const segs = 8;
     let prevX = rootX;
     let prevY = rootY;
     let prevZ = rootZ;
     for (let n = 1; n <= segs; n++) {
       const t = n / segs;
-      // Graceful draconic S-curve: sweeps slightly forward/out then arches cleanly back under the skull
-      const forwardBow = Math.sin(t * Math.PI * 1.15) * (6.2 * S);
-      const liftCurve = Math.pow(t, 0.82);
-      const latCurve = Math.sin(t * Math.PI * 0.5) * spreadLat + hRightX * 0;
+      const forwardBow = Math.sin(t * Math.PI * 1.15) * ((6.2 - horizFly * 3.0) * S);
+      const liftCurve = Math.pow(t, 0.82 + horizFly * 0.35);
+      const latCurve = Math.sin(t * Math.PI * 0.5) * spreadLat;
       const nx = rootX + hRightX * (latCurve + idleSwayX * t) + hSin * (reachFwd * t + forwardBow);
-      const ny = rootY + (endY - rootY) * liftCurve - Math.sin(t * Math.PI) * (2.5 * SY);
+      const ny = rootY + (endY - rootY) * liftCurve - Math.sin(t * Math.PI) * ((2.5 + horizFly * 2.0) * SY);
       const nz = rootZ + hRightZ * (latCurve + idleSwayX * t) + hCos * (reachFwd * t + forwardBow);
 
       const segR = (6.6 - t * 2.7) * S; // merges from 13.2*S shoulder root down to 3.9*S skull base
@@ -557,6 +562,9 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       const flyBlend = Math.min(1, kaiju.y / 45);
       const grounded = 1 - flyBlend;
+      const moveFactor = Math.min(1, Math.max(kaiju.walkIntensity || 0, Math.hypot(kaiju.vx, kaiju.vz) / 55));
+      const flyMoveRaw = flyBlend * moveFactor * (1 - roarAmt * 0.45);
+      const horizFly = flyMoveRaw * flyMoveRaw * (3 - 2 * flyMoveRaw);
       const walkInt = (kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0)) * grounded;
       const rawStride = Math.sin(kaiju.walkPhase);
       const swingVel = Math.cos(kaiju.walkPhase);
@@ -568,7 +576,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       const flightBob = flyBlend * (-Math.cos(kaiju.wingPhase - 0.35)) * 2.1 * S;
       const verticalHeave = (((1 - strikeSettle * 2.0) * 2.0 - 0.2) * walkInt - beamBrace * 2.0 - sprintInt * 1.5) * S + flightBob;
       const walkRoll = stride * 0.052 * (1 - beamBrace * 0.4);
-      const walkPitch = strikeSettle * 0.04 * walkInt + sprintInt * 0.24 - beamGather * 0.08 + beamBrace * 0.14 + flyBlend * 0.22 - galeUp * 0.14 + Math.max(0, galeForwardSweep) * 0.12;
+      const aeroPitch = horizFly * (1.16 + sprintInt * 0.14);
+      const walkPitch = strikeSettle * 0.04 * walkInt + sprintInt * 0.24 * (1 - horizFly * 0.65) - beamGather * 0.08 + beamBrace * 0.14 + flyBlend * 0.18 * (1 - horizFly) - galeUp * 0.14 + Math.max(0, galeForwardSweep) * 0.12;
+      const torsoPitch = walkPitch + aeroPitch;
       const walkTwist = -stride * 0.075 * (1 - beamBrace * 0.5);
 
       const bodyYaw = kaiju.yaw + walkTwist;
@@ -586,17 +596,25 @@ window.Kaiju3D = window.Kaiju3D || {};
       const rightX = cosY;
       const rightZ = -sinY;
 
+      // Rigid torso-pitch helper rotating body parts smoothly around mid-waist pivot into horizontal flight
+      const pivotY = baseY + 28.0 * SY;
+      const pCos = Math.cos(aeroPitch);
+      const pSin = Math.sin(aeroPitch);
+      const tpX = (f, u, l) => bodyX + sinY * (f * pCos + u * pSin) + rightX * l;
+      const tpY = (f, u) => pivotY + (-f * pSin + u * pCos);
+      const tpZ = (f, u, l) => bodyZ + cosY * (f * pCos + u * pSin) + rightZ * l;
+
       // 1. Ground shadow shrinking gracefully as Ghidorah climbs into flight
       const shadowScale = Math.max(0.40, 1 - kaiju.y / 380);
       renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 56 * S * shadowScale, 0.3, 56 * S * shadowScale, 0.03, 0.04, 0.06, 0.45 * shadowScale, 0);
 
       // 2. Smooth tapered muscular twin dragon whip-tails splitting seamlessly from lower pelvis
       const tailLen = kaiju.tail.length;
-      const tailBaseY = kaiju.def.stats.tailBaseY ?? 36;
+      const tailRootUp = (kaiju.def.stats.tailBaseY ?? 36) - 28.0 * SY;
       for (const side of SIDE_PAIR) {
-        let prevTX = bodyX + rightX * (side * 5.0 * S) - sinY * (5.5 * S);
-        let prevTY = baseY + tailBaseY;
-        let prevTZ = bodyZ + rightZ * (side * 5.0 * S) - cosY * (5.5 * S);
+        let prevTX = tpX(-5.5 * S, tailRootUp, side * 5.0 * S);
+        let prevTY = tpY(-5.5 * S, tailRootUp);
+        let prevTZ = tpZ(-5.5 * S, tailRootUp, side * 5.0 * S);
         for (let i = 0; i < Math.min(12, tailLen); i++) {
           const seg = kaiju.tail[i];
           const refPrev = i === 0 ? { x: bodyX, z: bodyZ } : kaiju.tail[i - 1];
@@ -605,7 +623,8 @@ window.Kaiju3D = window.Kaiju3D || {};
           const spineYaw = Math.atan2(refPrev.x - seg.x, refPrev.z - seg.z);
           const sR = Math.cos(spineYaw), sRZ = -Math.sin(spineYaw);
           const tx = seg.x + sR * spread;
-          const ty = seg.y + Math.sin(time * 3.0 + side + i * 0.4) * (1.2 * S);
+          const streamY = prevTY * (1 - t * 0.15) + (pivotY + 2.0 * SY) * (t * 0.15);
+          const ty = (seg.y * (1 - horizFly) + streamY * horizFly) + Math.sin(time * 3.0 + side + i * 0.4) * (1.2 * S);
           const tz = seg.z + sRZ * spread;
           const segYaw = Math.atan2(prevTX - tx, prevTZ - tz);
           const segR = (5.4 - t * 3.7) * S;
@@ -621,62 +640,63 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // 3. Bipedal dragon legs (organic ground stride, sweeping cleanly backward in flight)
+      // 3. Bipedal dragon legs (organic ground stride, sweeping cleanly backward in horizontal flight)
       const leftSwing = Math.pow(Math.max(0, swingVel), 0.78) * walkInt;
       const rightSwing = Math.pow(Math.max(0, -swingVel), 0.78) * walkInt;
-      drawDragonLeg(renderer, kaiju, -1, stride, leftSwing, kRightX * lateralSway, kRightZ * lateralSway, verticalHeave, kaiju.yaw + walkTwist * 0.22, flyBlend);
-      drawDragonLeg(renderer, kaiju, 1, -stride, rightSwing, kRightX * lateralSway, kRightZ * lateralSway, verticalHeave, kaiju.yaw + walkTwist * 0.22, flyBlend);
+      drawDragonLeg(renderer, kaiju, -1, stride, leftSwing, kRightX * lateralSway, kRightZ * lateralSway, verticalHeave, kaiju.yaw + walkTwist * 0.22, flyBlend, horizFly);
+      drawDragonLeg(renderer, kaiju, 1, -stride, rightSwing, kRightX * lateralSway, kRightZ * lateralSway, verticalHeave, kaiju.yaw + walkTwist * 0.22, flyBlend, horizFly);
 
-      // 4. Sleek V-tapered modern MonsterVerse dragon torso (muscular waist -> broad winged pectoral yoke -> sloped neck collar)
-      const upperFwd = (beamBrace * 4.0 - beamGather * 1.8 + sprintInt * 4.2 + flyBlend * 6.5) * S;
-      const upperOffX = rightX * (walkRoll * 14 * S) + sinY * upperFwd;
-      const upperOffZ = rightZ * (walkRoll * 14 * S) + cosY * upperFwd;
+      // 4. Sleek V-tapered modern MonsterVerse dragon torso (pitches smoothly horizontal when flying forward)
+      const upperFwd = (beamBrace * 4.0 - beamGather * 1.8 + sprintInt * 4.2 * (1 - horizFly * 0.6) + flyBlend * 6.5 * (1 - horizFly * 0.75)) * S;
+      const upperLat = walkRoll * 14 * S;
 
-      // Narrower sculpted pelvis & athletic waist curving up into wide powerful pectoral chest
-      renderer.pushHiSphere(bodyX - sinY * (1.8 * S), baseY + 20.5 * SY, bodyZ - cosY * (1.8 * S), 21.5 * S, 24.5 * SY, 26.5 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.50);
-      renderer.pushHiSphere(bodyX + sinY * (0.2 * S), baseY + 28.0 * SY, bodyZ + cosY * (0.2 * S), 20.0 * S, 24.0 * SY, 25.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.72);
-      renderer.pushHiSphere(bodyX + sinY * (2.6 * S) + upperOffX * 0.55, baseY + 36.5 * SY, bodyZ + cosY * (2.6 * S) + upperOffZ * 0.55, 24.5 * S, 23.0 * SY, 27.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.90);
-      renderer.pushHiSphere(bodyX + upperOffX + sinY * (5.2 * S), baseY + 44.5 * SY, bodyZ + upperOffZ + cosY * (5.2 * S), 29.5 * S, 16.5 * SY, 22.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(tpX(-1.8 * S, -7.5 * SY, 0), tpY(-1.8 * S, -7.5 * SY), tpZ(-1.8 * S, -7.5 * SY, 0), 21.5 * S, 24.5 * SY, 26.5 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll * 0.50);
+      renderer.pushHiSphere(tpX(0.2 * S, 0, 0), tpY(0.2 * S, 0), tpZ(0.2 * S, 0, 0), 20.0 * S, 24.0 * SY, 25.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll * 0.72);
+      renderer.pushHiSphere(tpX(2.6 * S + upperFwd * 0.55, 8.5 * SY, upperLat * 0.55), tpY(2.6 * S + upperFwd * 0.55, 8.5 * SY), tpZ(2.6 * S + upperFwd * 0.55, 8.5 * SY, upperLat * 0.55), 24.5 * S, 23.0 * SY, 27.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll * 0.90);
+      renderer.pushHiSphere(tpX(5.2 * S + upperFwd, 16.5 * SY, upperLat), tpY(5.2 * S + upperFwd, 16.5 * SY), tpZ(5.2 * S + upperFwd, 16.5 * SY, upperLat), 29.5 * S, 16.5 * SY, 22.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
 
-      // Sloped trapezius-collar yoke blending the broad chest smoothly into the 3 neck bases (eliminates pineapple shoulder step!)
+      // Sloped trapezius-collar yoke blending the broad chest smoothly into the 3 neck bases
       for (const s of SIDE_PAIR) {
+        const cf = 5.5 * S + upperFwd;
+        const cu = 19.0 * SY + s * walkRoll * 7 * SY;
+        const cl = upperLat + s * 7.2 * S;
         renderer.pushSphere(
-          bodyX + upperOffX + rightX * (s * 7.2 * S) + sinY * (5.5 * S),
-          baseY + 47.0 * SY + s * walkRoll * 7 * SY,
-          bodyZ + upperOffZ + rightZ * (s * 7.2 * S) + cosY * (5.5 * S),
+          tpX(cf, cu, cl), tpY(cf, cu), tpZ(cf, cu, cl),
           12.8 * S, 11.5 * SY, 14.5 * S,
-          GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, walkPitch, walkRoll
+          GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll
         );
       }
 
-      // Sleek flush keeled sternum plates (width <= 12.2*S prevents bubbly pineapple displacement)
+      // Sleek flush keeled sternum plates curving smoothly along belly/chest
       for (let st = 0; st < 5; st++) {
         const t = st / 4;
-        const sy = baseY + (20.0 + t * 23.5) * SY;
-        const fwd = (10.5 - Math.abs(t * 4.0 - 1.5) * 0.9 + t * upperFwd / S) * S;
+        const su = (-8.0 + t * 23.5) * SY;
+        const sf = (10.5 - Math.abs(t * 4.0 - 1.5) * 0.9) * S + t * upperFwd;
         const sw = (10.2 + Math.sin(t * Math.PI) * 2.4) * S;
-        renderer.pushSphere(bodyX + upperOffX * t + sinY * fwd, sy, bodyZ + upperOffZ * t + cosY * fwd, sw, 5.8 * SY, 8.6 * S, CHEST_R, CHEST_G, CHEST_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+        renderer.pushSphere(tpX(sf, su, upperLat * t), tpY(sf, su), tpZ(sf, su, upperLat * t), sw, 5.8 * SY, 8.6 * S, CHEST_R, CHEST_G, CHEST_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
       }
 
-      // 5. Colossal Articulated Golden Wings
+      // 5. Colossal Articulated Golden Wings anchored directly to rotated horizontal shoulders & pelvis
       const wingRaise = Math.max(roarAmt * 0.9, beamGather * 0.7, beamBrace * 0.85, flyBlend * 0.45, galeUp * 0.95);
-      const wingSweepYaw = galeForwardSweep + beamBrace * 0.25 + roarAmt * 0.35;
+      const wingSweepYaw = galeForwardSweep + beamBrace * 0.25 + roarAmt * 0.35 - horizFly * 0.16;
       for (const side of SIDE_PAIR) {
+        const shF = -2.5 * S + upperFwd;
+        const shU = 16.5 * SY + side * walkRoll * 8 * SY;
+        const shL = upperLat + side * 10.8 * S;
+        const hpF = -3.5 * S;
+        const hpU = -6.5 * SY;
+        const hpL = side * 8.5 * S;
         drawBatWing(
           renderer,
-          bodyX + upperOffX + rightX * (side * 10.8 * S) - sinY * (2.5 * S),
-          baseY + 44.5 * SY + side * walkRoll * 8 * SY,
-          bodyZ + upperOffZ + rightZ * (side * 10.8 * S) - cosY * (2.5 * S),
-          bodyX + rightX * (side * 8.5 * S) - sinY * (3.5 * S),
-          baseY + 21.5 * SY,
-          bodyZ + rightZ * (side * 8.5 * S) - cosY * (3.5 * S),
+          tpX(shF, shU, shL), tpY(shF, shU), tpZ(shF, shU, shL),
+          tpX(hpF, hpU, hpL), tpY(hpF, hpU), tpZ(hpF, hpU, hpL),
           bodyYaw, side, kaiju.wingPhase, flyBlend, wingSweepYaw, wingRaise, time,
           galeBeat, Math.min(1, galeAmt * 1.45)
         );
       }
 
-      // 6. Three Independent Serpentine Dragon Necks rooted seamlessly in sloped shoulder collar & sternum
-      const baseHeadPitch = -roarAmt * 0.36 - beamGather * 0.20 + beamBrace * 0.05 + walkPitch * 0.25 + sprintInt * 0.14;
+      // 6. Three Independent Serpentine Dragon Necks rooted seamlessly in sloped shoulder collar (craning forward horizontally in flight)
+      const baseHeadPitch = -roarAmt * 0.36 - beamGather * 0.20 + beamBrace * 0.05 + walkPitch * 0.25 + sprintInt * 0.14 * (1 - horizFly * 0.6);
       const beamGlow = beamRatio > 0.005 ? mouthCharge : 0;
 
       for (let h = 0; h < 3; h++) {
@@ -689,20 +709,20 @@ window.Kaiju3D = window.Kaiju3D || {};
         const arch = roarAmt * (cfg.side === 0 ? 1.0 : 0.8) + beamGather * (cfg.side === 0 ? 0.8 : 0.6) + (isIdleBiter ? 0.22 : 0);
         const ext = beamBrace * cfg.extScale + sprintInt * (cfg.side === 0 ? 0.90 : 0.75);
         const jawOpen = Math.max(mouthCharge, roarAmt * 1.15, beamBrace * 1.0, isStriker ? biteJaw : 0);
-        const rootLat = cfg.side * 6.8 * S;
-        const rootFwd = (cfg.side === 0 ? 7.2 : 5.4) * S;
-        const rootY = baseY + (cfg.side === 0 ? 48.2 : 46.2) * SY;
+        const rootLat = upperLat + cfg.side * 6.8 * S;
+        const rootFwd = upperFwd + (cfg.side === 0 ? 7.2 : 5.4) * S;
+        const rootUp = (cfg.side === 0 ? 20.2 : 18.2) * SY;
         drawDragonNeckAndHead(
           renderer, kaiju, h, cfg.side,
-          bodyX + upperOffX + rightX * rootLat + sinY * rootFwd,
-          rootY,
-          bodyZ + upperOffZ + rightZ * rootLat + cosY * rootFwd,
+          tpX(rootFwd, rootUp, rootLat),
+          tpY(rootFwd, rootUp),
+          tpZ(rootFwd, rootUp, rootLat),
           bodyYaw + yawOff,
           baseHeadPitch + cfg.pitchOff + headBite * 0.14,
           walkRoll * 0.35 + cfg.side * 0.08,
           arch, ext, h, beamGlow, beamFiring,
           jawOpen,
-          headBite, time
+          headBite, time, horizFly
         );
       }
     }

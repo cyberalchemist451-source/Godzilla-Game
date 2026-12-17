@@ -484,7 +484,7 @@ window.Kaiju3D.Renderer = (function () {
         hiSphere: new InstancedBatch(gl, createSphereGeometry(20, 32), 256),
         tohoFin: new InstancedBatch(gl, createTohoFinGeometry(), 320),
         claw: new InstancedBatch(gl, createClawGeometry(6, 8), 512),
-        wingTri: new InstancedBatch(gl, createWingTriGeometry(4), 128),
+        wingTri: new InstancedBatch(gl, createWingTriGeometry(4), 256),
         glowCylinder: new InstancedBatch(gl, createCylinderGeometry(24), 128),
         glowSphere: new InstancedBatch(gl, createSphereGeometry(16, 24), 512)
       };
