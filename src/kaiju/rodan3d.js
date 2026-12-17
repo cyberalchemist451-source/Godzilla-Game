@@ -62,22 +62,22 @@ window.Kaiju3D = window.Kaiju3D || {};
     abilities: {
       beam: {
         kind: 'beam',
-        beamStyle: 'atomic',
+        beamStyle: 'sonic',
         beamCount: 1,
         key: 'B',
-        id: 'uranium-heat-beam',
-        name: 'Uranium Heat Beam',
-        description: 'Unleash a blazing volcanic crimson-amber thermal ray from Rodan’s hooked beak.',
+        id: 'sonic-scream-blast',
+        name: 'Sonic Scream Blast',
+        description: 'Unleash a devastating supersonic pterosaur scream wave forward from Rodan’s beak, shattering buildings and blasting aircraft out of the sky.',
         cooldown: 1.0,
         energyCost: 12,
         energyDrain: 12,
-        chargeDuration: 0.48,
-        fireDuration: 2.40,
-        range: 820,
-        beamRadius: 27,
-        dps: 325,
-        coreRgb: [1.0, 0.96, 0.84],
-        glowRgb: [1.0, 0.34, 0.06]
+        chargeDuration: 0.36,
+        fireDuration: 2.50,
+        range: 740,
+        beamRadius: 52,
+        dps: 315,
+        coreRgb: [1.0, 0.94, 0.72],
+        glowRgb: [1.0, 0.56, 0.16]
       },
       sweep: {
         kind: 'sweep',

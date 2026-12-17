@@ -233,7 +233,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.touchLabelMelee.textContent = mName.split(' ').slice(-1)[0];
     }
     if (ui.touchLabelBeam && def.abilities.beam) {
-      ui.touchLabelBeam.textContent = def.abilities.beam.beamStyle && def.abilities.beam.beamStyle.includes('laser') ? 'Laser' : 'Breath';
+      const bStyle = def.abilities.beam.beamStyle || '';
+      ui.touchLabelBeam.textContent = bStyle === 'sonic' ? 'Sonic' : bStyle.includes('laser') ? 'Laser' : 'Breath';
     }
 
     buildAbilityHUD();

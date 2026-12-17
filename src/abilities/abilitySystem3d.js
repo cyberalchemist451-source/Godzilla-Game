@@ -1032,6 +1032,41 @@ window.Kaiju3D.Abilities = (function () {
       }
     } else if ((isShin && beam.shinStage === 'laser') || ability.beamStyle === 'laser') {
       // Stage 3 / Coherent laser: keep the beam shaft completely solid and unbroken (impact sparks fire at beam end below)
+    } else if (ability.beamStyle === 'sonic') {
+      // Supersonic compression vapor puffs & shockwaves racing forward through the scream cone
+      beam.sonicPulseTimer = (beam.sonicPulseTimer ?? 0) - dt;
+      if (beam.sonicPulseTimer <= 0) {
+        beam.sonicPulseTimer = 0.14;
+        const midX = sx + (ex - sx) * 0.45;
+        const midY = Math.max(12, sy + (ey - sy) * 0.45);
+        const midZ = sz + (ez - sz) * 0.45;
+        world.vfx.spawnShockwave(midX, midY, midZ, (ability.beamRadius ?? 52) * 2.2, gc[0], gc[1], gc[2], 0.30);
+        world.vfx.spawnShockwave(ex, Math.max(10, ey), ez, (ability.beamRadius ?? 52) * 2.8, cc[0], cc[1], cc[2], 0.34);
+      }
+      for (let f = 0; f < 3; f++) {
+        const startFrac = 0.08 + Math.random() * 0.55;
+        const spreadR = 14 + startFrac * 58;
+        const jetSpeed = 760 + Math.random() * 340;
+        const ang = Math.random() * Math.PI * 2;
+        world.vfx.spawnParticle({
+          x: sx + (ex - sx) * startFrac + Math.cos(ang) * spreadR * 0.35,
+          y: sy + (ey - sy) * startFrac + Math.sin(ang) * spreadR * 0.25,
+          z: sz + (ez - sz) * startFrac + Math.sin(ang) * spreadR * 0.35,
+          vx: dx * jetSpeed + Math.cos(ang) * 95,
+          vy: dy * jetSpeed + 18 + Math.sin(ang) * 55,
+          vz: dz * jetSpeed + Math.sin(ang) * 95,
+          gravity: -15,
+          size: 8 + Math.random() * 6,
+          endSize: 28,
+          r: f === 0 ? cc[0] : gc[0],
+          g: f === 0 ? cc[1] : gc[1],
+          b: f === 0 ? cc[2] : 0.90,
+          a: 0.44,
+          emissive: 0.55,
+          life: 0.24 + Math.random() * 0.14,
+          drag: 0.96
+        });
+      }
     } else {
       // Standard plasma / deep-purple laser stream particles
       for (let f = 0; f < 3; f++) {
@@ -1329,6 +1364,36 @@ window.Kaiju3D.Abilities = (function () {
       pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, rad * 1.50, len, rad * 1.50, 0.40, 0.01, 0.92, 0.36, 2.0);
       pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 2.5, rad * 2.5, rad * 2.5, gc[0], gc[1], gc[2], 0.62, 2.0);
       pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 1.1, rad * 1.1, rad * 1.1, cc[0], cc[1], cc[2], 0.96, 2.0);
+      return;
+    }
+
+    if (ability.beamStyle === 'sonic') {
+      // Expanding supersonic pressure wave rings & Mach compression cone rushing from Rodan's beak
+      const origin = kaiju.mouthPos || { x: beam.sx, y: beam.sy, z: beam.sz };
+      const dx = beam.ex - origin.x, dy = beam.ey - origin.y, dz = beam.ez - origin.z;
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1) return;
+      const bYaw = Math.atan2(dx, dz);
+      const bPitch = Math.atan2(Math.hypot(dx, dz), dy);
+      const baseRad = ability.beamRadius ?? 52;
+      const waveCount = 9;
+      for (let i = 0; i < waveCount; i++) {
+        const u = ((time * 3.1 + i / waveCount) % 1);
+        const cx = origin.x + dx * u;
+        const cy = origin.y + dy * u;
+        const cz = origin.z + dz * u;
+        const coneR = baseRad * (0.28 + Math.pow(u, 0.85) * 1.95);
+        const alpha = Math.sin(u * Math.PI) * 0.62;
+        const ringThick = 6.5 + u * 11.0;
+        pushGlowCyl(cx, cy, cz, bYaw, bPitch, 0, coneR, ringThick, coneR, gc[0], gc[1], gc[2], alpha * 0.68, 2.0);
+        pushGlowCyl(cx, cy, cz, bYaw, bPitch, 0, coneR * 0.68, ringThick * 0.6, coneR * 0.68, cc[0], cc[1], cc[2], alpha * 0.85, 2.0);
+      }
+      // Faint acoustic distortion haze through center + booming sonic front at target end
+      const mx = (origin.x + beam.ex) * 0.5, my = (origin.y + beam.ey) * 0.5, mz = (origin.z + beam.ez) * 0.5;
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, baseRad * 0.52, len, baseRad * 0.52, gc[0], gc[1], gc[2], 0.16, 2.0);
+      const impactPulse = 1 + Math.sin(time * 28) * 0.18;
+      pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 1.65 * impactPulse, baseRad * 0.85 * impactPulse, baseRad * 1.65 * impactPulse, gc[0], gc[1], gc[2], 0.42, 2.0);
+      pushGlowSph(origin.x, origin.y, origin.z, 9, 9, 9, cc[0], cc[1], cc[2], 0.65, 2.0);
       return;
     }
 

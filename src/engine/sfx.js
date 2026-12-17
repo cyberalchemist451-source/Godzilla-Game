@@ -741,6 +741,36 @@ window.Kaiju3D.SFX = (function () {
       const out = this.sfxBus || this.masterGain;
       this._duckMusic(0.42, duration + 0.16, 0.45);
 
+      if (style === 'sonic') {
+        // Quick pneumatic pterosaur chest inhale & throat hiss before Sonic Scream Blast
+        const sub = ctx.createOscillator();
+        const subG = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(75, now);
+        sub.frequency.exponentialRampToValueAtTime(145, now + duration);
+        subG.gain.setValueAtTime(0, now);
+        subG.gain.linearRampToValueAtTime(0.16, now + duration * 0.85);
+        subG.gain.linearRampToValueAtTime(0, now + duration + 0.04);
+        sub.connect(subG); subG.connect(out);
+        sub.start(now); sub.stop(now + duration + 0.05);
+
+        const air = ctx.createBufferSource();
+        air.buffer = this.noiseBuffer;
+        air.loop = true;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 1.6;
+        bp.frequency.setValueAtTime(520, now);
+        bp.frequency.exponentialRampToValueAtTime(1550, now + duration);
+        const aG = ctx.createGain();
+        aG.gain.setValueAtTime(0, now);
+        aG.gain.linearRampToValueAtTime(0.16, now + duration * 0.88);
+        aG.gain.linearRampToValueAtTime(0, now + duration + 0.04);
+        air.connect(bp); bp.connect(aG); aG.connect(out);
+        air.start(now, Math.random() * 1.4, duration + 0.05);
+        return;
+      }
+
       if (style === 'shinLaser') {
         // Eerie rising mechanical-wind whistle + dorsal tectonic hum (2016 Shin jaw-unhinge buildup)
         const wSub = ctx.createOscillator();
@@ -909,6 +939,70 @@ window.Kaiju3D.SFX = (function () {
       const nodes = [];
       this._activeBeamAudio = { bus: beamBus, ceiling: beamCeiling, nodes };
       const noiseOff = () => (this.noiseBuffer ? Math.random() * Math.max(0.2, this.noiseBuffer.duration - 1.5) : 0);
+
+      if (style === 'sonic') {
+        beamCeiling.frequency.setValueAtTime(2800, now);
+
+        // Initial sonic boom thump
+        const boom = ctx.createOscillator();
+        const boomG = ctx.createGain();
+        boom.type = 'sine';
+        boom.frequency.setValueAtTime(118, now);
+        boom.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+        boomG.gain.setValueAtTime(0.001, now);
+        boomG.gain.linearRampToValueAtTime(0.26, now + 0.012);
+        boomG.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+        boom.connect(boomG); boomG.connect(beamBus);
+        boom.start(now); boom.stop(now + 0.32);
+
+        // Sustained supersonic Rodan shriek with pulsing warble LFO
+        const lfo = ctx.createOscillator();
+        const lfoG = ctx.createGain();
+        lfo.type = 'sine';
+        lfo.frequency.value = 11.5;
+        lfoG.gain.value = 54;
+        lfo.connect(lfoG);
+
+        const s1 = ctx.createOscillator();
+        s1.type = 'sawtooth';
+        s1.frequency.setValueAtTime(690, now);
+        s1.frequency.linearRampToValueAtTime(610, now + 0.45);
+        lfoG.connect(s1.frequency);
+
+        const s2 = ctx.createOscillator();
+        s2.type = 'triangle';
+        s2.frequency.setValueAtTime(1035, now);
+        s2.frequency.linearRampToValueAtTime(915, now + 0.45);
+        lfoG.connect(s2.frequency);
+
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(920, now);
+        bp.Q.value = 1.1;
+
+        const shriekG = ctx.createGain();
+        shriekG.gain.setValueAtTime(0, now);
+        shriekG.gain.linearRampToValueAtTime(0.24, now + 0.04);
+        s1.connect(bp); s2.connect(bp); bp.connect(shriekG); shriekG.connect(beamBus);
+        lfo.start(now); s1.start(now); s2.start(now);
+        nodes.push(lfo, s1, s2);
+
+        // Roaring Mach jet pressure wind noise
+        const windSrc = ctx.createBufferSource();
+        windSrc.buffer = this.noiseBuffer;
+        windSrc.loop = true;
+        const windLp = ctx.createBiquadFilter();
+        windLp.type = 'bandpass';
+        windLp.frequency.setValueAtTime(780, now);
+        windLp.Q.value = 0.75;
+        const windG = ctx.createGain();
+        windG.gain.setValueAtTime(0, now);
+        windG.gain.linearRampToValueAtTime(0.30, now + 0.05);
+        windSrc.connect(windLp); windLp.connect(windG); windG.connect(beamBus);
+        windSrc.start(now, noiseOff());
+        nodes.push(windSrc);
+        return;
+      }
 
       if (style === 'shinLaser' || style === 'shinEscalate') {
         const isEsc = style === 'shinEscalate';
