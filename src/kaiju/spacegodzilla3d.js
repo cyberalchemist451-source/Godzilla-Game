@@ -303,26 +303,27 @@ window.Kaiju3D = window.Kaiju3D || {};
       renderer.pushSphere(headX + hFwdX * (8.0 * HS), headY + hFwdY * (8.0 * HS), headZ + hFwdZ * (8.0 * HS),
         6.8 * HS, 4.8 * HS, 9.8 * HS, 0.12, 0.18, 0.29, 1, SKIN, bodyYaw, hPitch, 0);
 
-      // Iconic 1994 5-Pronged Golden-Yellow Crown Crest fanning cleanly across skull forehead
+      // Iconic 1994 Back-Pointing Golden-Yellow Star Crest anchored at brow ridge and swept sharply backward over skull
       const crownEm = Math.min(1, 0.62 + crystalGlow * 0.35);
-      const browX = headX + hFwdX * (3.0 * HS) + hUpX * (2.6 * HS);
-      const browY = headY + hFwdY * (3.0 * HS) + hUpY * (2.6 * HS);
-      const browZ = headZ + hFwdZ * (3.0 * HS) + hUpZ * (2.6 * HS);
-      // Warm amber crest root ridge embedded into skull
-      renderer.pushSphere(browX, browY - 0.6 * HS, browZ, 7.4 * HS, 2.4 * HS, 4.6 * HS, 0.96, 0.64, 0.10, 1, crownEm * 0.85, bodyYaw, hPitch, 0);
-      const crestProngs = [
-        { lat: 0,    roll: 0,     pitch: 0.36, w: 3.2, h: 11.2, col: [1.0, 0.88, 0.16] },
-        { lat: -2.2, roll: 0.34,  pitch: 0.28, w: 2.6, h: 12.6, col: [1.0, 0.82, 0.14] },
-        { lat: 2.2,  roll: -0.34, pitch: 0.28, w: 2.6, h: 12.6, col: [1.0, 0.82, 0.14] },
-        { lat: -4.1, roll: 0.68,  pitch: 0.16, w: 2.2, h: 9.8,  col: [1.0, 0.68, 0.10] },
-        { lat: 4.1,  roll: -0.68, pitch: 0.16, w: 2.2, h: 9.8,  col: [1.0, 0.68, 0.10] }
+      const browX = headX + hFwdX * (3.8 * HS) + hUpX * (2.4 * HS);
+      const browY = headY + hFwdY * (3.8 * HS) + hUpY * (2.4 * HS);
+      const browZ = headZ + hFwdZ * (3.8 * HS) + hUpZ * (2.4 * HS);
+      // Tapered warm orange-gold star apex anchored neatly onto forehead bridge
+      renderer.pushWedge(browX, browY - 0.3 * HS, browZ, bodyYaw, hPitch + 1.28, 0,
+        3.8 * HS, 5.2 * HS, 2.2 * HS, 0.98, 0.64, 0.08, 1, crownEm * 0.9);
+      const starBlades = [
+        { dYaw: 0,     pitch: -1.02, w: 2.8, h: 12.2, d: 3.4, col: [1.0, 0.86, 0.14] }, // central backpointing spine
+        { dYaw: -0.30, pitch: -0.88, w: 2.2, h: 15.8, d: 3.6, col: [1.0, 0.88, 0.16] }, // long swept-back upper-left star horn
+        { dYaw: 0.30,  pitch: -0.88, w: 2.2, h: 15.8, d: 3.6, col: [1.0, 0.88, 0.16] }, // long swept-back upper-right star horn
+        { dYaw: -0.52, pitch: -1.16, w: 1.8, h: 9.8,  d: 2.8, col: [1.0, 0.68, 0.10] }, // lower back-swept left star spur
+        { dYaw: 0.52,  pitch: -1.16, w: 1.8, h: 9.8,  d: 2.8, col: [1.0, 0.68, 0.10] }  // lower back-swept right star spur
       ];
-      for (const cp of crestProngs) {
+      for (const sb of starBlades) {
         renderer.pushWedge(
-          browX + rightX * (cp.lat * HS), browY, browZ + rightZ * (cp.lat * HS),
-          bodyYaw, hPitch + cp.pitch, cp.roll,
-          cp.w * HS, cp.h * HS, 3.0 * HS,
-          cp.col[0], cp.col[1], cp.col[2], 1, crownEm
+          browX, browY, browZ,
+          bodyYaw + sb.dYaw, hPitch + sb.pitch, 0,
+          sb.w * HS, sb.h * HS, sb.d * HS,
+          sb.col[0], sb.col[1], sb.col[2], 1, crownEm
         );
       }
 
