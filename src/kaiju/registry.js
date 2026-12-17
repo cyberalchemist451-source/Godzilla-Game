@@ -324,10 +324,10 @@ window.Kaiju3D.KaijuRegistry = (function () {
         }
       }
 
-      const blastR = this.def.capabilities?.meltdownRadius ?? 430;
+      const blastR = this.def.capabilities?.meltdownRadius ?? 860;
       this.activeMeltdownPulse = {
         elapsed: 0,
-        duration: 1.50,
+        duration: 1.85,
         radius: blastR,
         wave1Done: false,
         wave2Done: false,
@@ -336,32 +336,32 @@ window.Kaiju3D.KaijuRegistry = (function () {
       };
 
       if (world && world.vfx) {
-        world.vfx.spawnExplosion(this.x, 42, this.z, 2.3);
-        world.vfx.spawnShockwave(this.x, 18, this.z, blastR * 1.15, 1.0, 0.24, 0.04, 0.68);
-        world.vfx.spawnShockwave(this.x, 68, this.z, blastR * 0.96, 1.0, 0.78, 0.24, 0.58);
-        world.vfx.spawnShockwave(this.x, 118, this.z, blastR * 0.78, 1.0, 0.94, 0.65, 0.48);
-        world.vfx.spawnScorch(this.x, this.z, 135, 0.16, 0.04, 0.02);
-        world.vfx.addShake(18.0, 0.74);
-        for (let i = 0; i < 32; i++) {
-          const ang = (i / 32) * Math.PI * 2 + Math.random() * 0.18;
-          const spd = 220 + Math.random() * 340;
+        world.vfx.spawnExplosion(this.x, 48, this.z, 3.0);
+        world.vfx.spawnShockwave(this.x, 18, this.z, blastR * 1.15, 1.0, 0.24, 0.04, 0.85);
+        world.vfx.spawnShockwave(this.x, 76, this.z, blastR * 0.98, 1.0, 0.78, 0.24, 0.74);
+        world.vfx.spawnShockwave(this.x, 134, this.z, blastR * 0.80, 1.0, 0.94, 0.65, 0.62);
+        world.vfx.spawnScorch(this.x, this.z, 240, 0.16, 0.04, 0.02);
+        world.vfx.addShake(22.0, 0.95);
+        for (let i = 0; i < 40; i++) {
+          const ang = (i / 40) * Math.PI * 2 + Math.random() * 0.18;
+          const spd = 280 + Math.random() * 440;
           const isHot = i % 3 === 0;
           world.vfx.spawnParticle({
-            x: this.x + Math.cos(ang) * 24,
-            y: 32 + Math.random() * 105,
-            z: this.z + Math.sin(ang) * 24,
+            x: this.x + Math.cos(ang) * 26,
+            y: 34 + Math.random() * 115,
+            z: this.z + Math.sin(ang) * 26,
             vx: Math.cos(ang) * spd,
-            vy: 60 + Math.random() * 185,
+            vy: 70 + Math.random() * 210,
             vz: Math.sin(ang) * spd,
-            gravity: 95,
-            size: isHot ? 14 : 18 + Math.random() * 12,
-            endSize: 2.5,
+            gravity: 85,
+            size: isHot ? 18 : 22 + Math.random() * 14,
+            endSize: 3.0,
             r: 1.0,
-            g: isHot ? 0.86 : (0.18 + Math.random() * 0.32),
-            b: isHot ? 0.34 : 0.04,
+            g: isHot ? 0.88 : (0.18 + Math.random() * 0.34),
+            b: isHot ? 0.38 : 0.04,
             a: 0.96,
             emissive: 1.0,
-            life: 0.52 + Math.random() * 0.34,
+            life: 0.68 + Math.random() * 0.42,
             drag: 0.94
           });
         }
@@ -567,9 +567,9 @@ window.Kaiju3D.KaijuRegistry = (function () {
         }
       }
       if (this.isBurning) {
-        // Burning Mode steadily builds toward meltdown (drains passively when not beaming, faster while firing Red Spiral Ray)
+        // Slower passive meltdown drain (~62s from full) while building hotter toward critical 0 energy!
         if (!this.activeBeam) {
-          this.energy = Math.max(0, this.energy - 6.5 * dt);
+          this.energy = Math.max(0, this.energy - 3.2 * dt);
         }
       } else if (!this.activeBeam) {
         this.energy = Math.min(this.maxEnergy, this.energy + (this.def.stats.energyRegen ?? 15) * dt);
@@ -694,26 +694,27 @@ window.Kaiju3D.KaijuRegistry = (function () {
             }
             this.burnSteamTimer -= dt;
             if (this.burnSteamTimer <= 0) {
-              this.burnSteamTimer = 0.085;
+              const heatFrac = Math.max(0, Math.min(1, 1 - (this.energy / (this.maxEnergy || 200))));
+              this.burnSteamTimer = Math.max(0.038, 0.095 - heatFrac * 0.055);
               const ang = Math.random() * Math.PI * 2;
               const rad = 14 + Math.random() * 34;
-              const isEmber = Math.random() < 0.48;
+              const isEmber = Math.random() < (0.45 + heatFrac * 0.30);
               world.vfx.spawnParticle({
                 x: this.x + Math.cos(ang) * rad,
                 y: 36 + Math.random() * 88,
                 z: this.z + Math.sin(ang) * rad,
-                vx: (Math.random() - 0.5) * 32,
-                vy: isEmber ? (70 + Math.random() * 75) : (42 + Math.random() * 44),
-                vz: (Math.random() - 0.5) * 32,
-                gravity: -18,
-                size: isEmber ? (4.5 + Math.random() * 3.5) : (14 + Math.random() * 9),
-                endSize: isEmber ? 1.0 : 34,
+                vx: (Math.random() - 0.5) * (32 + heatFrac * 35),
+                vy: isEmber ? (75 + Math.random() * (75 + heatFrac * 60)) : (45 + Math.random() * 44),
+                vz: (Math.random() - 0.5) * (32 + heatFrac * 35),
+                gravity: -20,
+                size: isEmber ? (4.5 + heatFrac * 3.0 + Math.random() * 3.5) : (14 + Math.random() * 9),
+                endSize: isEmber ? 1.0 : 36,
                 r: 1.0,
-                g: isEmber ? (0.34 + Math.random() * 0.40) : 0.78,
-                b: isEmber ? 0.05 : 0.68,
-                a: isEmber ? 0.92 : 0.32,
-                emissive: isEmber ? 1.0 : 0.22,
-                life: isEmber ? 0.52 : 0.72,
+                g: isEmber ? (0.34 + heatFrac * 0.42 + Math.random() * 0.24) : (0.78 - heatFrac * 0.14),
+                b: isEmber ? (0.05 + heatFrac * 0.25) : (0.68 - heatFrac * 0.24),
+                a: isEmber ? 0.94 : 0.34,
+                emissive: isEmber ? 1.0 : (0.22 + heatFrac * 0.35),
+                life: isEmber ? 0.55 : 0.72,
                 drag: 0.96
               });
             }

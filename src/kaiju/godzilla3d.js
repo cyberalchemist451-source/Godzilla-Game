@@ -267,6 +267,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       canBurn: true,
       burnAuraRadius: 195,
       burnAuraDps: 150,
+      meltdownRadius: 860,
       maxAltitude: 0,
       ascendSpeed: 0,
       flySpeedMultiplier: 1
@@ -376,13 +377,19 @@ window.Kaiju3D = window.Kaiju3D || {};
     render3D(renderer, kaiju, time) {
       const burnAmt = kaiju.burnBlend || 0;
       const flash = kaiju.meltdownFlash || 0;
-      const burnPulse = 0.5 + 0.5 * Math.sin(time * 7.5);
+      // Progressive meltdown heat: steadily glows hotter & brighter as Burning Godzilla's energy approaches 0!
+      const burnHeat = burnAmt > 0.05
+        ? Math.max(0, Math.min(1, 1 - (kaiju.energy / (kaiju.maxEnergy || 200)))) * burnAmt
+        : 0;
+      const meltHeat = Math.pow(burnHeat, 1.35);
+      const bodyGlow = Math.max(flash, meltHeat * 0.78);
+      const burnPulse = 0.5 + 0.5 * Math.sin(time * (7.5 + burnHeat * 14.0));
       const sMul = 1 - burnAmt * 0.28;
-      // Full-body incandescent molten-hot shift during Meltdown Nuclear Pulse!
-      const hR = (0.17 * sMul) * (1 - flash) + 1.0 * flash;
-      const hG = (0.215 * sMul) * (1 - flash) + (0.34 + flash * 0.48) * flash;
-      const hB = (0.19 * sMul) * (1 - flash) + (0.04 + flash * 0.34) * flash;
-      const hEm = flash > 0.04 ? Math.min(1.0, 0.42 + flash * 0.65) : SKIN;
+      // Progressive full-body molten glow climbing to blinding white-gold during Meltdown Nuclear Pulse!
+      const hR = (0.17 * sMul) * (1 - bodyGlow) + 1.0 * bodyGlow;
+      const hG = (0.215 * sMul) * (1 - bodyGlow) + (0.26 + bodyGlow * 0.56) * bodyGlow;
+      const hB = (0.19 * sMul) * (1 - bodyGlow) + (0.03 + bodyGlow * 0.36) * bodyGlow;
+      const hEm = bodyGlow > 0.04 ? Math.min(1.0, 0.32 + bodyGlow * 0.74) : SKIN;
       const roarAmt = Math.max(
         flash * 0.92,
         kaiju.roarTimer > 0 ? Math.sin((1 - kaiju.roarTimer / (kaiju.roarDuration || 1.4)) * Math.PI) : 0
@@ -484,7 +491,7 @@ window.Kaiju3D = window.Kaiju3D || {};
           const tailOrder = (1 - t) * 0.50;
           const plateGlow = calcSpineGlow(tailOrder, beamRatio, beamFiring, roarAmt, time);
           const finSize = 15.5 * S * (1 - t * 0.72);
-          drawTohoFin(renderer, seg.x, seg.y + r * 0.44, seg.z, segYaw, -0.30, 0, finSize, plateGlow, burnAmt, flash);
+          drawTohoFin(renderer, seg.x, seg.y + r * 0.44, seg.z, segYaw, -0.30, 0, finSize, plateGlow, burnAmt, bodyGlow);
         }
       }
 
@@ -493,8 +500,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const rightSwingFrac = Math.pow(Math.max(0, -swingVel), 0.78) * walkInt;
       const hipShiftX = kRightX * lateralSway;
       const hipShiftZ = kRightZ * lateralSway;
-      drawTohoLeg(renderer, kaiju, -1, stride, leftSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22, burnAmt, burnPulse, flash);
-      drawTohoLeg(renderer, kaiju, 1, -stride, rightSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22, burnAmt, burnPulse, flash);
+      drawTohoLeg(renderer, kaiju, -1, stride, leftSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22, burnAmt, burnPulse, bodyGlow);
+      drawTohoLeg(renderer, kaiju, 1, -stride, rightSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22, burnAmt, burnPulse, bodyGlow);
 
       // 4. Movie-accurate Heisei pear torso (ribcage expands & rises gently on idle inhale)
       renderer.pushHiSphere(bodyX - sinY * (2.0 * S), baseY + 21.5 * SY, bodyZ - cosY * (2.0 * S), 27.5 * S, 31.0 * SY, 32.5 * S, hR, hG, hB, 1, hEm, bodyYaw, walkPitch, walkRoll * 0.55);
@@ -538,42 +545,45 @@ window.Kaiju3D = window.Kaiju3D || {};
         );
       }
 
-      // 1995 BURNING GODZILLA MOLTEN NUCLEAR MELTDOWN PATCHES (Blazing chest furnace, torso flanks & belly glow!)
+      // 1995 BURNING GODZILLA MOLTEN NUCLEAR MELTDOWN PATCHES (Intensify & glow hotter as energy drops to 0!)
       if (burnAmt > 0.05) {
-        const bEm = 0.84 + burnPulse * 0.16;
+        const bEm = Math.min(1, 0.84 + burnPulse * 0.14 + burnHeat * 0.16);
+        const hGrow = 1 + burnHeat * 0.22;
+        const pG = Math.min(1, 0.22 + burnPulse * 0.20 + burnHeat * 0.36);
+        const pB = Math.min(1, 0.03 + burnHeat * 0.18);
         // Iconic glowing molten chest furnace across pectorals & sternum
         for (const side of [-1, 1]) {
           const px = bodyX + upperOffX + rightX * (side * 6.2 * S) + sinY * (10.4 * S);
           const py = baseY + 41.2 * SY + side * walkRoll * 8 * SY + breathRise;
           const pz = bodyZ + upperOffZ + rightZ * (side * 6.2 * S) + cosY * (10.4 * S);
-          renderer.pushSphere(px, py, pz, 10.6 * S * burnAmt, 9.4 * SY * burnAmt, 8.8 * S * burnAmt, 1.0, 0.22 + burnPulse * 0.20, 0.03, 1, bEm, bodyYaw, walkPitch, walkRoll);
-          renderer.pushSphere(px + sinY * (1.2 * S), py + 0.4 * SY, pz + cosY * (1.2 * S), 6.2 * S * burnAmt, 5.6 * SY * burnAmt, 5.4 * S * burnAmt, 1.0, 0.72 + burnPulse * 0.22, 0.16, 1, 1.0, bodyYaw, walkPitch, walkRoll);
+          renderer.pushSphere(px, py, pz, 10.6 * S * burnAmt * hGrow, 9.4 * SY * burnAmt * hGrow, 8.8 * S * burnAmt * hGrow, 1.0, pG, pB, 1, bEm, bodyYaw, walkPitch, walkRoll);
+          renderer.pushSphere(px + sinY * (1.2 * S), py + 0.4 * SY, pz + cosY * (1.2 * S), 6.2 * S * burnAmt * hGrow, 5.6 * SY * burnAmt * hGrow, 5.4 * S * burnAmt * hGrow, 1.0, Math.min(1, 0.72 + burnPulse * 0.18 + burnHeat * 0.22), Math.min(1, 0.16 + burnHeat * 0.42), 1, 1.0, bodyYaw, walkPitch, walkRoll);
 
           // Blazing molten flank patches on lower ribs/abdomen
           const fx = bodyX + upperOffX * 0.4 + rightX * (side * 10.4 * S) + sinY * (4.2 * S);
           const fy = baseY + 28.5 * SY + breathRise * 0.4;
           const fz = bodyZ + upperOffZ * 0.4 + rightZ * (side * 10.4 * S) + cosY * (4.2 * S);
-          renderer.pushSphere(fx, fy, fz, 8.8 * S * burnAmt, 12.2 * SY * burnAmt, 11.4 * S * burnAmt, 1.0, 0.20 + burnPulse * 0.18, 0.03, 1, bEm * 0.94, bodyYaw, walkPitch, walkRoll);
+          renderer.pushSphere(fx, fy, fz, 8.8 * S * burnAmt * hGrow, 12.2 * SY * burnAmt * hGrow, 11.4 * S * burnAmt * hGrow, 1.0, pG, pB, 1, bEm * 0.96, bodyYaw, walkPitch, walkRoll);
         }
-        // Central glowing sternum/belly meltdown core + pulsing additive furnace heat aura
+        // Central glowing sternum/belly meltdown core + escalating additive furnace heat aura
         const cx = bodyX + upperOffX * 0.78 + sinY * (12.8 * S);
         const cy = baseY + 36.2 * SY + breathRise * 0.75;
         const cz = bodyZ + upperOffZ * 0.78 + cosY * (12.8 * S);
-        renderer.pushSphere(cx, cy, cz, 12.4 * S * burnAmt, 11.6 * SY * burnAmt, 8.2 * S * burnAmt, 1.0, 0.34 + burnPulse * 0.24, 0.04, 1, 0.96, bodyYaw, walkPitch, walkRoll);
-        renderer.pushSphere(cx + sinY * (1.0 * S), cy + 1.2 * SY, cz + cosY * (1.0 * S), 6.8 * S * burnAmt, 6.2 * SY * burnAmt, 5.2 * S * burnAmt, 1.0, 0.84, 0.30, 1, 1.0, bodyYaw, walkPitch, walkRoll);
+        renderer.pushSphere(cx, cy, cz, 12.4 * S * burnAmt * hGrow, 11.6 * SY * burnAmt * hGrow, 8.2 * S * burnAmt * hGrow, 1.0, Math.min(1, 0.34 + burnPulse * 0.22 + burnHeat * 0.38), Math.min(1, 0.04 + burnHeat * 0.24), 1, 0.98, bodyYaw, walkPitch, walkRoll);
+        renderer.pushSphere(cx + sinY * (1.0 * S), cy + 1.2 * SY, cz + cosY * (1.0 * S), 6.8 * S * burnAmt * hGrow, 6.2 * SY * burnAmt * hGrow, 5.2 * S * burnAmt * hGrow, 1.0, Math.min(1, 0.84 + burnHeat * 0.14), Math.min(1, 0.30 + burnHeat * 0.52), 1, 1.0, bodyYaw, walkPitch, walkRoll);
         if (renderer.pushGlowSphere) {
-          renderer.pushGlowSphere(cx + sinY * (2.5 * S), cy + 1.0 * SY, cz + cosY * (2.5 * S), 22 * S * burnAmt, 22 * SY * burnAmt, 16 * S * burnAmt, 1.0, 0.24, 0.04, (0.28 + burnPulse * 0.12) * burnAmt, 2.0, bodyYaw, walkPitch, walkRoll);
+          renderer.pushGlowSphere(cx + sinY * (2.5 * S), cy + 1.0 * SY, cz + cosY * (2.5 * S), (22 + burnHeat * 16) * S * burnAmt, (22 + burnHeat * 16) * SY * burnAmt, (16 + burnHeat * 14) * S * burnAmt, 1.0, 0.24 + burnHeat * 0.36, 0.04 + burnHeat * 0.18, (0.28 + burnPulse * 0.12 + burnHeat * 0.26) * burnAmt, 2.0, bodyYaw, walkPitch, walkRoll);
         }
       }
 
-      // Full-body blazing incandescent solar aura during Meltdown Pulse!
-      if (flash > 0.05 && renderer.pushGlowSphere) {
-        renderer.pushGlowSphere(bodyX, baseY + 38 * SY, bodyZ, 44 * S * (0.65 + 0.45 * flash), 56 * SY * (0.65 + 0.45 * flash), 44 * S * (0.65 + 0.45 * flash), 1.0, 0.46, 0.08, 0.56 * flash, 2.0);
+      // Full-body blazing incandescent solar aura climbing as energy approaches 0 & peaking on Meltdown Pulse!
+      if (bodyGlow > 0.08 && renderer.pushGlowSphere) {
+        renderer.pushGlowSphere(bodyX, baseY + 38 * SY, bodyZ, 44 * S * (0.55 + 0.55 * bodyGlow), 56 * SY * (0.55 + 0.55 * bodyGlow), 44 * S * (0.55 + 0.55 * bodyGlow), 1.0, 0.36 + bodyGlow * 0.24, 0.06 + bodyGlow * 0.16, 0.52 * bodyGlow, 2.0);
       }
 
       // 5. Compact muscular Kaiju arms seated closely into the sloping upper chest
-      drawMuscularArm(renderer, bodyX + upperOffX - rightX * ((8.8 + breathIn * 0.3) * S) + sinY * (6.2 * S), baseY + 42.2 * SY + breathRise - walkRoll * 11 * SY, bodyZ + upperOffZ - rightZ * ((8.8 + breathIn * 0.3) * S) + cosY * (6.2 * S), bodyYaw, -1, leftPose, burnAmt, burnPulse, flash);
-      drawMuscularArm(renderer, bodyX + upperOffX + rightX * ((8.8 + breathIn * 0.3) * S) + sinY * (6.2 * S), baseY + 42.2 * SY + breathRise + walkRoll * 11 * SY, bodyZ + upperOffZ + rightZ * ((8.8 + breathIn * 0.3) * S) + cosY * (6.2 * S), bodyYaw, 1, rightPose, burnAmt, burnPulse, flash);
+      drawMuscularArm(renderer, bodyX + upperOffX - rightX * ((8.8 + breathIn * 0.3) * S) + sinY * (6.2 * S), baseY + 42.2 * SY + breathRise - walkRoll * 11 * SY, bodyZ + upperOffZ - rightZ * ((8.8 + breathIn * 0.3) * S) + cosY * (6.2 * S), bodyYaw, -1, leftPose, burnAmt, burnPulse, bodyGlow);
+      drawMuscularArm(renderer, bodyX + upperOffX + rightX * ((8.8 + breathIn * 0.3) * S) + sinY * (6.2 * S), baseY + 42.2 * SY + breathRise + walkRoll * 11 * SY, bodyZ + upperOffZ + rightZ * ((8.8 + breathIn * 0.3) * S) + cosY * (6.2 * S), bodyYaw, 1, rightPose, burnAmt, burnPulse, bodyGlow);
 
       // 6. Signature 3-row Toho coral dorsal plates moving cleanly along the sculpted back
       const spineLayout = [
@@ -593,12 +603,12 @@ window.Kaiju3D = window.Kaiju3D || {};
         const pz = bodyZ + upperOffZ * spineT + cosY * (sp.backZ * S);
         const py = baseY + sp.yOff * SY + breathRise * (0.25 + 0.75 * spineT);
 
-        drawTohoFin(renderer, px, py, pz, bodyYaw, -0.52 + walkPitch, walkRoll, sp.size * S, glow, burnAmt, flash);
+        drawTohoFin(renderer, px, py, pz, bodyYaw, -0.52 + walkPitch, walkRoll, sp.size * S, glow, burnAmt, bodyGlow);
 
         if (idx < 5) {
           const sideDist = (5.2 + (idx === 2 ? 1.4 : 0)) * S;
-          drawTohoFin(renderer, px - rightX * sideDist, py - 2.5 * SY - walkRoll * 5 * SY, pz - rightZ * sideDist, bodyYaw, -0.48 + walkPitch, 0.34 + walkRoll, sp.size * 0.66 * S, glow * 0.9, burnAmt, flash);
-          drawTohoFin(renderer, px + rightX * sideDist, py - 2.5 * SY + walkRoll * 5 * SY, pz + rightZ * sideDist, bodyYaw, -0.48 + walkPitch, -0.34 + walkRoll, sp.size * 0.66 * S, glow * 0.9, burnAmt, flash);
+          drawTohoFin(renderer, px - rightX * sideDist, py - 2.5 * SY - walkRoll * 5 * SY, pz - rightZ * sideDist, bodyYaw, -0.48 + walkPitch, 0.34 + walkRoll, sp.size * 0.66 * S, glow * 0.9, burnAmt, bodyGlow);
+          drawTohoFin(renderer, px + rightX * sideDist, py - 2.5 * SY + walkRoll * 5 * SY, pz + rightZ * sideDist, bodyYaw, -0.48 + walkPitch, -0.34 + walkRoll, sp.size * 0.66 * S, glow * 0.9, burnAmt, bodyGlow);
         }
       }
 
@@ -661,7 +671,7 @@ window.Kaiju3D = window.Kaiju3D || {};
           headZ + hRightZ * (side * 6.0 * HS) - hFwdZ * (4.0 * HS) + hUpZ * (2.6 * HS),
           headYaw + side * 0.34, -0.68 + headPitch, side * 0.30 + headRoll,
           2.4 * HS, 5.8 * HS, 4.8 * HS,
-          hR, hG, hB, 1, flash > 0.04 ? hEm : 0
+          hR, hG, hB, 1, bodyGlow > 0.04 ? hEm : 0
         );
       }
 
