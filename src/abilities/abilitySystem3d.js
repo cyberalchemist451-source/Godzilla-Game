@@ -415,7 +415,7 @@ window.Kaiju3D.Abilities = (function () {
         kaiju.tailSpinOffset = 0;
         vfx.addShake(3.2, 0.16);
         kaiju.pendingSweep = {
-          delay: dur * 0.34,
+          delay: dur * 0.42,
           ability,
           tailSide: kaiju.tailSide
         };

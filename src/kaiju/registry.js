@@ -234,7 +234,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
       if (this.tailWhipTimer > 0) {
         this.tailWhipTimer = Math.max(0, this.tailWhipTimer - dt);
         if (this.tailSpinActive) {
-          const dur = this.tailWhipDuration || 0.92;
+          const dur = this.tailWhipDuration || 1.42;
           const p = Math.max(0, Math.min(1, 1 - this.tailWhipTimer / dur));
           const dir = this.tailSide || 1;
           const smooth = (t) => t * t * (3 - 2 * t);
@@ -673,12 +673,15 @@ window.Kaiju3D.KaijuRegistry = (function () {
       const deltaSpin = bodySpinYaw - prevSpinYaw;
       this._prevTailBodyYaw = bodySpinYaw;
 
-      // Rigidly carry all tail segments through active body spin so long tails sweep in a taut arc without lagging behind
+      // Carry tail segments through active body spin with progressive outer-tip give for colossal mass feel
       if (this.tailSpinActive && Math.abs(deltaSpin) > 0.0001) {
-        const cosD = Math.cos(deltaSpin);
-        const sinD = Math.sin(deltaSpin);
-        for (let i = 0; i < this.tail.length; i++) {
+        const len = this.tail.length;
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
           const seg = this.tail[i];
+          const carryD = deltaSpin * (1 - t * 0.16);
+          const cosD = Math.cos(carryD);
+          const sinD = Math.sin(carryD);
           const dx = seg.x - this.x;
           const dz = seg.z - this.z;
           seg.x = this.x + (dx * cosD + dz * sinD);
@@ -700,14 +703,14 @@ window.Kaiju3D.KaijuRegistry = (function () {
         if (this.tailSpinActive) {
           if (whipProgress < 0.25) {
             const w = Math.sin((whipProgress / 0.25) * Math.PI * 0.5);
-            whipOffset = tailDir * w * 0.24;
+            whipOffset = tailDir * w * 0.34;
           } else if (whipProgress < 0.78) {
             spinVel = Math.sin(((whipProgress - 0.25) / 0.53) * Math.PI);
-            whipOffset = -tailDir * spinVel * 0.28;
+            whipOffset = -tailDir * spinVel * 0.56;
           } else {
-            // Smooth forward momentum follow-through arc as hips settle back forward
+            // Heavy elastic follow-through arc as colossal tail brakes after the spin
             const ft = Math.sin(((whipProgress - 0.78) / 0.22) * Math.PI);
-            whipOffset = tailDir * ft * 0.34;
+            whipOffset = tailDir * ft * 0.56;
           }
         } else if (whipProgress < 0.28) {
           whipOffset = -tailDir * Math.sin((whipProgress / 0.28) * Math.PI * 0.5) * 0.58;
@@ -720,16 +723,16 @@ window.Kaiju3D.KaijuRegistry = (function () {
         const seg = this.tail[i];
         const t = i / this.tail.length;
         const sway = Math.sin(this.walkPhase - i * 0.38) * (0.09 + t * 0.16) * (this.tailSpinActive ? 0.15 : 1);
-        const curveFactor = this.tailSpinActive ? (0.42 + t * 0.55) : (0.85 + t * 0.45);
+        const curveFactor = this.tailSpinActive ? (0.24 + Math.pow(t, 1.35) * 1.12) : (0.85 + t * 0.45);
         const desiredYaw = bodySpinYaw + Math.PI + sway + whipOffset * curveFactor;
         const targetX = anchorX + Math.sin(desiredYaw) * this.tailSegLength;
         const targetZ = anchorZ + Math.cos(desiredYaw) * this.tailSegLength;
-        const spinLift = this.tailSpinActive ? spinVel * t * 11 : 0;
+        const spinLift = this.tailSpinActive ? spinVel * t * 9 : 0;
         const targetY = this.y + tailBaseY * (1 - t * 0.72) + spinLift + Math.sin(this.walkPhase - i * 0.35) * 1.6;
 
-        const followRate = this.tailSpinActive ? 54 : (isWhipping ? 38 : 14);
+        const followRate = this.tailSpinActive ? 28 : (isWhipping ? 38 : 14);
         seg.x += (targetX - seg.x) * Math.min(1, dt * followRate);
-        seg.y += (targetY - seg.y) * Math.min(1, dt * (this.tailSpinActive ? 24 : 14));
+        seg.y += (targetY - seg.y) * Math.min(1, dt * (this.tailSpinActive ? 18 : 14));
         seg.z += (targetZ - seg.z) * Math.min(1, dt * followRate);
 
         const dx = seg.x - anchorX;

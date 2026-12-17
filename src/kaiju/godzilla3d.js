@@ -260,9 +260,9 @@ window.Kaiju3D = window.Kaiju3D || {};
         id: 'tail-swipe',
         name: 'Tail Swipe',
         description: 'Coil back and unleash a sweeping 360° pivot spin that whips the colossal tail directly in front of Godzilla.',
-        cooldown: 1.7,
+        cooldown: 2.0,
         energyCost: 18,
-        animDuration: 0.92,
+        animDuration: 1.42,
         arcRadians: Math.PI * 1.45,
         range: 270,
         verticalReach: 110,
@@ -328,7 +328,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       // Dynamic 360° tail-spin stance: coil low into a smooth sweeping pivot
       const spinYaw = kaiju.tailSpinActive ? (kaiju.tailSpinOffset || 0) : 0;
       const spinProg = (kaiju.tailSpinActive && kaiju.tailWhipTimer > 0)
-        ? 1 - kaiju.tailWhipTimer / (kaiju.tailWhipDuration || 0.92)
+        ? 1 - kaiju.tailWhipTimer / (kaiju.tailWhipDuration || 1.42)
         : 0;
       const spinAmt = spinProg > 0 ? Math.sin(spinProg * Math.PI) : 0;
 
