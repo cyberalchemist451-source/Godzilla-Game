@@ -8,8 +8,8 @@ window.Kaiju3D = window.Kaiju3D || {};
  * explosion at the point of impact.
  */
 (function () {
-  const S = 1.90;
-  const V = 1.24;
+  const S = 1.98;   // Wider, thicker-bodied 2023 Minus One horizontal bulk
+  const V = 1.06;   // Squatter, lower-slung predator stance compared to standard Godzilla
   const SY = S * V;
   const SKIN = -1.0;
   const SIDE_PAIR = [-1, 1];
@@ -19,22 +19,25 @@ window.Kaiju3D = window.Kaiju3D || {};
   const DARK_R = 0.095, DARK_G = 0.105, DARK_B = 0.102;
   const SCUTE_R = 0.180, SCUTE_G = 0.192, SCUTE_B = 0.184;
 
-  // Compute hydraulic piston extrusion (0..1 with crisp lock-out snap) & blinding Cherenkov glow
-  function calcPistonState(orderFrac, beamRatio, beamFiring, beamRecovering, roarAmt, time) {
+  // Compute hydraulic piston extrusion (sequential tail->neck pop-out during buildup,
+  // then ALL spikes slam back down into his back simultaneously the instant he fires!)
+  function calcPistonState(orderFrac, beamRatio, beamFiring, fireElapsed, beamRecovering, roarAmt, time) {
     if (beamFiring) {
-      const vib = 0.03 * Math.sin((time || 0) * 34 - orderFrac * 14);
-      return { ext: 1.0 + vib, glow: Math.max(0.88, Math.min(1, 0.96 + vib * 2)) };
+      // Simultaneous forceful 0.13s hydraulic slam-down of EVERY spike back into his back upon firing!
+      const slamU = Math.max(0, Math.min(1, (fireElapsed >= 0 ? fireElapsed : 0) / 0.13));
+      const ext = Math.pow(1 - slamU, 2.2);
+      const vib = 0.04 * Math.sin((time || 0) * 32 - orderFrac * 12);
+      const postGlow = Math.max(0.42, 1.0 - Math.min(1, Math.max(0, fireElapsed) / 2.2) * 0.45);
+      return { ext, glow: Math.max(0, Math.min(1, postGlow + vib)) };
     }
     if (beamRecovering && beamRatio > 0.005) {
-      // Slam/retract back into hide after firing ends
-      const ret = beamRatio * beamRatio;
-      return { ext: ret, glow: beamRatio * 0.92 };
+      // Spikes remain retracted flush inside his back while Cherenkov glow cools down
+      return { ext: 0, glow: beamRatio * 0.65 };
     }
     if (beamRatio > 0.005) {
-      // Sequential tail-to-neck mechanical hydraulic pop-out over slow 1.55s windup
+      // Sequential tail-to-neck mechanical hydraulic pop-out over slow 1.55s buildup
       const triggerAt = orderFrac * 0.86;
       const u = Math.max(0, Math.min(1, (beamRatio - triggerAt) / 0.075));
-      // Crisp smoothstep + tiny mechanical lock-out click overshoot
       const smooth = u * u * (3 - 2 * u);
       const clickBounce = u > 0.65 && u < 1.0 ? Math.sin(((u - 0.65) / 0.35) * Math.PI) * 0.14 : 0;
       const ext = Math.min(1.12, smooth + clickBounce);
@@ -44,9 +47,9 @@ window.Kaiju3D = window.Kaiju3D || {};
     return { ext: 0, glow: roarAmt * 0.22 };
   }
 
-  // Sharp, craggy 2023 Minus One ice-shard coral dorsal plate with mechanical piston shaft base
+  // Compact, sharp 2023 Minus One jagged coral dorsal plate with hydraulic piston shaft base
   function drawMinusOneFin(renderer, x, y, z, nx, ny, nz, yaw, pitch, roll, size, ext, glow) {
-    const extDist = ext * size * 0.42;
+    const extDist = ext * size * 0.56;
     const px = x + nx * extDist;
     const py = y + ny * extDist;
     const pz = z + nz * extDist;
@@ -58,7 +61,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     const em = glow > 0.05 ? Math.min(1, glow * 1.08) : 0;
 
     // Visible glowing hydraulic bony piston root stem when extruded outward!
-    if (ext > 0.08 && size > 10) {
+    if (ext > 0.06 && size > 8) {
       const mx = (x + px) * 0.5;
       const my = (y + py) * 0.5;
       const mz = (z + pz) * 0.5;
@@ -67,22 +70,22 @@ window.Kaiju3D = window.Kaiju3D || {};
       const sPitch = Math.atan2(Math.hypot(nx, nz), ny);
       renderer.pushCylinder(
         mx, my, mz, sYaw, sPitch, 0,
-        size * 0.14, stemLen, size * 0.26,
+        size * 0.14, stemLen, size * 0.24,
         0.16 + glow * 0.35, 0.56 + glow * 0.40, 0.78 + glow * 0.22, 1, Math.min(1, glow * 0.95)
       );
     }
 
-    // Tall, sharp jagged coral-shard outer fin
-    renderer.pushTohoFin(px, py, pz, yaw, pitch, roll, size * 0.20, size * 1.22, size * 0.72, r, g, b, 1, em);
+    // Compact jagged coral-shard outer fin
+    renderer.pushTohoFin(px, py, pz, yaw, pitch, roll, size * 0.20, size * 1.04, size * 0.68, r, g, b, 1, em);
 
     // Blinding white-cyan Cherenkov inner crystal ridge
     if (glow > 0.12) {
-      renderer.pushTohoFin(px + nx * 1.2, py + ny * 1.2 + 1.4, pz + nz * 1.2, yaw, pitch, roll,
-        size * 0.10, size * 0.96, size * 0.44, 0.84, 0.98, 1.0, 1, 1.0);
-    } else if (size > 20) {
+      renderer.pushTohoFin(px + nx * 1.0, py + ny * 1.0 + 1.2, pz + nz * 1.0, yaw, pitch, roll,
+        size * 0.10, size * 0.84, size * 0.42, 0.84, 0.98, 1.0, 1, 1.0);
+    } else if (size > 16) {
       // Pale weathered bone-white jagged coral tips (classic 2023 silhouette)
-      renderer.pushTohoFin(px, py + 1.4, pz, yaw, pitch, roll,
-        size * 0.11, size * 1.05, size * 0.46, 0.40, 0.42, 0.41, 1, 0);
+      renderer.pushTohoFin(px, py + 1.2, pz, yaw, pitch, roll,
+        size * 0.11, size * 0.90, size * 0.44, 0.40, 0.42, 0.41, 1, 0);
     }
   }
 
@@ -230,11 +233,11 @@ window.Kaiju3D = window.Kaiju3D || {};
       ramImpactCooldown: 0.34,
       ramShake: 7.2,
       walkCadence: 2.75,
-      radius: 58,
-      height: 170,
-      mouthHeight: 126,
-      sweepHeight: 38,
-      meleeHeight: 88,
+      radius: 60,
+      height: 150,
+      mouthHeight: 112,
+      sweepHeight: 35,
+      meleeHeight: 78,
       maxEnergy: 200,
       energyRegen: 15,
       stompDps: 120,
@@ -242,7 +245,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       footstepShakeDuration: 0.25,
       tailSegments: 16,
       tailSegmentLength: 15.8,
-      tailBaseY: 39.5,
+      tailBaseY: 35.5,
       cameraDistanceY: 455,
       cameraDistanceZ: 405,
       cameraTargetY: 56
@@ -328,6 +331,9 @@ window.Kaiju3D = window.Kaiju3D || {};
         : 0;
       const beamRatio = kaiju.beamChargeRatio || 0;
       const beamFiring = Boolean(kaiju.beamFiring);
+      const fireElapsed = (beamFiring && kaiju.activeBeam)
+        ? Math.max(0, kaiju.activeBeam.elapsed - kaiju.activeBeam.chargeDuration)
+        : -1;
       const beamRecovering = Boolean(kaiju.beamReleaseTimer > 0 && !kaiju.activeBeam);
       const isCharging = beamRatio > 0.005 && !beamFiring && !beamRecovering;
 
@@ -409,8 +415,8 @@ window.Kaiju3D = window.Kaiju3D || {};
 
         if (i < tailLen - 1) {
           const tailOrder = (1 - t) * 0.48;
-          const ps = calcPistonState(tailOrder, beamRatio, beamFiring, beamRecovering, roarAmt, time);
-          const finSize = 16.5 * S * (1 - t * 0.72);
+          const ps = calcPistonState(tailOrder, beamRatio, beamFiring, fireElapsed, beamRecovering, roarAmt, time);
+          const finSize = 11.8 * S * (1 - t * 0.72);
           const tSin = Math.sin(segYaw), tCos = Math.cos(segYaw);
           drawMinusOneFin(
             renderer, seg.x, seg.y + r * 0.44, seg.z,
@@ -465,20 +471,20 @@ window.Kaiju3D = window.Kaiju3D || {};
       drawArm(renderer, bodyX + upperOffX - rightX * ((9.0 + chestInhale * 0.3) * S) + sinY * (6.2 * S), baseY + 42.4 * SY + breathRise - walkRoll * 11 * SY, bodyZ + upperOffZ - rightZ * ((9.0 + chestInhale * 0.3) * S) + cosY * (6.2 * S), bodyYaw, -1, leftPose);
       drawArm(renderer, bodyX + upperOffX + rightX * ((9.0 + chestInhale * 0.3) * S) + sinY * (6.2 * S), baseY + 42.4 * SY + breathRise + walkRoll * 11 * SY, bodyZ + upperOffZ + rightZ * ((9.0 + chestInhale * 0.3) * S) + cosY * (6.2 * S), bodyYaw, 1, rightPose);
 
-      // 5. SIGNATURE 2023 MINUS ONE HYDRAULIC PISTON CORAL DORSAL PLATES (3-row jagged fins!)
+      // 5. SIGNATURE 2023 MINUS ONE HYDRAULIC PISTON CORAL DORSAL PLATES (Compact jagged fins that pop out on charge & slam down all at once on fire!)
       const spineLayout = [
-        { backZ: -15.2, yOff: 26.5, size: 24 },
-        { backZ: -9.8,  yOff: 35.5, size: 33 },
-        { backZ: -4.0,  yOff: 43.8, size: 39 },
-        { backZ:  1.6,  yOff: 50.2, size: 29 },
-        { backZ:  6.4,  yOff: 55.4, size: 20 },
-        { backZ: 10.8,  yOff: 59.5, size: 13.5 }
+        { backZ: -15.2, yOff: 26.5, size: 17.5 },
+        { backZ: -9.8,  yOff: 35.5, size: 23.5 },
+        { backZ: -4.0,  yOff: 43.8, size: 27.5 },
+        { backZ:  1.6,  yOff: 50.2, size: 21.0 },
+        { backZ:  6.4,  yOff: 55.4, size: 14.5 },
+        { backZ: 10.8,  yOff: 59.5, size: 9.8 }
       ];
       for (let idx = 0; idx < spineLayout.length; idx++) {
         const sp = spineLayout[idx];
         const spineT = idx / 5;
         const backOrder = 0.50 + spineT * 0.48;
-        const ps = calcPistonState(backOrder, beamRatio, beamFiring, beamRecovering, roarAmt, time);
+        const ps = calcPistonState(backOrder, beamRatio, beamFiring, fireElapsed, beamRecovering, roarAmt, time);
         const px = bodyX + upperOffX * spineT + sinY * (sp.backZ * S);
         const pz = bodyZ + upperOffZ * spineT + cosY * (sp.backZ * S);
         const py = baseY + sp.yOff * SY + breathRise * (0.25 + 0.75 * spineT);
@@ -495,22 +501,22 @@ window.Kaiju3D = window.Kaiju3D || {};
           drawMinusOneFin(
             renderer, px - rightX * sideDist, py - 2.4 * SY - walkRoll * 5 * SY, pz - rightZ * sideDist,
             nOutX * 0.85 - rightX * 0.45, nOutY, nOutZ * 0.85 - rightZ * 0.45,
-            bodyYaw, -0.52 + walkPitch, 0.36 + walkRoll, sp.size * 0.68 * S, ps.ext * 0.92, ps.glow * 0.92
+            bodyYaw, -0.52 + walkPitch, 0.36 + walkRoll, sp.size * 0.66 * S, ps.ext * 0.92, ps.glow * 0.92
           );
           drawMinusOneFin(
             renderer, px + rightX * sideDist, py - 2.4 * SY + walkRoll * 5 * SY, pz + rightZ * sideDist,
             nOutX * 0.85 + rightX * 0.45, nOutY, nOutZ * 0.85 + rightZ * 0.45,
-            bodyYaw, -0.52 + walkPitch, -0.36 + walkRoll, sp.size * 0.68 * S, ps.ext * 0.92, ps.glow * 0.92
+            bodyYaw, -0.52 + walkPitch, -0.36 + walkRoll, sp.size * 0.66 * S, ps.ext * 0.92, ps.glow * 0.92
           );
         }
-        // Electric Cherenkov glow bloom around locked-out dorsal pistons
+        // Electric Cherenkov glow bloom around dorsal pistons
         if (ps.glow > 0.35 && renderer.pushGlowSphere) {
           renderer.pushGlowSphere(
-            px + nOutX * (ps.ext * sp.size * 0.55 * S),
-            py + nOutY * (ps.ext * sp.size * 0.55 * S) + 4 * S,
-            pz + nOutZ * (ps.ext * sp.size * 0.55 * S),
-            sp.size * 0.58 * S * ps.glow, sp.size * 0.72 * S * ps.glow, sp.size * 0.58 * S * ps.glow,
-            0.16, 0.84, 1.0, 0.30 * ps.glow, 2.0
+            px + nOutX * (ps.ext * sp.size * 0.62 * S),
+            py + nOutY * (ps.ext * sp.size * 0.62 * S) + 3 * S,
+            pz + nOutZ * (ps.ext * sp.size * 0.62 * S),
+            sp.size * 0.56 * S * ps.glow, sp.size * 0.68 * S * ps.glow, sp.size * 0.56 * S * ps.glow,
+            0.16, 0.84, 1.0, 0.28 * ps.glow, 2.0
           );
         }
       }

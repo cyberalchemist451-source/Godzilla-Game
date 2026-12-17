@@ -853,6 +853,33 @@ window.Kaiju3D.SFX = (function () {
         ch.connect(chLp); chLp.connect(chG); chG.connect(out);
         if (this.sfxHallSend) chG.connect(this.sfxHallSend);
         ch.start(now); ch.stop(endAt + 0.02);
+
+        // 4. Simultaneous heavy hydraulic KA-CHUNK slam-down right as ALL dorsal plates lock back in at fire!
+        const tSlam = now + duration;
+        const slamSub = ctx.createOscillator();
+        const slamSubG = ctx.createGain();
+        slamSub.type = 'triangle';
+        slamSub.frequency.setValueAtTime(140, tSlam);
+        slamSub.frequency.exponentialRampToValueAtTime(34, tSlam + 0.14);
+        slamSubG.gain.setValueAtTime(0.001, tSlam);
+        slamSubG.gain.linearRampToValueAtTime(0.34, tSlam + 0.008);
+        slamSubG.gain.exponentialRampToValueAtTime(0.001, tSlam + 0.16);
+        slamSub.connect(slamSubG); slamSubG.connect(out);
+        slamSub.start(tSlam); slamSub.stop(tSlam + 0.18);
+
+        const slamSnap = ctx.createBufferSource();
+        slamSnap.buffer = this.noiseBuffer;
+        const sBp = ctx.createBiquadFilter();
+        sBp.type = 'bandpass';
+        sBp.Q.value = 1.8;
+        sBp.frequency.setValueAtTime(920, tSlam);
+        sBp.frequency.exponentialRampToValueAtTime(220, tSlam + 0.12);
+        const sSnapG = ctx.createGain();
+        sSnapG.gain.setValueAtTime(0.001, tSlam);
+        sSnapG.gain.linearRampToValueAtTime(0.24, tSlam + 0.005);
+        sSnapG.gain.exponentialRampToValueAtTime(0.001, tSlam + 0.14);
+        slamSnap.connect(sBp); sBp.connect(sSnapG); sSnapG.connect(out);
+        slamSnap.start(tSlam, Math.random() * 0.5, 0.16);
         return;
       }
 
