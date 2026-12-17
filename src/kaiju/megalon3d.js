@@ -312,48 +312,57 @@ window.Kaiju3D = window.Kaiju3D || {};
         renderer.pushSphere(wx, wy, wz, 7.2 * S, 7.0 * SY, 7.4 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, bodyYaw);
 
         // Giant Forward-Pointed Spiral Mechanical Steel Drill Head anchored cleanly to forearm wrist!
-        const drillYaw = bodyYaw + side * (0.14 - Math.max(0, swing) * 0.10);
-        const drillPitch = 1.44 + quakeAmt * 0.72 - roarAmt * 0.36 - burrowDepthFrac * 0.14;
+        const drillYaw = bodyYaw + side * (0.16 - Math.max(0, swing) * 0.08);
+        const drillPitch = 1.44 + quakeAmt * 0.68 - roarAmt * 0.40 - burrowDepthFrac * 0.12;
         const spSin = Math.sin(drillPitch), spCos = Math.cos(drillPitch);
         const dDirX = Math.sin(drillYaw) * spSin, dDirY = spCos, dDirZ = Math.cos(drillYaw) * spSin;
+        const dRightX = Math.cos(drillYaw), dRightZ = -Math.sin(drillYaw);
+        const dUpX = dDirY * dRightZ, dUpY = dDirZ * dRightX - dDirX * dRightZ, dUpZ = -dDirY * dRightX;
 
-        // Flared gold mechanical drill socket cuff
+        // Flared gold mechanical drill socket cuff (roll=0 so axis stays strictly aligned along forearm!)
         renderer.pushCylinder(
           wx + dDirX * (2.6 * S), wy + dDirY * (2.6 * S), wz + dDirZ * (2.6 * S),
-          drillYaw, drillPitch, drillRpm * side,
-          12.4 * S, 5.2 * S, 12.4 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0
+          drillYaw, drillPitch, 0,
+          12.4 * S, 5.4 * S, 12.4 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0
         );
-        // Heavy stepped metallic drill base collars tapering cleanly along drill axis
+        // Heavy stepped metallic drill base collar + solid straight pointed steel cone (27.5*S long!)
         renderer.pushCylinder(
-          wx + dDirX * (6.8 * S), wy + dDirY * (6.8 * S), wz + dDirZ * (6.8 * S),
-          drillYaw, drillPitch, drillRpm * side,
-          13.6 * S, 6.2 * S, 13.6 * S, STEEL_R * 0.92, STEEL_G * 0.92, STEEL_B * 0.92, 1, 0
+          wx + dDirX * (6.2 * S), wy + dDirY * (6.2 * S), wz + dDirZ * (6.2 * S),
+          drillYaw, drillPitch, 0,
+          13.2 * S, 5.6 * S, 13.2 * S, STEEL_R * 0.92, STEEL_G * 0.92, STEEL_B * 0.92, 1, 0
         );
-        // Twin crossed spinning spiral-auger cones tapering cleanly to a razor point at +28*S!
-        const coneBaseX = wx + dDirX * (6.0 * S);
-        const coneBaseY = wy + dDirY * (6.0 * S);
-        const coneBaseZ = wz + dDirZ * (6.0 * S);
-        for (let flute = 0; flute < 2; flute++) {
-          const rot = drillRpm * side + flute * (Math.PI * 0.25);
-          renderer.pushWedge(
-            coneBaseX, coneBaseY, coneBaseZ,
-            drillYaw, drillPitch, rot,
-            13.2 * S, 27.5 * S, 10.6 * S,
-            flute === 0 ? STEEL_R * 1.15 : STEEL_R * 0.88,
-            flute === 0 ? STEEL_G * 1.15 : STEEL_G * 0.88,
-            flute === 0 ? STEEL_B * 1.15 : STEEL_B * 0.88,
-            1, 0
-          );
-        }
-        // Bright rotating spiral ridge rings along the steel drill cone
+        const coneBaseX = wx + dDirX * (5.6 * S);
+        const coneBaseY = wy + dDirY * (5.6 * S);
+        const coneBaseZ = wz + dDirZ * (5.6 * S);
+        renderer.pushWedge(
+          coneBaseX, coneBaseY, coneBaseZ,
+          drillYaw, drillPitch, 0,
+          12.6 * S, 28.0 * S, 12.6 * S, STEEL_R * 1.12, STEEL_G * 1.12, STEEL_B * 1.12, 1, 0
+        );
+        // Stepped concentric dark steel rings + spinning helical auger nodules spiraling down the cone
         for (let ring = 0; ring < 3; ring++) {
-          const tRing = 9.5 + ring * 5.2;
-          const rSize = (11.2 - ring * 2.8) * S;
+          const tRing = 10.2 + ring * 5.6;
+          const rSize = (10.4 - ring * 2.5) * S;
+          const rX = wx + dDirX * (tRing * S);
+          const rY = wy + dDirY * (tRing * S);
+          const rZ = wz + dDirZ * (tRing * S);
           renderer.pushCylinder(
-            wx + dDirX * (tRing * S), wy + dDirY * (tRing * S), wz + dDirZ * (tRing * S),
-            drillYaw, drillPitch, drillRpm * side,
-            rSize, 1.5 * S, rSize, CHITIN_R * 1.5, CHITIN_G * 1.5, CHITIN_B * 1.5, 1, 0
+            rX, rY, rZ,
+            drillYaw, drillPitch, 0,
+            rSize, 1.4 * S, rSize, CHITIN_R * 1.6, CHITIN_G * 1.6, CHITIN_B * 1.6, 1, 0
           );
+          const helixRad = rSize * 0.50;
+          for (let h = 0; h < 2; h++) {
+            const ang = drillRpm * side + ring * 1.15 + h * Math.PI;
+            const ca = Math.cos(ang) * helixRad;
+            const sa = Math.sin(ang) * helixRad;
+            renderer.pushSphere(
+              rX + dRightX * ca + dUpX * sa,
+              rY + dUpY * sa,
+              rZ + dRightZ * ca + dUpZ * sa,
+              2.6 * S, 2.2 * S, 2.6 * S, STEEL_R * 1.25, STEEL_G * 1.25, STEEL_B * 1.25, 1, 0, drillYaw, drillPitch, 0
+            );
+          }
         }
       }
 
@@ -412,29 +421,39 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // ICONIC CURVED GOLDEN KABUTOMUSHI (RHINOCEROS BEETLE) FOREHEAD HORN!
-      const hornEmissive = Math.min(1, 0.25 + beamRatio * 0.75 + roarAmt * 0.45 + quakeAmt * 0.55);
-      const hbX = hx + hFwdX * (3.8 * HS) + hUpX * (3.4 * HS);
-      const hbY = hy + hFwdY * (3.8 * HS) + hUpY * (3.4 * HS);
-      const hbZ = hz + hFwdZ * (3.8 * HS) + hUpZ * (3.4 * HS);
-      // Heavy bronze-gold frontal crown pedestal seated deep into skull
-      renderer.pushSphere(hbX, hbY, hbZ, 4.4 * HS, 3.8 * HS, 4.8 * HS, GOLD_R * 0.78, GOLD_G * 0.78, GOLD_B * 0.78, 1, hornEmissive * 0.5, bodyYaw, hPitch, 0);
-      // Long sweeping forward-curving central beetle horn shaft (pushClaw curves forward+up cleanly!)
-      renderer.pushClaw(
-        hbX, hbY, hbZ,
-        bodyYaw, 0.48 + hPitch, 0,
-        4.8 * HS, 21.0 * HS, 4.8 * HS, 1.0, 0.78, 0.14, 1, hornEmissive
-      );
-      // V-Forked Stag/Beetle Crown Prongs flaring neatly at the tip of the central horn!
-      const hTipX = hbX + hFwdX * (11.5 * HS) + hUpX * (12.8 * HS);
-      const hTipY = hbY + hFwdY * (11.5 * HS) + hUpY * (12.8 * HS);
-      const hTipZ = hbZ + hFwdZ * (11.5 * HS) + hUpZ * (12.8 * HS);
+      const hornEmissive = Math.min(1, 0.28 + beamRatio * 0.72 + roarAmt * 0.45 + quakeAmt * 0.55);
+      const hbX = hx + hFwdX * (3.6 * HS) + hUpX * (3.2 * HS);
+      const hbY = hy + hFwdY * (3.6 * HS) + hUpY * (3.2 * HS);
+      const hbZ = hz + hFwdZ * (3.6 * HS) + hUpZ * (3.2 * HS);
+      renderer.pushSphere(hbX, hbY, hbZ, 4.6 * HS, 3.8 * HS, 5.2 * HS, GOLD_R * 0.82, GOLD_G * 0.82, GOLD_B * 0.82, 1, hornEmissive * 0.5, bodyYaw, hPitch, 0);
+
+      // Forward-jutting lower beetle horn segment (solid tapered blade) -> arching smoothly upward into Y-fork!
+      const h1Pitch = 0.68 + hPitch;
+      const h1Sin = Math.sin(h1Pitch), h1Cos = Math.cos(h1Pitch);
+      const h1Len = 10.5 * HS;
+      renderer.pushWedge(hbX, hbY, hbZ, bodyYaw, h1Pitch, 0, 4.2 * HS, h1Len * 1.15, 4.8 * HS, 1.0, 0.76, 0.14, 1, hornEmissive);
+
+      const midX = hbX + sinY * h1Sin * h1Len;
+      const midY = hbY + h1Cos * h1Len;
+      const midZ = hbZ + cosY * h1Sin * h1Len;
+      const h2Pitch = 0.16 + hPitch;
+      const h2Sin = Math.sin(h2Pitch), h2Cos = Math.cos(h2Pitch);
+      const h2Len = 9.2 * HS;
+      renderer.pushSphere(midX, midY, midZ, 3.4 * HS, 3.4 * HS, 3.4 * HS, 1.0, 0.78, 0.16, 1, hornEmissive, bodyYaw);
+      renderer.pushWedge(midX, midY, midZ, bodyYaw, h2Pitch, 0, 3.2 * HS, h2Len * 1.1, 3.6 * HS, 1.0, 0.82, 0.18, 1, hornEmissive);
+
+      // Seamless V-fork crown prongs anchored squarely into the top of the second horn shaft
+      const hTipX = midX + sinY * h2Sin * (h2Len * 0.82);
+      const hTipY = midY + h2Cos * (h2Len * 0.82);
+      const hTipZ = midZ + cosY * h2Sin * (h2Len * 0.82);
       for (const side of SIDE_PAIR) {
+        const fx = hFwdX * 0.18 + hUpX * 0.88 + rightX * (side * 0.45);
+        const fy = hFwdY * 0.18 + hUpY * 0.88;
+        const fz = hFwdZ * 0.18 + hUpZ * 0.88 + rightZ * (side * 0.45);
         renderer.pushWedge(
-          hTipX + rightX * (side * 1.4 * HS),
-          hTipY,
-          hTipZ + rightZ * (side * 1.4 * HS),
-          bodyYaw - side * 0.25, 0.35 + hPitch, -side * 0.52,
-          2.2 * HS, 8.2 * HS, 2.8 * HS, 1.0, 0.86, 0.22, 1, hornEmissive
+          hTipX, hTipY, hTipZ,
+          Math.atan2(fx, fz), Math.atan2(Math.hypot(fx, fz), fy), 0,
+          2.1 * HS, 7.6 * HS, 2.5 * HS, 1.0, 0.88, 0.24, 1, hornEmissive
         );
       }
 
