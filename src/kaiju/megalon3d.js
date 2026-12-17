@@ -52,9 +52,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       stompDps: 116,
       footstepShake: 4.4,
       footstepShakeDuration: 0.24,
-      tailSegments: 5,
-      tailSegmentLength: 11.0,
-      tailBaseY: 32,
+      tailSegments: 3,
+      tailSegmentLength: 7.0,
+      tailBaseY: 28,
       cameraDistanceY: 445,
       cameraDistanceZ: 395,
       cameraTargetY: 54
@@ -194,20 +194,20 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // 1. Short armored beetle abdomen/tail shell extending from rear pelvis
+      // 1. Compact tucked segmented beetle abdomen behind thorax (no lizard tail)
       Wings.drawTailChain(renderer, kaiju, {
-        anchorX: bodyX - sinY * (9.0 * S),
+        anchorX: bodyX - sinY * (6.5 * S),
         anchorY: baseY + 23.0 * SY,
-        anchorZ: bodyZ - cosY * (9.0 * S),
+        anchorZ: bodyZ - cosY * (6.5 * S),
         heaveY: verticalHeave,
-        baseR: 9.8 * S,
-        tipR: 3.4 * S,
-        r: SHELL_R, g: SHELL_G, b: SHELL_B,
+        baseR: 10.5 * S,
+        tipR: 5.2 * S,
+        r: SHELL_R * 0.92, g: SHELL_G * 0.92, b: SHELL_B * 0.92,
         emissive: SKIN,
         onSegment: (nx, ny, nz, sYaw, rad, i, t, len) => {
-          renderer.pushSphere(nx, ny - rad * 0.15, nz, rad * 1.12, rad * 0.78, rad * 1.05, GOLD_R, GOLD_G, GOLD_B, 1, 0, sYaw);
+          renderer.pushSphere(nx, ny - rad * 0.10, nz, rad * 1.15, rad * 0.72, rad * 1.05, CHITIN_R, CHITIN_G, CHITIN_B, 1, 0, sYaw);
           if (i === len - 1) {
-            renderer.pushWedge(nx, ny + 1.5 * SY, nz, sYaw + Math.PI, 1.32, 0, 4.2 * S, 9.5 * S, 4.2 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, 0);
+            renderer.pushHiSphere(nx, ny, nz, 8.2 * S, 7.6 * SY, 9.2 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, sYaw);
           }
         }
       });
@@ -235,137 +235,206 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // 3. Broad olive-green carapace torso + 4 golden horizontal sternum ribs + folded back Wing Elytra
+      // 3. Broad olive-green beetle carapace, layered gold armor sternum bands & striped Elytra wing covers
       const upperFwd = (sprintInt * 4.5 + quakeAmt * 4.2 + burrowDepthFrac * 8.0) * S;
       const uOffX = rightX * (walkRoll * 10 * S) + sinY * upperFwd;
       const uOffZ = rightZ * (walkRoll * 10 * S) + cosY * upperFwd;
-      renderer.pushHiSphere(bodyX, baseY + 21.8 * SY, bodyZ, 22.8 * S, 23.0 * SY, 25.0 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(bodyX + uOffX, baseY + 37.5 * SY, bodyZ + uOffZ, 25.2 * S, 21.0 * SY, 24.5 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX, baseY + 22.0 * SY, bodyZ, 23.2 * S, 23.2 * SY, 24.8 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX + uOffX, baseY + 37.8 * SY, bodyZ + uOffZ, 25.8 * S, 20.6 * SY, 24.6 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      // Heavy beetle pronotum upper thorax collar framing neck
+      renderer.pushHiSphere(bodyX + uOffX - sinY * (1.2 * S), baseY + 44.8 * SY, bodyZ + uOffZ - cosY * (1.2 * S),
+        22.5 * S, 11.2 * SY, 20.2 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
 
+      // 4 crisp segmented golden ventral chitin plates with dark inter-segment seams
       for (let rIdx = 0; rIdx < 4; rIdx++) {
         const t = rIdx / 3;
-        const ry = baseY + (20.5 + rIdx * 6.8) * SY;
-        const rFwd = (12.8 - Math.abs(t - 0.5) * 1.4) * S + upperFwd * (0.2 + t * 0.65);
+        const ry = baseY + (20.2 + rIdx * 6.5) * SY;
+        const rFwd = (12.4 - Math.abs(t - 0.5) * 1.1) * S + upperFwd * (0.2 + t * 0.65);
+        const rw = (14.4 + Math.sin(t * Math.PI) * 3.0) * S;
         renderer.pushSphere(bodyX + uOffX * (0.2 + t * 0.65) + sinY * rFwd, ry, bodyZ + uOffZ * (0.2 + t * 0.65) + cosY * rFwd,
-          (11.8 + Math.sin(t * Math.PI) * 2.6) * S, 3.3 * SY, 5.2 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, walkPitch, walkRoll);
-      }
-
-      // Paired dorsal beetle wing-case elytra arching up & back + fluttering inner amber wings on roar/beam
-      const wingBuzz = roarAmt * 0.42 + beamBrace * 0.28 + Math.sin(time * 28) * 0.14 * Math.max(roarAmt, beamBrace);
-      for (const side of SIDE_PAIR) {
-        const elytraYaw = bodyYaw - side * (0.26 + wingBuzz * 0.55);
-        const exBase = bodyX + uOffX + rightX * (side * 6.8 * S) - sinY * (8.5 * S);
-        const eyBase = baseY + 42.0 * SY + side * walkRoll * 5 * SY;
-        const ezBase = bodyZ + uOffZ + rightZ * (side * 6.8 * S) - cosY * (8.5 * S);
-        // Dark metallic-green outer wing shell
-        renderer.pushWedge(exBase, eyBase, ezBase,
-          elytraYaw, -0.82 - wingBuzz * 0.25, -side * 0.34,
-          11.2 * S, 28.0 * SY, 9.2 * S, SHELL_R * 0.92, SHELL_G * 1.04, SHELL_B * 0.92, 1, SKIN);
-        // Inner translucent amber buzzing insect wing peeking below open elytra
-        if (wingBuzz > 0.04) {
-          renderer.pushWedge(exBase + rightX * (side * 4.5 * S), eyBase - 2.0 * SY, ezBase + rightZ * (side * 4.5 * S),
-            bodyYaw - side * (0.55 + wingBuzz * 0.72), -0.62, -side * 0.65,
-            8.2 * S, 24.0 * SY, 2.2 * S, WING_R, WING_G, WING_B, 0.86, 0.35);
+          rw, 2.7 * SY, 4.2 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, walkPitch, walkRoll);
+        if (rIdx < 3) {
+          renderer.pushSphere(bodyX + uOffX * (0.2 + t * 0.65) + sinY * (rFwd - 0.4 * S), ry + 3.2 * SY, bodyZ + uOffZ * (0.2 + t * 0.65) + cosY * (rFwd - 0.4 * S),
+            rw * 0.96, 1.3 * SY, 4.0 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, 0, bodyYaw, walkPitch, walkRoll);
         }
       }
 
-      // 4. Twin Spinning Spiral Steel Forearm Drills & Armored Beetle Shoulders
-      const drillRpm = time * (5.5 + (kaiju.clawTimer > 0 ? 22 : 0) + (kaiju.quakeTimer > 0 ? 20 : 0) + burrowDepthFrac * 24 + beamBrace * 8);
+      // Glossy domed striped beetle wing covers (Elytra) curving neatly down back (split slightly on roar/beam)
+      const wingBuzz = roarAmt * 0.45 + beamBrace * 0.25 + Math.sin(time * 28) * 0.14 * Math.max(roarAmt, beamBrace);
+      for (const side of SIDE_PAIR) {
+        const sOpen = wingBuzz * 0.42;
+        const exBase = bodyX + uOffX * 0.65 + rightX * (side * (6.8 + sOpen * 12.0) * S) - sinY * (10.5 * S);
+        const eyBase = baseY + 34.5 * SY + side * walkRoll * 4 * SY;
+        const ezBase = bodyZ + uOffZ * 0.65 + rightZ * (side * (6.8 + sOpen * 12.0) * S) - cosY * (10.5 * S);
+        const elYaw = bodyYaw - side * (0.16 + sOpen * 0.52);
+        // Curved domed carapace elytra shell hugging spine
+        renderer.pushHiSphere(exBase, eyBase, ezBase,
+          12.8 * S, 24.5 * SY, 9.2 * S, SHELL_R * 0.88, SHELL_G * 0.98, SHELL_B * 0.86, 1, SKIN, elYaw, -0.22 + walkPitch, -side * (0.22 + sOpen * 0.4));
+        // Beetle stripe bands down each wing shell
+        for (let st = -1; st <= 1; st += 2) {
+          renderer.pushSphere(
+            exBase + rightX * (side * st * 2.2 * S) - sinY * (1.4 * S),
+            eyBase + st * 2.4 * SY,
+            ezBase + rightZ * (side * st * 2.2 * S) - cosY * (1.4 * S),
+            4.2 * S, 18.0 * SY, 5.2 * S, CHITIN_R * 0.85, CHITIN_G * 0.85, CHITIN_B * 0.85, 1, 0,
+            elYaw, -0.22 + walkPitch, -side * (0.22 + sOpen * 0.4)
+          );
+        }
+        // Translucent amber beetle hindwings buzzing smoothly beneath open elytra
+        if (wingBuzz > 0.05) {
+          renderer.pushWedge(exBase + rightX * (side * 5.2 * S), eyBase + 1.0 * SY, ezBase + rightZ * (side * 5.2 * S),
+            bodyYaw - side * (0.58 + wingBuzz * 0.72), -0.68, -side * 0.68,
+            8.5 * S, 23.0 * SY, 2.0 * S, WING_R, WING_G, WING_B, 0.86, 0.35);
+        }
+      }
+
+      // 4. Heavy Pointed Spiral Steel Drill-Claw Forearms & Armored Beetle Shoulders
+      const drillRpm = time * (6.2 + (kaiju.clawTimer > 0 ? 24 : 0) + (kaiju.quakeTimer > 0 ? 22 : 0) + burrowDepthFrac * 26 + beamBrace * 8);
       for (const side of SIDE_PAIR) {
         const isStriker = kaiju.clawTimer > 0 && side === clawSide;
         const isOffHand = kaiju.clawTimer > 0 && side !== clawSide;
         const swing = isStriker ? armSwing : (isOffHand ? -armSwing * 0.32 : 0);
-        const sx = bodyX + uOffX + rightX * (side * 12.6 * S) + sinY * (2.6 * S);
-        const sy = baseY + 40.5 * SY + side * walkRoll * 5 * SY;
-        const sz = bodyZ + uOffZ + rightZ * (side * 12.6 * S) + cosY * (2.6 * S);
+        const sx = bodyX + uOffX + rightX * (side * 13.8 * S) + sinY * (2.2 * S);
+        const sy = baseY + 41.0 * SY + side * walkRoll * 5 * SY;
+        const sz = bodyZ + uOffZ + rightZ * (side * 13.8 * S) + cosY * (2.2 * S);
 
-        // Armored shoulder cap
-        renderer.pushWedge(sx, sy + 2.5 * SY, sz, bodyYaw, 0.15, -side * 0.42, 10.5 * S, 12.5 * SY, 12.2 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN);
-        renderer.pushSphere(sx, sy, sz, 8.2 * S, 8.2 * SY, 8.6 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw);
+        // Heavy spiked beetle shoulder carapace cap + joint sphere
+        renderer.pushWedge(sx + rightX * (side * 2.2 * S), sy + 3.0 * SY, sz + rightZ * (side * 2.2 * S),
+          bodyYaw - side * 0.2, 0.12, -side * 0.52, 11.8 * S, 13.5 * SY, 12.8 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN);
+        renderer.pushSphere(sx, sy, sz, 9.2 * S, 8.8 * SY, 9.2 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw);
 
-        const reachFwd = (9.5 + Math.max(0, swing) * 14.5 + Math.min(0, swing) * 4.5 + burrowDepthFrac * 9.0 + beamBrace * 3.0) * S;
-        const reachY = (-6.5 - quakeAmt * 18.0 + roarAmt * 10.0 + Math.max(0, swing) * 2.5 + burrowDepthFrac * 4.0) * SY;
-        const wx = sx + rightX * (side * 3.8 * S) + sinY * (reachFwd * 0.55);
-        const wy = sy + reachY * 0.55;
-        const wz = sz + rightZ * (side * 3.8 * S) + cosY * (reachFwd * 0.55);
-        Wings.drawBone(renderer, sx, sy, sz, wx, wy, wz, 3.8 * S, CHITIN_R, CHITIN_G, CHITIN_B, SKIN);
+        const reachFwd = (11.5 + Math.max(0, swing) * 16.5 + Math.min(0, swing) * 4.5 + burrowDepthFrac * 10.5 + beamBrace * 3.5) * S;
+        const reachY = (-4.2 - quakeAmt * 18.5 + roarAmt * 9.5 + Math.max(0, swing) * 3.0 + burrowDepthFrac * 3.5) * SY;
+        const wx = sx + rightX * (side * 4.2 * S) + sinY * (reachFwd * 0.58);
+        const wy = sy + reachY * 0.58;
+        const wz = sz + rightZ * (side * 4.2 * S) + cosY * (reachFwd * 0.58);
+        Wings.drawBone(renderer, sx, sy, sz, wx, wy, wz, 4.4 * S, SHELL_R, SHELL_G, SHELL_B, SKIN);
+        renderer.pushSphere(wx, wy, wz, 7.2 * S, 7.0 * SY, 7.4 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, bodyYaw);
 
-        // Drill Wrist Collar + Giant Tapered Steel Auger Cone!
-        const dx = wx + sinY * (reachFwd * 0.52);
-        const dy = wy + reachY * 0.45 - 1.5 * SY;
-        const dz = wz + cosY * (reachFwd * 0.52);
-        const drillPitch = 1.48 + quakeAmt * 0.62 - roarAmt * 0.42 - burrowDepthFrac * 0.15;
-        const drillYaw = bodyYaw - side * (0.10 - Math.max(0, swing) * 0.08);
-        renderer.pushSphere(wx, wy, wz, 5.8 * S, 5.8 * SY, 6.2 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw);
-        renderer.pushClaw(dx, dy, dz,
+        // Giant Forward-Pointed Spiral Mechanical Steel Drill Head anchored cleanly to forearm wrist!
+        const drillYaw = bodyYaw + side * (0.14 - Math.max(0, swing) * 0.10);
+        const drillPitch = 1.44 + quakeAmt * 0.72 - roarAmt * 0.36 - burrowDepthFrac * 0.14;
+        const spSin = Math.sin(drillPitch), spCos = Math.cos(drillPitch);
+        const dDirX = Math.sin(drillYaw) * spSin, dDirY = spCos, dDirZ = Math.cos(drillYaw) * spSin;
+
+        // Flared gold mechanical drill socket cuff
+        renderer.pushCylinder(
+          wx + dDirX * (2.6 * S), wy + dDirY * (2.6 * S), wz + dDirZ * (2.6 * S),
           drillYaw, drillPitch, drillRpm * side,
-          5.6 * S, 20.5 * S, 5.6 * S, STEEL_R, STEEL_G, STEEL_B, 1, 0);
-        // Rotating fluted auger fins along each steel drill
-        for (let f = 0; f < 3; f++) {
-          const rot = drillRpm * side + f * ((Math.PI * 2) / 3);
-          const finR = 2.6 * S;
-          const offR = Math.cos(rot) * finR;
+          12.4 * S, 5.2 * S, 12.4 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0
+        );
+        // Heavy stepped metallic drill base collars tapering cleanly along drill axis
+        renderer.pushCylinder(
+          wx + dDirX * (6.8 * S), wy + dDirY * (6.8 * S), wz + dDirZ * (6.8 * S),
+          drillYaw, drillPitch, drillRpm * side,
+          13.6 * S, 6.2 * S, 13.6 * S, STEEL_R * 0.92, STEEL_G * 0.92, STEEL_B * 0.92, 1, 0
+        );
+        // Twin crossed spinning spiral-auger cones tapering cleanly to a razor point at +28*S!
+        const coneBaseX = wx + dDirX * (6.0 * S);
+        const coneBaseY = wy + dDirY * (6.0 * S);
+        const coneBaseZ = wz + dDirZ * (6.0 * S);
+        for (let flute = 0; flute < 2; flute++) {
+          const rot = drillRpm * side + flute * (Math.PI * 0.25);
           renderer.pushWedge(
-            dx + Math.cos(drillYaw) * offR + Math.sin(drillYaw) * (2.5 * S),
-            dy + Math.sin(rot) * finR - quakeAmt * 2.5 * SY,
-            dz - Math.sin(drillYaw) * offR + Math.cos(drillYaw) * (2.5 * S),
+            coneBaseX, coneBaseY, coneBaseZ,
             drillYaw, drillPitch, rot,
-            2.4 * S, 13.5 * S, 1.4 * S, CHITIN_R * 1.4, CHITIN_G * 1.4, CHITIN_B * 1.4, 1, 0
+            13.2 * S, 27.5 * S, 10.6 * S,
+            flute === 0 ? STEEL_R * 1.15 : STEEL_R * 0.88,
+            flute === 0 ? STEEL_G * 1.15 : STEEL_G * 0.88,
+            flute === 0 ? STEEL_B * 1.15 : STEEL_B * 0.88,
+            1, 0
+          );
+        }
+        // Bright rotating spiral ridge rings along the steel drill cone
+        for (let ring = 0; ring < 3; ring++) {
+          const tRing = 9.5 + ring * 5.2;
+          const rSize = (11.2 - ring * 2.8) * S;
+          renderer.pushCylinder(
+            wx + dDirX * (tRing * S), wy + dDirY * (tRing * S), wz + dDirZ * (tRing * S),
+            drillYaw, drillPitch, drillRpm * side,
+            rSize, 1.5 * S, rSize, CHITIN_R * 1.5, CHITIN_G * 1.5, CHITIN_B * 1.5, 1, 0
           );
         }
       }
 
-      // 5. Armored Beetle Neck, Compound Crimson Eyes & Twin-Pronged Forehead Rhinoceros Horn
-      const hPitch = -roarAmt * 0.28 + walkPitch * 0.40 + beamGather * 0.18 + burrowDepthFrac * 0.22;
-      const chestTopX = bodyX + uOffX + sinY * (3.2 * S), chestTopY = baseY + 45.2 * SY, chestTopZ = bodyZ + uOffZ + cosY * (3.2 * S);
-      const hx = bodyX + uOffX + sinY * (8.0 * S);
+      // 5. Insect Beetle Neck, Giant Bulbous Bug Compound Eyes & Bold Curved Rhinocerous-Beetle Horn
+      const hPitch = -roarAmt * 0.26 + walkPitch * 0.36 + beamGather * 0.16 + burrowDepthFrac * 0.22;
+      const chestTopX = bodyX + uOffX + sinY * (3.6 * S), chestTopY = baseY + 45.8 * SY, chestTopZ = bodyZ + uOffZ + cosY * (3.6 * S);
+      const hx = bodyX + uOffX + sinY * (8.8 * S);
       const hy = baseY + 54.5 * SY;
-      const hz = bodyZ + uOffZ + cosY * (8.0 * S);
-      Wings.drawBone(renderer, chestTopX, chestTopY, chestTopZ, hx, hy - 2.0 * SY, hz, 6.8 * S, CHITIN_R, CHITIN_G, CHITIN_B, SKIN);
+      const hz = bodyZ + uOffZ + cosY * (8.8 * S);
+      Wings.drawBone(renderer, chestTopX, chestTopY, chestTopZ, hx, hy - 2.0 * SY, hz, 7.2 * S, CHITIN_R, CHITIN_G, CHITIN_B, SKIN);
       renderer.pushSphere((chestTopX + hx) * 0.5, (chestTopY + hy) * 0.5, (chestTopZ + hz) * 0.5,
-        11.8 * S, 9.2 * SY, 12.2 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw);
+        12.4 * S, 9.2 * SY, 12.6 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw);
 
-      const HS = S * 0.85;
+      const HS = S * 0.88;
       const hpCos = Math.cos(hPitch), hpSin = Math.sin(hPitch);
       const hFwdX = sinY * hpCos, hFwdY = -hpSin, hFwdZ = cosY * hpCos;
       const hUpX = sinY * hpSin, hUpY = hpCos, hUpZ = cosY * hpSin;
 
-      // Armored head carapace + lower jaw + lateral mandibles
-      renderer.pushHiSphere(hx, hy, hz, 10.6 * HS, 8.8 * HS, 14.0 * HS, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, hPitch, 0);
-      renderer.pushSphere(hx + hFwdX * (7.0 * HS), hy + hFwdY * (7.0 * HS), hz + hFwdZ * (7.0 * HS),
-        6.8 * HS, 5.2 * HS, 9.5 * HS, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, bodyYaw, hPitch, 0);
+      // Angular beetle head capsule + chitin cheek plates + tapered snout
+      renderer.pushHiSphere(hx, hy, hz, 10.4 * HS, 8.6 * HS, 13.8 * HS, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, hPitch, 0);
+      renderer.pushSphere(hx + hFwdX * (6.8 * HS), hy + hFwdY * (6.8 * HS), hz + hFwdZ * (6.8 * HS),
+        6.4 * HS, 5.2 * HS, 9.4 * HS, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, bodyYaw, hPitch, 0);
+      // Dark dorsal helmet ridge behind horn base
+      renderer.pushWedge(hx - hFwdX * (1.2 * HS) + hUpX * (3.2 * HS), hy - hFwdY * (1.2 * HS) + hUpY * (3.2 * HS), hz - hFwdZ * (1.2 * HS) + hUpZ * (3.2 * HS),
+        bodyYaw, -0.35 + hPitch, 0, 7.5 * HS, 8.5 * HS, 8.5 * HS, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN);
 
       for (const side of SIDE_PAIR) {
-        // Big crimson-orange faceted compound eyes
+        // Dark chitin orbital eye rims framing the huge insect compound lenses
         renderer.pushSphere(
-          hx + hFwdX * (5.8 * HS) + rightX * (side * 4.4 * HS) + hUpX * (1.8 * HS),
-          hy + hFwdY * (5.8 * HS) + hUpY * (1.8 * HS),
-          hz + hFwdZ * (5.8 * HS) + rightZ * (side * 4.4 * HS) + hUpZ * (1.8 * HS),
-          2.2 * HS, 1.9 * HS, 2.8 * HS, 1.0, 0.24, 0.08, 1, 0.90, bodyYaw - side * 0.22, hPitch, 0
+          hx + hFwdX * (4.2 * HS) + rightX * (side * 4.4 * HS) + hUpX * (1.6 * HS),
+          hy + hFwdY * (4.2 * HS) + hUpY * (1.6 * HS),
+          hz + hFwdZ * (4.2 * HS) + rightZ * (side * 4.4 * HS) + hUpZ * (1.6 * HS),
+          3.4 * HS, 4.4 * HS, 4.4 * HS, CHITIN_R * 0.7, CHITIN_G * 0.7, CHITIN_B * 0.7, 1, 0, bodyYaw - side * 0.18, hPitch, 0
         );
-        // Side insectoid ear-fins & sharp gold jaw mandibles
-        renderer.pushWedge(hx + rightX * (side * 4.8 * HS) + hUpX * (1.2 * HS),
-          hy + hUpY * (1.2 * HS),
-          hz + rightZ * (side * 4.8 * HS) + hUpZ * (1.2 * HS),
-          bodyYaw - side * 0.35, -0.45 + hPitch, -side * 0.65, 2.4 * HS, 9.5 * HS, 4.8 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0);
-        renderer.pushClaw(hx + hFwdX * (9.2 * HS) + rightX * (side * 3.2 * HS) - hUpX * (1.6 * HS),
-          hy + hFwdY * (9.2 * HS) - hUpY * (1.6 * HS),
-          hz + hFwdZ * (9.2 * HS) + rightZ * (side * 3.2 * HS) - hUpZ * (1.6 * HS),
-          bodyYaw + side * 0.34, 1.56 + hPitch, 0, 1.2 * HS, 4.2 * HS, 1.2 * HS, 0.88, 0.84, 0.65, 1, 0);
+        // HUGE Bulbous Fiery-Amber / Orange Compound Bug Eyes!
+        renderer.pushHiSphere(
+          hx + hFwdX * (4.9 * HS) + rightX * (side * 4.9 * HS) + hUpX * (1.8 * HS),
+          hy + hFwdY * (4.9 * HS) + hUpY * (1.8 * HS),
+          hz + hFwdZ * (4.9 * HS) + rightZ * (side * 4.9 * HS) + hUpZ * (1.8 * HS),
+          3.2 * HS, 4.0 * HS, 4.1 * HS, 1.0, 0.36, 0.06, 1, 0.88, bodyYaw - side * 0.22, hPitch, 0
+        );
+        // Faceted specular insect eye highlight lens
+        renderer.pushSphere(
+          hx + hFwdX * (6.2 * HS) + rightX * (side * 5.6 * HS) + hUpX * (2.6 * HS),
+          hy + hFwdY * (6.2 * HS) + hUpY * (2.6 * HS),
+          hz + hFwdZ * (6.2 * HS) + rightZ * (side * 5.6 * HS) + hUpZ * (2.6 * HS),
+          1.4 * HS, 1.8 * HS, 1.8 * HS, 1.0, 0.76, 0.22, 1, 0.96, bodyYaw - side * 0.22, hPitch, 0
+        );
+        // Curved inward-pincering beetle mouth mandibles framing oral port
+        renderer.pushClaw(
+          hx + hFwdX * (8.8 * HS) + rightX * (side * 3.0 * HS) - hUpX * (1.6 * HS),
+          hy + hFwdY * (8.8 * HS) - hUpY * (1.6 * HS),
+          hz + hFwdZ * (8.8 * HS) + rightZ * (side * 3.0 * HS) - hUpZ * (1.6 * HS),
+          bodyYaw - side * 0.55, 1.48 + hPitch, side * 0.35, 1.4 * HS, 5.4 * HS, 1.4 * HS, 0.88, 0.82, 0.58, 1, 0
+        );
       }
 
-      // Iconic Y-Pronged / Star-Crested Golden Rhinoceros Beetle Forehead Horn!
-      const hornEmissive = Math.min(1, beamRatio * 0.85 + roarAmt * 0.45 + quakeAmt * 0.55);
-      const hbX = hx + hFwdX * (2.6 * HS) + hUpX * (3.6 * HS);
-      const hbY = hy + hFwdY * (2.6 * HS) + hUpY * (3.6 * HS);
-      const hbZ = hz + hFwdZ * (2.6 * HS) + hUpZ * (3.6 * HS);
-      renderer.pushWedge(hbX, hbY, hbZ, bodyYaw, 0.52 + hPitch, 0, 3.6 * HS, 18.0 * HS, 6.2 * HS, GOLD_R, GOLD_G, GOLD_B, 1, hornEmissive);
+      // ICONIC CURVED GOLDEN KABUTOMUSHI (RHINOCEROS BEETLE) FOREHEAD HORN!
+      const hornEmissive = Math.min(1, 0.25 + beamRatio * 0.75 + roarAmt * 0.45 + quakeAmt * 0.55);
+      const hbX = hx + hFwdX * (3.8 * HS) + hUpX * (3.4 * HS);
+      const hbY = hy + hFwdY * (3.8 * HS) + hUpY * (3.4 * HS);
+      const hbZ = hz + hFwdZ * (3.8 * HS) + hUpZ * (3.4 * HS);
+      // Heavy bronze-gold frontal crown pedestal seated deep into skull
+      renderer.pushSphere(hbX, hbY, hbZ, 4.4 * HS, 3.8 * HS, 4.8 * HS, GOLD_R * 0.78, GOLD_G * 0.78, GOLD_B * 0.78, 1, hornEmissive * 0.5, bodyYaw, hPitch, 0);
+      // Long sweeping forward-curving central beetle horn shaft (pushClaw curves forward+up cleanly!)
+      renderer.pushClaw(
+        hbX, hbY, hbZ,
+        bodyYaw, 0.48 + hPitch, 0,
+        4.8 * HS, 21.0 * HS, 4.8 * HS, 1.0, 0.78, 0.14, 1, hornEmissive
+      );
+      // V-Forked Stag/Beetle Crown Prongs flaring neatly at the tip of the central horn!
+      const hTipX = hbX + hFwdX * (11.5 * HS) + hUpX * (12.8 * HS);
+      const hTipY = hbY + hFwdY * (11.5 * HS) + hUpY * (12.8 * HS);
+      const hTipZ = hbZ + hFwdZ * (11.5 * HS) + hUpZ * (12.8 * HS);
       for (const side of SIDE_PAIR) {
-        renderer.pushClaw(
-          hbX + rightX * (side * 2.2 * HS) + hFwdX * (5.2 * HS) + hUpX * (8.5 * HS),
-          hbY + hFwdY * (5.2 * HS) + hUpY * (8.5 * HS),
-          hbZ + rightZ * (side * 2.2 * HS) + hFwdZ * (5.2 * HS) + hUpZ * (8.5 * HS),
-          bodyYaw - side * 0.25, 0.42 + hPitch, -side * 0.38, 1.5 * HS, 8.8 * HS, 1.5 * HS, 1.0, 0.84, 0.22, 1, Math.max(0.25, hornEmissive)
+        renderer.pushWedge(
+          hTipX + rightX * (side * 1.4 * HS),
+          hTipY,
+          hTipZ + rightZ * (side * 1.4 * HS),
+          bodyYaw - side * 0.25, 0.35 + hPitch, -side * 0.52,
+          2.2 * HS, 8.2 * HS, 2.8 * HS, 1.0, 0.86, 0.22, 1, hornEmissive
         );
       }
 
