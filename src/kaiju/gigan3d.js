@@ -510,13 +510,13 @@ window.Kaiju3D = window.Kaiju3D || {};
       const hUpX = sinY * hpSin, hUpY = hpCos, hUpZ = cosY * hpSin;
       const hx = nx + hFwdX * (3.2 * HS), hy = ny + 2.8 * HS + hFwdY * (3.2 * HS), hz = nz + hFwdZ * (3.2 * HS);
 
-      // Predatory cyborg cranium + gilded helmet crown + backward-swept occipital crest
-      renderer.pushHiSphere(hx, hy, hz, 9.8 * HS, 8.2 * HS, 14.4 * HS, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, hPitch, 0);
+      // Predatory cyborg cranium + sleek golden helmet crown + backward-swept occipital crest
+      renderer.pushHiSphere(hx, hy, hz, 9.0 * HS, 7.8 * HS, 13.0 * HS, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, hPitch, 0);
       renderer.pushSphere(
-        hx - hFwdX * (0.6 * HS) + hUpX * (3.0 * HS),
-        hy - hFwdY * (0.6 * HS) + hUpY * (3.0 * HS),
-        hz - hFwdZ * (0.6 * HS) + hUpZ * (3.0 * HS),
-        8.6 * HS, 3.6 * HS, 12.2 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.10, bodyYaw, hPitch, 0
+        hx - hFwdX * (0.4 * HS) + hUpX * (3.15 * HS),
+        hy - hFwdY * (0.4 * HS) + hUpY * (3.15 * HS),
+        hz - hFwdZ * (0.4 * HS) + hUpZ * (3.15 * HS),
+        8.6 * HS, 3.3 * HS, 12.6 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.10, bodyYaw, hPitch, 0
       );
       // Swept-back golden crest fin behind skull
       renderer.pushWedge(
@@ -526,63 +526,106 @@ window.Kaiju3D = window.Kaiju3D || {};
         bodyYaw, -0.78 + hPitch, 0, 3.4 * HS, 11.8 * HS, 7.6 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.12
       );
 
-      // Prominent Chrome-Silver Forward-Swept Forehead Antenna Horn right above the Cyclops Visor!
+      // Prominent Chrome-Silver Forward-Swept Forehead Antenna Horn perched cleanly above the visor crown
       renderer.pushClaw(
-        hx + hFwdX * (4.2 * HS) + hUpX * (4.2 * HS),
-        hy + hFwdY * (4.2 * HS) + hUpY * (4.2 * HS),
-        hz + hFwdZ * (4.2 * HS) + hUpZ * (4.2 * HS),
-        bodyYaw, 0.42 + hPitch, 0, 1.9 * HS, 12.6 * HS, 2.2 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.18
+        hx + hFwdX * (3.4 * HS) + hUpX * (4.4 * HS),
+        hy + hFwdY * (3.4 * HS) + hUpY * (4.4 * HS),
+        hz + hFwdZ * (3.4 * HS) + hUpZ * (4.4 * HS),
+        bodyYaw, 0.44 + hPitch, 0, 1.85 * HS, 12.6 * HS, 2.15 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.18
       );
 
-      // Iconic Wrap-Around Crimson Cyclops Visor recessed beneath a fierce V-shaped dark/gold brow hood
-      const visorX = hx + hFwdX * (5.8 * HS) + hUpX * (1.75 * HS);
-      const visorY = hy + hFwdY * (5.8 * HS) + hUpY * (1.75 * HS);
-      const visorZ = hz + hFwdZ * (5.8 * HS) + hUpZ * (1.75 * HS);
-      // Dark armored visor frame housing & V-angled overhanging helmet brow
-      renderer.pushSphere(visorX - hFwdX * (0.4 * HS), visorY - hFwdY * (0.4 * HS), visorZ - hFwdZ * (0.4 * HS),
-        7.8 * HS, 3.0 * HS, 5.2 * HS, DARK_R, DARK_G, DARK_B, 1, 0, bodyYaw, hPitch, 0);
-      for (const side of SIDE_PAIR) {
+      // =========================================================================
+      // ICONIC SINGULAR WRAP-AROUND CRIMSON CYCLOPS VISOR (Unbroken 120° Ruby Lens Band)
+      // Built as a continuous forward-curved visor arc completely proud of the skull
+      // with zero center obstruction, framed above & below by dark armored bezels.
+      // =========================================================================
+      const vBaseX = hx + hFwdX * (2.6 * HS) + hUpX * (1.15 * HS);
+      const vBaseY = hy + hFwdY * (2.6 * HS) + hUpY * (1.15 * HS);
+      const vBaseZ = hz + hFwdZ * (2.6 * HS) + hUpZ * (1.15 * HS);
+      const vRadFwd = 5.35 * HS;
+      const vRadLat = 5.10 * HS;
+
+      // Single continuous golden visor hood brow curving cleanly ABOVE the entire visor arc
+      renderer.pushSphere(
+        vBaseX + hFwdX * (2.6 * HS) + hUpX * (1.85 * HS),
+        vBaseY + hFwdY * (2.6 * HS) + hUpY * (1.85 * HS),
+        vBaseZ + hFwdZ * (2.6 * HS) + hUpZ * (1.85 * HS),
+        9.4 * HS, 1.55 * HS, 7.4 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.12, bodyYaw, hPitch + 0.08, 0
+      );
+
+      // 5 tightly-overlapped curved visor segments forming ONE seamless wrap-around ruby glass band
+      for (let vi = -2; vi <= 2; vi++) {
+        const ang = vi * 0.48;
+        const cA = Math.cos(ang);
+        const sA = Math.sin(ang);
+        const segYaw = bodyYaw + ang;
+        const isEdge = Math.abs(vi) === 2;
+        const segW = (isEdge ? 3.8 : 4.4) * HS;
+
+        // Recessed dark armored visor frame/bezel framing cleanly above & below the red glass
+        const bx = vBaseX + hFwdX * (cA * (vRadFwd - 0.35 * HS)) + rightX * (sA * (vRadLat - 0.25 * HS));
+        const by = vBaseY + hFwdY * (cA * (vRadFwd - 0.35 * HS));
+        const bz = vBaseZ + hFwdZ * (cA * (vRadFwd - 0.35 * HS)) + rightZ * (sA * (vRadLat - 0.25 * HS));
+        renderer.pushSphere(bx, by, bz, segW * 1.08, 2.75 * HS, 2.25 * HS, DARK_R, DARK_G, DARK_B, 1, 0, segYaw, hPitch, 0);
+
+        // Continuous unbroken glowing crimson Cyclops visor glass proud of the bezel
+        const gx = vBaseX + hFwdX * (cA * vRadFwd) + rightX * (sA * vRadLat);
+        const gy = vBaseY + hFwdY * (cA * vRadFwd);
+        const gz = vBaseZ + hFwdZ * (cA * vRadFwd) + rightZ * (sA * vRadLat);
+        const centerBoost = 1.0 - Math.abs(vi) * 0.08;
         renderer.pushSphere(
-          visorX + rightX * (side * 2.4 * HS) + hUpX * (1.45 * HS) + hFwdX * (0.3 * HS),
-          visorY + hUpY * (1.45 * HS) + hFwdY * (0.3 * HS),
-          visorZ + rightZ * (side * 2.4 * HS) + hUpZ * (1.45 * HS) + hFwdZ * (0.3 * HS),
-          4.4 * HS, 1.35 * HS, 4.6 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.10,
-          bodyYaw - side * 0.24, 0.16 + hPitch, side * 0.34
+          gx, gy, gz,
+          segW, 1.72 * HS, 1.90 * HS,
+          CRIMSON[0], (0.04 + opticFocus * 0.32) * centerBoost, (0.08 + opticFocus * 0.22) * centerBoost,
+          1, 0.88 + opticFocus * 0.12, segYaw, hPitch, 0
         );
       }
-      // Glowing wrap-around ruby Cyclops visor strip + intense bright crimson center optic scanner
-      renderer.pushSphere(visorX + hFwdX * (0.4 * HS), visorY + hFwdY * (0.4 * HS), visorZ + hFwdZ * (0.4 * HS),
-        7.2 * HS, 1.75 * HS, 4.4 * HS, CRIMSON[0], 0.06 + opticFocus * 0.35, 0.10 + opticFocus * 0.25, 1, 0.78 + opticFocus * 0.22, bodyYaw, hPitch, 0);
-      renderer.pushSphere(visorX + hFwdX * (2.2 * HS), visorY + hFwdY * (2.2 * HS), visorZ + hFwdZ * (2.2 * HS),
-        2.5 * HS, 1.45 * HS, 1.6 * HS, 1.0, 0.55 + opticFocus * 0.42, 0.48 + opticFocus * 0.45, 1, 0.96, bodyYaw, hPitch, 0);
 
-      // Iconic Hooked Metallic Raptor Upper Beak + Articulated Lower Beak + Twin Flanking Chrome Cheek Mandibles!
+      // Sleek horizontal crimson-white laser-optic glint strip across the center of the singular visor
+      const visorX = vBaseX + hFwdX * (vRadFwd + 0.45 * HS);
+      const visorY = vBaseY + hFwdY * (vRadFwd + 0.45 * HS);
+      const visorZ = vBaseZ + hFwdZ * (vRadFwd + 0.45 * HS);
+      renderer.pushSphere(
+        visorX, visorY, visorZ,
+        4.4 * HS, 0.72 * HS, 1.45 * HS,
+        1.0, 0.44 + opticFocus * 0.50, 0.40 + opticFocus * 0.52, 1, 0.98, bodyYaw, hPitch, 0
+      );
+      if (renderer.pushGlowSphere) {
+        renderer.pushGlowSphere(
+          visorX + hFwdX * (0.3 * HS), visorY + hFwdY * (0.3 * HS), visorZ + hFwdZ * (0.3 * HS),
+          (7.6 + opticFocus * 2.4) * HS, (2.2 + opticFocus * 0.9) * HS, (2.8 + opticFocus * 1.2) * HS,
+          CRIMSON[0], 0.10 + opticFocus * 0.30, 0.16 + opticFocus * 0.24, 0.42 + opticFocus * 0.36, 2.0,
+          bodyYaw, hPitch, 0
+        );
+      }
+
+      // Iconic Hooked Metallic Raptor Upper Beak (cleanly BELOW the visor rim) + Lower Beak + Twin Cheek Mandibles!
       renderer.pushWedge(
-        hx + hFwdX * (6.2 * HS) - hUpX * (0.8 * HS),
-        hy + hFwdY * (6.2 * HS) - hUpY * (0.8 * HS),
-        hz + hFwdZ * (6.2 * HS) - hUpZ * (0.8 * HS),
-        bodyYaw, hPitch + 1.68, 0, 5.2 * HS, 9.8 * HS, 4.4 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.12
+        hx + hFwdX * (6.4 * HS) - hUpX * (1.85 * HS),
+        hy + hFwdY * (6.4 * HS) - hUpY * (1.85 * HS),
+        hz + hFwdZ * (6.4 * HS) - hUpZ * (1.85 * HS),
+        bodyYaw, hPitch + 1.72, 0, 5.0 * HS, 9.4 * HS, 3.8 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.12
       );
       // Hooked downward raptor beak tip
       renderer.pushClaw(
-        hx + hFwdX * (12.8 * HS) - hUpX * (1.6 * HS),
-        hy + hFwdY * (12.8 * HS) - hUpY * (1.6 * HS),
-        hz + hFwdZ * (12.8 * HS) - hUpZ * (1.6 * HS),
-        bodyYaw, hPitch + 2.35, 0, 1.8 * HS, 4.6 * HS, 2.0 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.12
+        hx + hFwdX * (12.8 * HS) - hUpX * (2.5 * HS),
+        hy + hFwdY * (12.8 * HS) - hUpY * (2.5 * HS),
+        hz + hFwdZ * (12.8 * HS) - hUpZ * (2.5 * HS),
+        bodyYaw, hPitch + 2.38, 0, 1.8 * HS, 4.6 * HS, 2.0 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.12
       );
       // Articulated hinged metallic lower beak opening on roar
       const beakOpen = 0.12 + roarAmt * 0.65;
       renderer.pushWedge(
-        hx + hFwdX * (5.8 * HS) - hUpX * ((2.6 + beakOpen * 2.2) * HS),
-        hy + hFwdY * (5.8 * HS) - hUpY * ((2.6 + beakOpen * 2.2) * HS),
-        hz + hFwdZ * (5.8 * HS) - hUpZ * ((2.6 + beakOpen * 2.2) * HS),
-        bodyYaw, hPitch + 1.54 + beakOpen * 0.45, 0, 4.4 * HS, 8.6 * HS, 3.0 * HS, DARK_R, DARK_G, DARK_B, 1, 0.04
+        hx + hFwdX * (5.8 * HS) - hUpX * ((3.2 + beakOpen * 2.2) * HS),
+        hy + hFwdY * (5.8 * HS) - hUpY * ((3.2 + beakOpen * 2.2) * HS),
+        hz + hFwdZ * (5.8 * HS) - hUpZ * ((3.2 + beakOpen * 2.2) * HS),
+        bodyYaw, hPitch + 1.56 + beakOpen * 0.45, 0, 4.4 * HS, 8.6 * HS, 3.0 * HS, DARK_R, DARK_G, DARK_B, 1, 0.04
       );
       // Signature Twin Curved Metallic Chrome Cheek Mandibles (Pincers) flanking Gigan's beak!
       for (const side of SIDE_PAIR) {
-        const mBaseX = hx + rightX * (side * 4.4 * HS) + hFwdX * (4.0 * HS) - hUpX * (2.0 * HS);
-        const mBaseY = hy + hFwdY * (4.0 * HS) - hUpY * (2.0 * HS);
-        const mBaseZ = hz + rightZ * (side * 4.4 * HS) + hFwdZ * (4.0 * HS) - hUpZ * (2.0 * HS);
+        const mBaseX = hx + rightX * (side * 4.4 * HS) + hFwdX * (4.0 * HS) - hUpX * (2.4 * HS);
+        const mBaseY = hy + hFwdY * (4.0 * HS) - hUpY * (2.4 * HS);
+        const mBaseZ = hz + rightZ * (side * 4.4 * HS) + hFwdZ * (4.0 * HS) - hUpZ * (2.4 * HS);
         renderer.pushSphere(mBaseX, mBaseY, mBaseZ, 2.2 * HS, 2.2 * HS, 2.6 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.10, bodyYaw, hPitch, 0);
         renderer.pushClaw(
           mBaseX + hFwdX * (1.2 * HS), mBaseY + hFwdY * (1.2 * HS), mBaseZ + hFwdZ * (1.2 * HS),
@@ -593,9 +636,9 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       // Anchor Gigan's Cyclops Laser Vision strictly inside his glowing crimson visor optic!
       if (kaiju.mouthPos) {
-        kaiju.mouthPos.x = visorX + hFwdX * (2.4 * HS);
-        kaiju.mouthPos.y = visorY + hFwdY * (2.4 * HS);
-        kaiju.mouthPos.z = visorZ + hFwdZ * (2.4 * HS);
+        kaiju.mouthPos.x = visorX + hFwdX * (0.8 * HS);
+        kaiju.mouthPos.y = visorY + hFwdY * (0.8 * HS);
+        kaiju.mouthPos.z = visorZ + hFwdZ * (0.8 * HS);
       }
     }
   });
