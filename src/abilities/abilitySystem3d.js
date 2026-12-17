@@ -205,6 +205,89 @@ window.Kaiju3D.Abilities = (function () {
       return;
     }
 
+    if (ability.kind === 'crystalEruption') {
+      const range = ability.range ?? 335;
+      const vReach = ability.verticalReach ?? 240;
+      const duration = ability.duration ?? 2.60;
+      const damage = ability.damage ?? 195;
+      const ox = kaiju.x;
+      const oz = kaiju.z;
+      const crystals = [];
+
+      // Concentric inner & outer rings of jagged crystal formations erupting from the earth
+      const rings = [
+        { count: 8,  minR: 108, maxR: 148, minH: 82,  maxH: 118, w: 24, delayBase: 0.00, delaySpan: 0.07 },
+        { count: 12, minR: 215, maxR: 320, minH: 102, maxH: 148, w: 30, delayBase: 0.11, delaySpan: 0.12 }
+      ];
+      for (const ring of rings) {
+        for (let i = 0; i < ring.count; i++) {
+          const az = (i / ring.count) * Math.PI * 2 + (Math.random() - 0.5) * 0.24;
+          const dist = ring.minR + Math.random() * (ring.maxR - ring.minR);
+          const cx = ox + Math.sin(az) * dist;
+          const cz = oz + Math.cos(az) * dist;
+          const h = ring.minH + Math.random() * (ring.maxH - ring.minH);
+          const w = ring.w * (0.85 + Math.random() * 0.35);
+          const delay = ring.delayBase + (i / ring.count) * ring.delaySpan;
+          crystals.push({
+            x: cx,
+            z: cz,
+            az,
+            yaw: az + (Math.random() - 0.5) * 0.6,
+            tilt: 0.18 + Math.random() * 0.18,
+            h,
+            w,
+            delay
+          });
+          vfx.spawnScorch(cx, cz, w * 0.95, 0.08, 0.14, 0.20);
+          for (let p = 0; p < 3; p++) {
+            vfx.spawnParticle({
+              x: cx + (Math.random() - 0.5) * 14,
+              y: 6,
+              z: cz + (Math.random() - 0.5) * 14,
+              vx: Math.sin(az) * (95 + Math.random() * 85) + (Math.random() - 0.5) * 70,
+              vy: 90 + Math.random() * 145,
+              vz: Math.cos(az) * (95 + Math.random() * 85) + (Math.random() - 0.5) * 70,
+              gravity: 340,
+              size: p === 0 ? 8.5 : 7.0,
+              endSize: 2.5,
+              r: p === 0 ? 0.85 : 0.42,
+              g: p === 0 ? 0.96 : 0.88,
+              b: 1.0,
+              a: 0.92,
+              emissive: p === 0 ? 0.8 : 0.2,
+              life: 0.48 + Math.random() * 0.24,
+              shape: 'box'
+            });
+          }
+        }
+      }
+
+      vfx.addShake(ability.shake ?? 11.5, 0.52);
+      vfx.spawnShockwave(ox, 16, oz, range * 0.62, 0.68, 0.95, 1.0, 0.46);
+      city.damageInCone3D(ox, 0, oz, 0, Math.PI, range * 0.60, vReach, damage * 0.60, vfx);
+      if (world.military) {
+        world.military.destroyInRadius3D(ox, 40, oz, range * 0.65, vReach, world);
+      }
+      if (world.sfx && typeof world.sfx.playCrystalEruption === 'function') {
+        world.sfx.playCrystalEruption();
+      } else if (world.sfx) {
+        world.sfx.playTailSwipe();
+      }
+
+      kaiju.activeCrystalEruption = {
+        ox,
+        oz,
+        elapsed: 0,
+        duration,
+        range,
+        verticalReach: vReach,
+        damage,
+        outerDone: false,
+        crystals
+      };
+      return;
+    }
+
     if (ability.kind === 'sweep') {
       const originYaw = kaiju.yaw + Math.PI;
       const halfArc = (ability.arcRadians ?? Math.PI * 1.45) * 0.5;
@@ -444,6 +527,22 @@ window.Kaiju3D.Abilities = (function () {
       }
       if (sv.elapsed >= sv.duration) {
         kaiju.activeWeaponsSalvo = null;
+      }
+    }
+
+    if (kaiju.activeCrystalEruption) {
+      const ce = kaiju.activeCrystalEruption;
+      ce.elapsed += dt;
+      if (!ce.outerDone && ce.elapsed >= 0.15) {
+        ce.outerDone = true;
+        world.vfx.spawnShockwave(ce.ox, 14, ce.oz, ce.range, 0.36, 0.88, 1.0, 0.54);
+        world.city.damageInCone3D(ce.ox, 0, ce.oz, 0, Math.PI, ce.range, ce.verticalReach, ce.damage * 0.65, world.vfx);
+        if (world.military) {
+          world.military.destroyInRadius3D(ce.ox, 45, ce.oz, ce.range, ce.verticalReach, world);
+        }
+      }
+      if (ce.elapsed >= ce.duration) {
+        kaiju.activeCrystalEruption = null;
       }
     }
   }
@@ -799,6 +898,7 @@ window.Kaiju3D.Abilities = (function () {
     const pushGlowCyl = renderer.pushGlowCylinder ? renderer.pushGlowCylinder.bind(renderer) : pushGlowSph;
     const pushSolidCyl = renderer.pushCylinder ? renderer.pushCylinder.bind(renderer) : pushGlowCyl;
     const pushSolidSph = renderer.pushSphere ? renderer.pushSphere.bind(renderer) : pushGlowSph;
+    const pushSolidWedge = renderer.pushWedge ? renderer.pushWedge.bind(renderer) : null;
 
     // Destoroyah glowing Laser Horn energy saber sweep (Left Click)
     if (kaiju.activeHornSlash) {
@@ -926,6 +1026,41 @@ window.Kaiju3D.Abilities = (function () {
         const bYaw = Math.atan2(bdx, bdz), bPitch = Math.atan2(Math.hypot(bdx, bdz), bdy);
         pushSolidCyl((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5, bYaw, bPitch, 0, 2.6, bLen, 2.6, 1.0, 0.92, 0.35, 1.0, 1.0);
         pushGlowCyl((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5, bYaw, bPitch, 0, 6.0, bLen, 6.0, 1.0, 0.55, 0.10, 0.52, 2.0);
+      }
+    }
+
+    // SpaceGodzilla T: Destructive Crystal Spires erupting from the ground around him
+    if (kaiju.activeCrystalEruption) {
+      const ce = kaiju.activeCrystalEruption;
+      const retractStart = ce.duration - 0.45;
+      const fade = ce.elapsed > retractStart ? Math.max(0, 1 - (ce.elapsed - retractStart) / 0.45) : 1;
+      for (let i = 0; i < ce.crystals.length; i++) {
+        const c = ce.crystals[i];
+        const age = ce.elapsed - c.delay;
+        if (age <= 0) continue;
+        const thrustT = Math.min(1, age / 0.20);
+        const rise = thrustT * thrustT * (3 - 2 * thrustT) * fade;
+        if (rise <= 0.02) continue;
+        const curH = c.h * rise;
+        const curW = c.w * (0.65 + 0.35 * rise);
+        // Cracked ground collar around spire base
+        pushSolidSph(c.x, 1.5, c.z, curW * 0.95, 5.5, curW * 0.95, 0.18, 0.22, 0.28, 1, 0);
+        if (pushSolidWedge) {
+          // Main jutting translucent white-cyan crystal monolith leaning outward radially
+          pushSolidWedge(c.x, 0, c.z, c.az, c.tilt, 0, curW, curH, curW * 1.08, 0.86, 0.96, 1.0, 1, 0.82);
+          // Secondary flanking crystal shards at base
+          pushSolidWedge(
+            c.x + Math.cos(c.az) * (curW * 0.35), 0, c.z - Math.sin(c.az) * (curW * 0.35),
+            c.az + 0.55, c.tilt + 0.16, 0.22,
+            curW * 0.62, curH * 0.64, curW * 0.68, 0.62, 0.90, 1.0, 1, 0.72
+          );
+          pushSolidWedge(
+            c.x - Math.cos(c.az) * (curW * 0.32), 0, c.z + Math.sin(c.az) * (curW * 0.32),
+            c.az - 0.55, c.tilt + 0.12, -0.24,
+            curW * 0.54, curH * 0.52, curW * 0.58, 0.74, 0.94, 1.0, 1, 0.75
+          );
+        }
+        pushGlowSph(c.x, curH * 0.32, c.z, curW * 0.85, curH * 0.45, curW * 0.85, 0.40, 0.90, 1.0, 0.46 * fade, 2.0);
       }
     }
 

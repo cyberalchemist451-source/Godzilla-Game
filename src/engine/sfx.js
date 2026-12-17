@@ -1303,6 +1303,57 @@ window.Kaiju3D.SFX = (function () {
       }
     }
 
+    playCrystalEruption() {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      this._duckMusic(0.38, 1.15, 0.55);
+
+      // Deep seismic crust fracture sub
+      const sub = ctx.createOscillator();
+      const subG = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(86, now);
+      sub.frequency.exponentialRampToValueAtTime(24, now + 0.85);
+      subG.gain.setValueAtTime(0.001, now);
+      subG.gain.linearRampToValueAtTime(0.28, now + 0.02);
+      subG.gain.exponentialRampToValueAtTime(0.001, now + 0.90);
+      sub.connect(subG); subG.connect(out);
+      sub.start(now); sub.stop(now + 0.92);
+
+      // Shattering asphalt/earth eruption crunch
+      const rockSrc = ctx.createBufferSource();
+      rockSrc.buffer = this.noiseBuffer;
+      const rockLp = ctx.createBiquadFilter();
+      rockLp.type = 'lowpass';
+      rockLp.frequency.setValueAtTime(1150, now);
+      rockLp.frequency.exponentialRampToValueAtTime(180, now + 0.85);
+      const rockG = ctx.createGain();
+      rockG.gain.setValueAtTime(0.001, now);
+      rockG.gain.linearRampToValueAtTime(0.22, now + 0.025);
+      rockG.gain.exponentialRampToValueAtTime(0.001, now + 0.88);
+      rockSrc.connect(rockLp); rockLp.connect(rockG); rockG.connect(out);
+      rockSrc.start(now, 0, 0.90);
+
+      // Crystalline resonant chime & harmonic shimmer as spires jut upward
+      const freqs = [587, 880, 1175];
+      for (let i = 0; i < freqs.length; i++) {
+        const t = now + i * 0.065;
+        const cOsc = ctx.createOscillator();
+        const cG = ctx.createGain();
+        cOsc.type = i === 1 ? 'triangle' : 'sine';
+        cOsc.frequency.setValueAtTime(freqs[i], t);
+        cOsc.frequency.exponentialRampToValueAtTime(freqs[i] * 1.48, t + 0.65);
+        cG.gain.setValueAtTime(0.001, t);
+        cG.gain.linearRampToValueAtTime(0.11, t + 0.02);
+        cG.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
+        cOsc.connect(cG); cG.connect(out);
+        if (this.sfxHallSend) cG.connect(this.sfxHallSend);
+        cOsc.start(t); cOsc.stop(t + 0.75);
+      }
+    }
+
     playTailSwipe() {
       if (!this.isReady()) return;
       const ctx = this.ctx;

@@ -68,6 +68,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.activeBeam = null;
       this.activeDorsalRays = null;
       this.activeWeaponsSalvo = null;
+      this.activeCrystalEruption = null;
       this.beamChargeRatio = 0;
       this.beamFiring = false;
       this.mouthPos = {

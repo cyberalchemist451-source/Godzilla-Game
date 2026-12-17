@@ -75,20 +75,19 @@ window.Kaiju3D = window.Kaiju3D || {};
         glowRgb: [1.0, 0.42, 0.14]
       },
       sweep: {
-        kind: 'sweep',
+        kind: 'crystalEruption',
         key: 'T',
-        id: 'gravity-tornado-quake',
-        name: 'Telekinetic Quake',
-        description: 'Release a telekinetic anti-gravity shockwave that shatters city blocks around you.',
-        cooldown: 1.75,
-        energyCost: 18,
-        animDuration: 0.50,
-        arcRadians: Math.PI * 1.85,
-        range: 270,
-        verticalReach: 210,
-        damage: 160,
-        shake: 10.5,
-        glowRgb: [0.32, 0.88, 1.0]
+        id: 'crystal-fortress-eruption',
+        name: 'Crystal Eruption',
+        description: 'Jut towering cosmic crystal spires out of the ground around SpaceGodzilla in a devastating 360° radius.',
+        cooldown: 2.8,
+        energyCost: 22,
+        duration: 2.60,
+        range: 335,
+        verticalReach: 240,
+        damage: 195,
+        shake: 11.5,
+        glowRgb: [0.46, 0.90, 1.0]
       },
       melee: {
         kind: 'melee',
@@ -128,7 +127,10 @@ window.Kaiju3D = window.Kaiju3D || {};
         : 0;
       const beamRatio = kaiju.beamChargeRatio || 0;
       const beamFiring = Boolean(kaiju.beamFiring);
-      const crystalGlow = Math.min(1, 0.36 + beamRatio * 0.65 + roarAmt * 0.5 + (kaiju.isAirborne() ? 0.22 : 0));
+      const crystalBurstAmt = kaiju.activeCrystalEruption
+        ? Math.sin(Math.min(1, kaiju.activeCrystalEruption.elapsed / 0.65) * Math.PI)
+        : 0;
+      const crystalGlow = Math.min(1, 0.34 + beamRatio * 0.65 + roarAmt * 0.5 + crystalBurstAmt * 0.65 + (kaiju.isAirborne() ? 0.22 : 0));
 
       const flyBlend = Math.min(1, kaiju.y / 38);
       const grounded = 1 - flyBlend;
@@ -179,11 +181,15 @@ window.Kaiju3D = window.Kaiju3D || {};
         emissive: SKIN,
         onSegment: (nx, ny, nz, sYaw, rad, i, t, len) => {
           if (i % 2 === 1 && i < len - 2) {
-            renderer.pushWedge(nx, ny + rad * 0.65, nz, sYaw, -0.35, 0, 4.2 * S, 12.0 * (1 - t * 0.5) * S, 5.2 * S,
-              0.55, 0.92, 1.0, 1, crystalGlow * 0.9);
+            const h = (10.5 - t * 4.5) * S;
+            renderer.pushWedge(nx, ny + rad * 0.55, nz, sYaw, -0.42, 0, 2.6 * S, h, 4.2 * S,
+              0.84, 0.94, 1.0, 1, crystalGlow * 0.85);
           }
-          if (i >= len - 2) {
-            renderer.pushWedge(nx, ny + 1.5 * S, nz, sYaw + Math.PI, -0.9, 0, 7.5 * S, 18.0 * S, 7.5 * S, 0.65, 0.96, 1.0, 1, crystalGlow);
+          if (i === len - 1) {
+            for (const cSide of [-1, 0, 1]) {
+              renderer.pushWedge(nx, ny + 1.2 * S, nz, sYaw + Math.PI + cSide * 0.35, -0.82, cSide * 0.28,
+                (cSide === 0 ? 4.8 : 3.4) * S, (cSide === 0 ? 15.5 : 11.0) * S, 4.8 * S, 0.86, 0.95, 1.0, 1, crystalGlow);
+            }
           }
         }
       });
@@ -209,34 +215,52 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // 3. Broad deep-blue torso & crimson/slate belly scutes
+      // 3. Broad deep-blue torso & 1994 signature dark reddish-purple abdominal scutes
       const upperFwd = sprintInt * 4.0 * S;
       const uOffX = rightX * (walkRoll * 12 * S) + sinY * upperFwd;
       const uOffZ = rightZ * (walkRoll * 12 * S) + cosY * upperFwd;
-      renderer.pushHiSphere(bodyX, baseY + 22.5 * SY, bodyZ, 22.5 * S, 24.5 * SY, 26.5 * S, 0.12, 0.19, 0.28, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.6);
-      renderer.pushHiSphere(bodyX + uOffX, baseY + 37.5 * SY, bodyZ + uOffZ, 23.0 * S, 23.0 * SY, 24.5 * S, 0.12, 0.19, 0.28, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.85);
+      renderer.pushHiSphere(bodyX, baseY + 22.5 * SY, bodyZ, 22.5 * S, 24.5 * SY, 26.5 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.6);
+      renderer.pushHiSphere(bodyX + uOffX, baseY + 37.5 * SY, bodyZ + uOffZ, 23.0 * S, 23.0 * SY, 24.5 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.85);
       for (let st = 0; st < 5; st++) {
         const ft = st / 4;
         renderer.pushSphere(bodyX + uOffX * ft + sinY * ((12.5 - ft * 1.5) * S), baseY + (20 + ft * 22) * SY, bodyZ + uOffZ * ft + cosY * ((12.5 - ft * 1.5) * S),
-          (11.5 - ft * 1.4) * S, 5.2 * SY, 8.2 * S, 0.22, 0.29, 0.34, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+          (11.5 - ft * 1.4) * S, 5.2 * SY, 8.2 * S, 0.34, 0.12, 0.22, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       }
 
-      // 4. SIGNATURE COLOSSAL SHOULDER CRYSTAL SPIRES seated cleanly inside broad shoulder massifs
+      // 4. SIGNATURE TIGHTENED SHOULDER CRYSTAL MONOLITHS (crisp faceted white-cyan towers seated in heavy navy sockets)
       for (const side of [-1, 1]) {
-        const cx = bodyX + uOffX + rightX * (side * 11.8 * S) + sinY * (1.2 * S);
-        const cy = baseY + 41.5 * SY;
-        const cz = bodyZ + uOffZ + rightZ * (side * 11.8 * S) + cosY * (1.2 * S);
-        renderer.pushSphere(cx, cy + 2.0 * SY, cz, 14.5 * S, 13.0 * SY, 14.5 * S, 0.12, 0.19, 0.28, 1, SKIN, bodyYaw);
-        renderer.pushWedge(cx, cy + 3.5 * SY, cz, bodyYaw, -0.10, -side * 0.44, 13.5 * S, 38.0 * SY, 14.5 * S, 0.56, 0.94, 1.0, 1, crystalGlow);
-        renderer.pushWedge(cx + rightX * (side * 3.8 * S), cy + 1.5 * SY, cz + rightZ * (side * 3.8 * S), bodyYaw, -0.16, -side * 0.72, 9.5 * S, 27.0 * SY, 10.5 * S, 0.72, 0.98, 1.0, 1, crystalGlow * 0.9);
+        const cx = bodyX + uOffX + rightX * (side * 10.8 * S) + sinY * (0.8 * S);
+        const cy = baseY + 41.0 * SY;
+        const cz = bodyZ + uOffZ + rightZ * (side * 10.8 * S) + cosY * (0.8 * S);
+        renderer.pushSphere(cx, cy + 1.5 * SY, cz, 13.8 * S, 12.2 * SY, 14.0 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw);
+        renderer.pushSphere(cx, cy + 5.2 * SY, cz, 9.6 * S, 6.2 * SY, 10.2 * S, 0.20, 0.30, 0.44, 1, SKIN, bodyYaw);
+        // Tall primary vertical crystal spire + tight inner & outer faceted crystal shards
+        renderer.pushWedge(cx + rightX * (side * 1.2 * S), cy + 4.5 * SY, cz + rightZ * (side * 1.2 * S),
+          bodyYaw, -0.08, -side * 0.24, 10.5 * S, 36.0 * SY, 11.5 * S, 0.86, 0.96, 1.0, 1, crystalGlow);
+        renderer.pushWedge(cx - rightX * (side * 1.6 * S) + sinY * (1.8 * S), cy + 3.2 * SY, cz - rightZ * (side * 1.6 * S) + cosY * (1.8 * S),
+          bodyYaw, -0.04, -side * 0.08, 7.6 * S, 24.5 * SY, 8.2 * S, 0.72, 0.92, 1.0, 1, crystalGlow * 0.92);
+        renderer.pushWedge(cx + rightX * (side * 3.8 * S) - sinY * (1.5 * S), cy + 2.4 * SY, cz + rightZ * (side * 3.8 * S) - cosY * (1.5 * S),
+          bodyYaw, -0.14, -side * 0.46, 8.0 * S, 25.5 * SY, 8.8 * S, 0.78, 0.94, 1.0, 1, crystalGlow * 0.95);
       }
 
-      // 5. Jagged crystalline dorsal spines rooted inside back (-9.8*S)
-      for (let d = 0; d < 10; d++) {
-        const dt = d / 9;
-        const finS = (12 + Math.sin(dt * Math.PI) * 14) * S;
-        renderer.pushWedge(bodyX + uOffX * dt - sinY * (9.8 * S), baseY + (22 + dt * 32) * SY, bodyZ + uOffZ * dt - cosY * (9.8 * S),
-          bodyYaw, -0.58, 0, finS * 0.42, finS * 1.25, finS * 0.55, 0.58, 0.94, 1.0, 1, crystalGlow * 0.95);
+      // 5. TIGHTENED 3-ROW JAGGED TRANSLUCENT-WHITE CRYSTAL DORSAL SPINES (rooted seamlessly along back ridge)
+      for (let d = 0; d < 11; d++) {
+        const dt = d / 10;
+        const spineH = (11.0 + Math.sin(dt * Math.PI) * 15.5) * S;
+        const bx = bodyX + uOffX * dt - sinY * (8.6 * S);
+        const by = baseY + (22 + dt * 33) * SY;
+        const bz = bodyZ + uOffZ * dt - cosY * (8.6 * S);
+        // Tall central white-silver crystal spire
+        renderer.pushWedge(bx, by, bz, bodyYaw, -0.44, 0,
+          spineH * 0.25, spineH * 1.18, spineH * 0.42, 0.88, 0.96, 1.0, 1, crystalGlow * 0.96);
+        // Flanking paired side crystal serrations (tightened cleanly into torso ridge)
+        if (d > 0 && d < 10) {
+          for (const side of [-1, 1]) {
+            renderer.pushWedge(bx + rightX * (side * 3.8 * S) + sinY * (1.2 * S), by - 0.8 * SY, bz + rightZ * (side * 3.8 * S) + cosY * (1.2 * S),
+              bodyYaw + side * 0.12, -0.42, -side * 0.18,
+              spineH * 0.18, spineH * 0.76, spineH * 0.28, 0.68, 0.90, 1.0, 1, crystalGlow * 0.85);
+          }
+        }
       }
 
       // 6. Muscular clawed arms rooted firmly inside pectoral chest
@@ -265,27 +289,57 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // 7. Heisei dragon skull crowned with luminous golden crescent horns
+      // 7. Heisei dragon skull crowned with iconic 1994 golden-yellow multi-pronged brow crest, tusks & fiery orange eyes
       const hPitch = -roarAmt * 0.32 + walkPitch * 0.25;
       const nx = bodyX + uOffX + sinY * (4.5 * S), ny = baseY + 50.5 * SY, nz = bodyZ + uOffZ + cosY * (4.5 * S);
-      renderer.pushHiSphere(nx, ny, nz, 12.6 * S, 11.2 * SY, 13.0 * S, 0.12, 0.19, 0.28, 1, SKIN, bodyYaw);
+      renderer.pushHiSphere(nx, ny, nz, 12.6 * S, 11.2 * SY, 13.0 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw);
       const HS = S * 0.80;
       const hpCos = Math.cos(hPitch), hpSin = Math.sin(hPitch);
       const hFwdX = sinY * hpCos, hFwdY = -hpSin, hFwdZ = cosY * hpCos;
       const hUpX = sinY * hpSin, hUpY = hpCos, hUpZ = cosY * hpSin;
       const headX = nx + hFwdX * (4.2 * HS), headY = ny + 5.8 * HS, headZ = nz + hFwdZ * (4.2 * HS);
 
-      renderer.pushHiSphere(headX, headY, headZ, 10.2 * HS, 7.6 * HS, 14.5 * HS, 0.13, 0.20, 0.30, 1, SKIN, bodyYaw, hPitch, 0);
+      renderer.pushHiSphere(headX, headY, headZ, 10.2 * HS, 7.6 * HS, 14.5 * HS, 0.12, 0.18, 0.29, 1, SKIN, bodyYaw, hPitch, 0);
       renderer.pushSphere(headX + hFwdX * (8.0 * HS), headY + hFwdY * (8.0 * HS), headZ + hFwdZ * (8.0 * HS),
-        6.8 * HS, 4.8 * HS, 9.8 * HS, 0.13, 0.20, 0.30, 1, SKIN, bodyYaw, hPitch, 0);
-      // Iconic golden forehead crescent crown horns rooted in skull brow + piercing crimson eyes
+        6.8 * HS, 4.8 * HS, 9.8 * HS, 0.12, 0.18, 0.29, 1, SKIN, bodyYaw, hPitch, 0);
+
+      // Iconic 1994 5-Pronged Golden-Yellow Crown Crest fanning cleanly across skull forehead
+      const crownEm = Math.min(1, 0.62 + crystalGlow * 0.35);
+      const browX = headX + hFwdX * (3.0 * HS) + hUpX * (2.6 * HS);
+      const browY = headY + hFwdY * (3.0 * HS) + hUpY * (2.6 * HS);
+      const browZ = headZ + hFwdZ * (3.0 * HS) + hUpZ * (2.6 * HS);
+      // Warm amber crest root ridge embedded into skull
+      renderer.pushSphere(browX, browY - 0.6 * HS, browZ, 7.4 * HS, 2.4 * HS, 4.6 * HS, 0.96, 0.64, 0.10, 1, crownEm * 0.85, bodyYaw, hPitch, 0);
+      const crestProngs = [
+        { lat: 0,    roll: 0,     pitch: 0.36, w: 3.2, h: 11.2, col: [1.0, 0.88, 0.16] },
+        { lat: -2.2, roll: 0.34,  pitch: 0.28, w: 2.6, h: 12.6, col: [1.0, 0.82, 0.14] },
+        { lat: 2.2,  roll: -0.34, pitch: 0.28, w: 2.6, h: 12.6, col: [1.0, 0.82, 0.14] },
+        { lat: -4.1, roll: 0.68,  pitch: 0.16, w: 2.2, h: 9.8,  col: [1.0, 0.68, 0.10] },
+        { lat: 4.1,  roll: -0.68, pitch: 0.16, w: 2.2, h: 9.8,  col: [1.0, 0.68, 0.10] }
+      ];
+      for (const cp of crestProngs) {
+        renderer.pushWedge(
+          browX + rightX * (cp.lat * HS), browY, browZ + rightZ * (cp.lat * HS),
+          bodyYaw, hPitch + cp.pitch, cp.roll,
+          cp.w * HS, cp.h * HS, 3.0 * HS,
+          cp.col[0], cp.col[1], cp.col[2], 1, crownEm
+        );
+      }
+
+      // Piercing fiery orange eyes, sharp Biollante-style jaw tusks & pointed Heisei skull ears
       for (const side of [-1, 1]) {
-        renderer.pushClaw(headX + rightX * (side * 2.6 * HS) + hUpX * (2.2 * HS), headY + hUpY * (2.2 * HS), headZ + rightZ * (side * 2.6 * HS) + hUpZ * (2.2 * HS),
-          bodyYaw - side * 0.24, -0.35 + hPitch, -side * 0.48, 2.0 * HS, 11.5 * HS, 2.0 * HS, 1.0, 0.78, 0.22, 1, 0.45);
         renderer.pushSphere(headX + hFwdX * (6.2 * HS) + rightX * (side * 3.1 * HS) + hUpX * (1.5 * HS),
           headY + hFwdY * (6.2 * HS) + hUpY * (1.5 * HS),
           headZ + hFwdZ * (6.2 * HS) + rightZ * (side * 3.1 * HS) + hUpZ * (1.5 * HS),
-          1.5 * HS, 1.05 * HS, 1.6 * HS, 1.0, 0.18, 0.16, 1, 0.85, bodyYaw, hPitch, 0);
+          1.5 * HS, 1.05 * HS, 1.6 * HS, 1.0, 0.36, 0.08, 1, 0.88, bodyYaw, hPitch, 0);
+        renderer.pushClaw(headX + hFwdX * (7.2 * HS) + rightX * (side * 3.4 * HS) - hUpX * (1.8 * HS),
+          headY + hFwdY * (7.2 * HS) - hUpY * (1.8 * HS),
+          headZ + hFwdZ * (7.2 * HS) + rightZ * (side * 3.4 * HS) - hUpZ * (1.8 * HS),
+          bodyYaw + side * 0.18, 0.25 + hPitch, -side * 0.22, 0.9 * HS, 3.2 * HS, 0.9 * HS, 0.92, 0.90, 0.82, 1, 0);
+        renderer.pushWedge(headX - hFwdX * (4.2 * HS) + rightX * (side * 4.2 * HS) + hUpX * (2.6 * HS),
+          headY - hFwdY * (4.2 * HS) + hUpY * (2.6 * HS),
+          headZ - hFwdZ * (4.2 * HS) + rightZ * (side * 4.2 * HS) + hUpZ * (2.6 * HS),
+          bodyYaw, hPitch - 0.35, -side * 0.32, 1.4 * HS, 4.0 * HS, 2.0 * HS, 0.12, 0.18, 0.29, 1, SKIN);
       }
       const jawOpen = Math.max(0.24, beamRatio * 1.10, roarAmt * 1.05);
       renderer.pushSphere(headX + hFwdX * (5.8 * HS), headY - (2.4 + jawOpen * 2.8) * HS, headZ + hFwdZ * (5.8 * HS),
