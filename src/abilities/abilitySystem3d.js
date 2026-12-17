@@ -1157,7 +1157,11 @@ window.Kaiju3D.Abilities = (function () {
         }
       }
     } else if ((isShin && beam.shinStage === 'laser') || ability.beamStyle === 'laser') {
-      // Stage 3 / Coherent laser: keep the beam shaft completely solid and unbroken (impact sparks fire at beam end below)
+      // Stage 3 / Coherent laser: keep the beam shaft completely solid and unbroken;
+      // Shin Godzilla's razor-thin Purple Photon Ray carves glowing melted molten scars across buildings!
+      if (isShin && beam.shinStage === 'laser' && world.city && typeof world.city.carveMoltenScar3D === 'function') {
+        world.city.carveMoltenScar3D(sx, sy, sz, ex, ey, ez, ability.beamRadius ?? 15, dt, world.vfx);
+      }
     } else if (ability.beamStyle === 'sonic') {
       // Supersonic compression vapor puffs & shockwaves racing forward through the scream cone
       beam.sonicPulseTimer = (beam.sonicPulseTimer ?? 0) - dt;

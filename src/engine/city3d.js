@@ -289,6 +289,7 @@ window.Kaiju3D.City = (function () {
         explosive: false,
         hitFlash: 0,
         smokeTimer: 0,
+        moltenCuts: null,
         inDamagedList: false,
         destroyed: false,
         _qId: 0
@@ -357,6 +358,7 @@ window.Kaiju3D.City = (function () {
             explosive: Boolean(spec.explosive),
             hitFlash: 0,
             smokeTimer: 0,
+            moltenCuts: null,
             inDamagedList: false,
             destroyed: false,
             _qId: 0
@@ -477,11 +479,14 @@ window.Kaiju3D.City = (function () {
           c: i % 2 === 0 ? 0.24 : 0.16
         };
       }
+      const wasMolten = Boolean(building.moltenCuts && building.moltenCuts.length > 0);
       const rb = {
         cx: building.cx,
         cz: building.cz,
         w: building.w,
         d: building.d,
+        molten: wasMolten,
+        moltenHeat: wasMolten ? 1.0 : 0,
         chunks
       };
       this.rubble.push(rb);
@@ -546,6 +551,143 @@ window.Kaiju3D.City = (function () {
         }
       }
       return hits;
+    }
+
+    /**
+     * Carve glowing melted molten laser scars into every building Shin Godzilla's purple
+     * Photon Thermal Ray slices through or grazes over (facade cuts & rooftop trenches).
+     */
+    carveMoltenScar3D(ax, ay, az, bx, by, bz, radius, dt, vfx) {
+      const dx = bx - ax, dy = by - ay, dz = bz - az;
+      const pad = radius * 0.65;
+      const c0 = MathUtil.clamp(Math.floor((Math.min(ax, bx) - pad - 16) / this.cellSize), 0, this.gridCols - 1);
+      const c1 = MathUtil.clamp(Math.floor((Math.max(ax, bx) + pad + 16) / this.cellSize), 0, this.gridCols - 1);
+      const r0 = MathUtil.clamp(Math.floor((Math.min(az, bz) - pad - 16) / this.cellSize), 0, this.gridRows - 1);
+      const r1 = MathUtil.clamp(Math.floor((Math.max(az, bz) + pad + 16) / this.cellSize), 0, this.gridRows - 1);
+      const qId = ++this._queryStamp;
+      let carved = 0;
+
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const bList = this.grid[r * this.gridCols + c];
+          for (let i = 0; i < bList.length; i++) {
+            const b = bList[i];
+            if (b.destroyed || b._qId === qId) continue;
+            b._qId = qId;
+            const h = this.getCurrentHeight(b);
+
+            // Exact 3D ray-vs-AABB slab interval [tMin, tMax] clipped to beam segment [0, 1]
+            let tMin = 0.0;
+            let tMax = 1.0;
+            const minX = b.x - pad, maxX = b.x + b.w + pad;
+            const minY = -2,        maxY = h + pad;
+            const minZ = b.z - pad, maxZ = b.z + b.d + pad;
+
+            if (Math.abs(dx) < 1e-6) {
+              if (ax < minX || ax > maxX) continue;
+            } else {
+              let t1 = (minX - ax) / dx, t2 = (maxX - ax) / dx;
+              if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+              if (t1 > tMin) tMin = t1;
+              if (t2 < tMax) tMax = t2;
+              if (tMin > tMax) continue;
+            }
+            if (Math.abs(dy) < 1e-6) {
+              if (ay < minY || ay > maxY) continue;
+            } else {
+              let t1 = (minY - ay) / dy, t2 = (maxY - ay) / dy;
+              if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+              if (t1 > tMin) tMin = t1;
+              if (t2 < tMax) tMax = t2;
+              if (tMin > tMax) continue;
+            }
+            if (Math.abs(dz) < 1e-6) {
+              if (az < minZ || az > maxZ) continue;
+            } else {
+              let t1 = (minZ - az) / dz, t2 = (maxZ - az) / dz;
+              if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+              if (t1 > tMin) tMin = t1;
+              if (t2 < tMax) tMax = t2;
+              if (tMin > tMax) continue;
+            }
+
+            const p0x = MathUtil.clamp(ax + dx * tMin, b.x, b.x + b.w);
+            const p0y = ay + dy * tMin;
+            const p0z = MathUtil.clamp(az + dz * tMin, b.z, b.z + b.d);
+            const p1x = MathUtil.clamp(ax + dx * tMax, b.x, b.x + b.w);
+            const p1y = ay + dy * tMax;
+            const p1z = MathUtil.clamp(az + dz * tMax, b.z, b.z + b.d);
+
+            const midY = (p0y + p1y) * 0.5;
+            const isRoof = midY >= h - 6;
+            const yFrac = MathUtil.clamp(midY / Math.max(12, h), 0.10, 0.92);
+            const horizSpan = Math.max(12, Math.hypot(p1x - p0x, p1z - p0z));
+            const cutPitch = MathUtil.clamp((p1y - p0y) / horizSpan, -0.35, 0.35);
+
+            if (!b.moltenCuts) b.moltenCuts = [];
+            let existing = null;
+            for (let k = 0; k < b.moltenCuts.length; k++) {
+              const mc = b.moltenCuts[k];
+              if (mc.isRoof === isRoof && (isRoof || Math.abs(mc.yFrac - yFrac) * h < 16)) {
+                existing = mc;
+                break;
+              }
+            }
+
+            if (existing) {
+              existing.heat = 1.0;
+              existing.width = Math.min(5.8, existing.width + dt * 2.8);
+              existing.yFrac = existing.yFrac * 0.8 + yFrac * 0.2;
+              existing.p0x = p0x; existing.p0z = p0z;
+              existing.p1x = p1x; existing.p1z = p1z;
+            } else {
+              if (b.moltenCuts.length >= 3) b.moltenCuts.shift();
+              b.moltenCuts.push({
+                isRoof,
+                yFrac,
+                heat: 1.0,
+                width: 3.0,
+                pitch: cutPitch,
+                p0x, p0z,
+                p1x, p1z,
+                emberTimer: 0.08
+              });
+            }
+
+            if (!b.inDamagedList) {
+              b.inDamagedList = true;
+              this.damagedBuildings.push(b);
+            }
+
+            // Dripping molten orange-gold slag sparks falling down the freshly sliced facade
+            if (vfx && Math.random() < 0.55) {
+              const sY = isRoof ? h + 1.5 : MathUtil.clamp(midY, 6, h - 2);
+              const pickExit = Math.random() < 0.5;
+              const sx = pickExit ? p0x : p1x;
+              const sz = pickExit ? p0z : p1z;
+              vfx.spawnParticle({
+                x: sx + (Math.random() - 0.5) * 8,
+                y: sY,
+                z: sz + (Math.random() - 0.5) * 8,
+                vx: (Math.random() - 0.5) * 75,
+                vy: 25 + Math.random() * 55,
+                vz: (Math.random() - 0.5) * 75,
+                gravity: 320,
+                size: 4.2 + Math.random() * 3.8,
+                endSize: 1.0,
+                r: 1.0,
+                g: 0.46 + Math.random() * 0.34,
+                b: 0.08,
+                a: 0.96,
+                emissive: 1.0,
+                life: 0.42 + Math.random() * 0.26
+              });
+            }
+            carved++;
+          }
+        }
+      }
+      return carved;
     }
 
     damageInCone3D(ox, oy, oz, yaw, halfConeRad, range, verticalReach, damage, vfx, outHits = null) {
@@ -620,6 +762,40 @@ window.Kaiju3D.City = (function () {
           continue;
         }
         if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
+        // Cool glowing molten laser scars gradually from white-hot -> magma-orange -> permanent smoldering red embers
+        if (b.moltenCuts && b.moltenCuts.length > 0) {
+          const curH = this.getCurrentHeight(b);
+          for (let m = 0; m < b.moltenCuts.length; m++) {
+            const mc = b.moltenCuts[m];
+            if (mc.heat > 0.18) {
+              mc.heat = Math.max(0.18, mc.heat - dt * 0.048);
+            }
+            mc.emberTimer -= dt;
+            if (mc.emberTimer <= 0 && mc.heat > 0.22) {
+              mc.emberTimer = 0.22 + (1 - mc.heat) * 0.55 + Math.random() * 0.25;
+              const sy = mc.isRoof ? curH + 2 : MathUtil.clamp(curH * mc.yFrac, 5, curH - 2);
+              const ex = mc.p0x + (mc.p1x - mc.p0x) * Math.random();
+              const ez = mc.p0z + (mc.p1z - mc.p0z) * Math.random();
+              vfx.spawnParticle({
+                x: ex + (Math.random() - 0.5) * 6,
+                y: sy,
+                z: ez + (Math.random() - 0.5) * 6,
+                vx: (Math.random() - 0.5) * 18,
+                vy: -12 + Math.random() * 28,
+                vz: (Math.random() - 0.5) * 18,
+                gravity: 65,
+                size: 3.4 + mc.heat * 2.6,
+                endSize: 0.8,
+                r: 1.0,
+                g: 0.24 + mc.heat * 0.44,
+                b: 0.05,
+                a: 0.88,
+                emissive: 1.0,
+                life: 0.48 + Math.random() * 0.24
+              });
+            }
+          }
+        }
         if (b.hp < b.maxHp * 0.55) {
           b.smokeTimer -= dt;
           if (b.smokeTimer <= 0) {
@@ -699,10 +875,25 @@ window.Kaiju3D.City = (function () {
             const rb = rList[i];
             const dx = rb.cx - focusX, dz = rb.cz - focusZ;
             if (dx * dx + dz * dz > cullSq) continue;
-            renderer.pushBox(rb.cx, 0.5, rb.cz, rb.w, 1.0, rb.d, 0.10, 0.11, 0.14, 1, 0);
-            for (let j = 0; j < rb.chunks.length; j++) {
-              const c = rb.chunks[j];
-              renderer.pushBox(c.x, c.sy * 0.5, c.z, c.sx, c.sy, c.sz, c.c, c.c + 0.02, c.c + 0.05, 1, 0, c.rot);
+            if (rb.molten) {
+              // Collapsed skyscraper sliced by Shin Godzilla's laser glows with molten slag cracks
+              const glow = 0.38 + 0.16 * Math.sin(time * 3.8 + rb.cx);
+              renderer.pushBox(rb.cx, 0.55, rb.cz, rb.w, 1.1, rb.d, 0.09, 0.05, 0.05, 1, 0);
+              renderer.pushBox(rb.cx, 1.05, rb.cz, rb.w * 0.72, 0.9, rb.d * 0.36, 0.96, 0.26, 0.05, 1, glow, 0.32);
+              renderer.pushBox(rb.cx, 1.05, rb.cz, rb.w * 0.34, 0.9, rb.d * 0.68, 0.92, 0.22, 0.04, 1, glow * 0.9, -0.45);
+              for (let j = 0; j < rb.chunks.length; j++) {
+                const c = rb.chunks[j];
+                const isSlag = (j % 2 === 0);
+                renderer.pushBox(c.x, c.sy * 0.5, c.z, c.sx, c.sy, c.sz,
+                  isSlag ? 0.86 : c.c * 0.6, isSlag ? 0.22 : c.c * 0.45, isSlag ? 0.05 : c.c * 0.45,
+                  1, isSlag ? glow * 0.95 : 0, c.rot);
+              }
+            } else {
+              renderer.pushBox(rb.cx, 0.5, rb.cz, rb.w, 1.0, rb.d, 0.10, 0.11, 0.14, 1, 0);
+              for (let j = 0; j < rb.chunks.length; j++) {
+                const c = rb.chunks[j];
+                renderer.pushBox(c.x, c.sy * 0.5, c.z, c.sx, c.sy, c.sz, c.c, c.c + 0.02, c.c + 0.05, 1, 0, c.rot);
+              }
             }
           }
           const tList = this.treeGrid[cell];
@@ -731,6 +922,91 @@ window.Kaiju3D.City = (function () {
             if (dSq > cullSq) continue;
 
             this._renderBuilding3D(renderer, time, b, dSq <= windowCullSq, dSq <= detailCullSq);
+            if (b.moltenCuts && b.moltenCuts.length > 0) {
+              this._renderMoltenScars3D(renderer, time, b);
+            }
+          }
+        }
+      }
+    }
+
+    _renderMoltenScars3D(renderer, time, b) {
+      const h = b.curHeight;
+      const cuts = b.moltenCuts;
+      const isCyl = b.type === 'stadium' || (b.type === 'skyscraper' && b.variant === 1);
+      const pushGlow = renderer.pushGlowSphere ? renderer.pushGlowSphere.bind(renderer) : null;
+
+      for (let i = 0; i < cuts.length; i++) {
+        const mc = cuts[i];
+        const heat = mc.heat;
+        const pulse = 0.88 + 0.12 * Math.sin(time * 6.5 + b.cx * 0.08 + i * 2.1);
+
+        // Smooth thermal cooling palette: white-hot gold -> incandescent lava-orange -> smoldering crimson magma
+        const mR = 0.62 + heat * 0.38;
+        const mG = (0.08 + heat * 0.48) * pulse;
+        const mB = 0.03 + heat * heat * 0.14;
+        const mEm = Math.min(1.0, (0.34 + heat * 0.66) * pulse);
+
+        const coreH = mc.width;
+        const rimH = coreH + 2.4;
+        const hotH = coreH * 0.42;
+
+        if (mc.isRoof) {
+          // Blazing melted laser trench carved straight across the rooftop
+          const rdx = mc.p1x - mc.p0x, rdz = mc.p1z - mc.p0z;
+          const rLen = Math.max(Math.min(b.w, b.d) * 0.55, Math.hypot(rdx, rdz));
+          const rYaw = Math.atan2(rdx, rdz);
+          const rmx = (mc.p0x + mc.p1x) * 0.5;
+          const rmz = (mc.p0z + mc.p1z) * 0.5;
+          const ry = h + 2.6;
+          renderer.pushBox(rmx, ry, rmz, rimH * 1.15, 1.4, rLen, 0.07, 0.03, 0.03, 1, 0, rYaw);
+          renderer.pushBox(rmx, ry + 0.45, rmz, coreH * 0.92, 1.5, rLen * 0.96, mR, mG, mB, 1, mEm, rYaw);
+          if (heat > 0.30) {
+            renderer.pushBox(rmx, ry + 0.85, rmz, hotH * 0.85, 1.4, rLen * 0.90, 1.0, 0.92, 0.58, 1, 1.0, rYaw);
+          }
+          continue;
+        }
+
+        const scarY = MathUtil.clamp(h * mc.yFrac, 5.0, Math.max(5.5, h - 3.5));
+
+        if (isCyl) {
+          const baseRad = b.type === 'stadium'
+            ? Math.min(b.w, b.d) * 0.92
+            : Math.min(b.w, b.d) * 0.88 * (scarY > h * 0.72 ? 0.70 : 1.0);
+          const cyY = b.type === 'stadium' ? Math.min(scarY, h * 0.62) : scarY;
+          renderer.pushCylinder(b.cx, cyY, b.cz, 0, mc.pitch * 0.22, 0, baseRad * 1.035, rimH, baseRad * 1.035, 0.07, 0.03, 0.03, 1, 0);
+          renderer.pushCylinder(b.cx, cyY, b.cz, 0, mc.pitch * 0.22, 0, baseRad * 1.055, coreH, baseRad * 1.055, mR, mG, mB, 1, mEm);
+          if (heat > 0.30) {
+            renderer.pushCylinder(b.cx, cyY, b.cz, 0, mc.pitch * 0.22, 0, baseRad * 1.068, hotH, baseRad * 1.068, 1.0, 0.92, 0.58, 1, 1.0);
+          }
+        } else {
+          // Match exact facade width & offset for tiered setbacks, commercial blocks, and landmarks
+          let fw = b.w, fd = b.d, fx = b.cx;
+          if (b.type === 'skyscraper' && b.variant === 2) {
+            const tierScale = scarY > h * 0.82 ? 0.48 : scarY > h * 0.52 ? 0.76 : 1.0;
+            fw *= tierScale; fd *= tierScale;
+          } else if (b.type === 'commercial' && scarY > h * 0.32) {
+            fx += (b.variant === 1 ? -1 : b.variant === 2 ? 1 : 0) * b.w * 0.08;
+            fw *= 0.78; fd *= 0.78;
+          } else if (b.type === 'landmark') {
+            const tierScale = scarY > h * 0.72 ? 0.22 : scarY > h * 0.40 ? 0.46 : 0.82;
+            fw *= tierScale; fd *= tierScale;
+          }
+
+          // Charred melted slag rim -> glowing magma wound -> white-hot freshly cut laser core
+          renderer.pushBox(fx, scarY, b.cz, fw + 2.0, rimH, fd + 2.0, 0.07, 0.03, 0.03, 1, 0);
+          renderer.pushBox(fx, scarY, b.cz, fw + 2.7, coreH, fd + 2.7, mR, mG, mB, 1, mEm);
+          if (heat > 0.30) {
+            renderer.pushBox(fx, scarY, b.cz, fw + 3.2, hotH, fd + 3.2, 1.0, 0.92, 0.58, 1, 1.0);
+          }
+        }
+
+        // Blazing molten entry/exit gouge blisters + heat aura right where the laser pierced the facade
+        if (heat > 0.28) {
+          const gSize = (4.8 + heat * 3.8) * pulse;
+          renderer.pushSphere(mc.p0x, scarY, mc.p0z, gSize, gSize * 0.85, gSize, 1.0, 0.65 + heat * 0.28, 0.14, 1, 1.0);
+          if (pushGlow && heat > 0.45) {
+            pushGlow(mc.p0x, scarY, mc.p0z, gSize * 2.4, gSize * 1.8, gSize * 2.4, 1.0, 0.42, 0.06, 0.42 * heat, 2.0);
           }
         }
       }
