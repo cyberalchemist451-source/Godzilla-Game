@@ -112,23 +112,24 @@ window.Kaiju3D = window.Kaiju3D || {};
     );
   }
 
-  function drawBatWing(renderer, shoulderX, shoulderY, shoulderZ, hipX, hipY, hipZ, bodyYaw, side, wingPhase, flyBlend, wingSweepYaw, wingRaise, time) {
+  function drawBatWing(renderer, shoulderX, shoulderY, shoulderZ, hipX, hipY, hipZ, bodyYaw, side, wingPhase, flyBlend, wingSweepYaw, wingRaise, time, galeBeat = 0, galeAmt = 0) {
     // Articulated dragon wing with true rotational shoulder/elbow/wrist flap & traveling wingtip wave
     const sinY = Math.sin(bodyYaw);
     const cosY = Math.cos(bodyYaw);
     const rightX = cosY;
     const rightZ = -sinY;
 
-    const stroke = flyBlend;
-    const armBeat = Math.sin(wingPhase);
-    const wristBeat = Math.sin(wingPhase - 0.52);
-    const tipBeat = Math.sin(wingPhase - 0.96);
+    const stroke = Math.max(flyBlend, galeAmt);
+    const phaseBeat = Math.sin(wingPhase);
+    const armBeat = phaseBeat * (1 - galeAmt) + galeBeat * galeAmt;
+    const wristBeat = Math.sin(wingPhase - 0.52) * (1 - galeAmt) + galeBeat * galeAmt * 0.92;
+    const tipBeat = Math.sin(wingPhase - 0.96) * (1 - galeAmt) + galeBeat * galeAmt * 1.05;
 
     // Upstroke folds inward & sweeps forward; power downstroke spreads wide & pushes air aft
-    const foldAmt = stroke * Math.max(0, Math.cos(wingPhase - 0.25));
-    const thrustAmt = stroke * Math.max(0, -Math.cos(wingPhase - 0.25));
-    const spanScale = 1.0 - 0.16 * foldAmt + 0.08 * thrustAmt;
-    const forwardBias = wingSweepYaw * 14 * S + (foldAmt * 7.5 - thrustAmt * 8.5) * S;
+    const foldAmt = stroke * Math.max(0, Math.cos(wingPhase - 0.25)) * (1 - galeAmt * 0.7);
+    const thrustAmt = stroke * (Math.max(0, -Math.cos(wingPhase - 0.25)) * (1 - galeAmt * 0.5) + galeAmt * Math.max(0, -galeBeat));
+    const spanScale = 1.0 - 0.16 * foldAmt + 0.10 * thrustAmt + galeAmt * 0.10;
+    const forwardBias = wingSweepYaw * 16 * S + (foldAmt * 7.5 - thrustAmt * 8.5) * S;
 
     const idleBreath = (1 - stroke) * Math.sin(time * 2.2) * 0.045;
     const rawElv1 = (0.34 + wingRaise * 0.42) * (1 - stroke * 0.48) + idleBreath + stroke * (0.20 + armBeat * 0.56);
@@ -455,20 +456,20 @@ window.Kaiju3D = window.Kaiju3D || {};
         glowRgb: [1.0, 0.80, 0.16]
       },
       sweep: {
-        kind: 'sweep',
+        kind: 'wingGale',
         key: 'T',
         id: 'hurricane-gale',
         name: 'Wing Gale',
-        description: 'Beat the colossal golden wings and twin spiked tails to unleash a building-crushing hurricane shockwave.',
+        description: 'Beat the colossal golden wings in a titanic downstroke to unleash a building-crushing hurricane shockwave.',
         cooldown: 1.8,
         energyCost: 18,
-        animDuration: 0.52,
-        arcRadians: Math.PI * 1.65,
-        range: 270,
-        verticalReach: 215,
-        damage: 155,
-        shake: 10.5,
-        glowRgb: [1.0, 0.82, 0.22]
+        animDuration: 0.62,
+        arcRadians: Math.PI * 1.45,
+        range: 295,
+        verticalReach: 230,
+        damage: 165,
+        shake: 11.0,
+        glowRgb: [1.0, 0.84, 0.25]
       },
       melee: {
         kind: 'melee',
@@ -513,9 +514,27 @@ window.Kaiju3D = window.Kaiju3D || {};
       const beamBrace = beamBraceRaw * beamBraceRaw * (3 - 2 * beamBraceRaw);
       const mouthCharge = beamRatio > 0.005 ? (beamFiring ? 1 : Math.max(0, Math.min(1, (beamRatio - 0.55) * 2.5))) : roarAmt * 0.25;
 
-      const sweepAmt = kaiju.tailWhipTimer > 0
-        ? Math.sin((1 - kaiju.tailWhipTimer / (kaiju.def.abilities.sweep?.animDuration || 0.52)) * Math.PI)
-        : 0;
+      let galeAmt = 0;
+      let galeBeat = 0;
+      let galeUp = 0;
+      let galeForwardSweep = 0;
+      if (kaiju.wingGaleTimer > 0) {
+        const gDur = kaiju.wingGaleDuration || kaiju.def.abilities.sweep?.animDuration || 0.62;
+        const gp = Math.max(0, Math.min(1, 1 - kaiju.wingGaleTimer / gDur));
+        galeAmt = Math.sin(gp * Math.PI);
+        if (gp < 0.28) {
+          const u = Math.sin((gp / 0.28) * Math.PI * 0.5);
+          galeUp = u;
+          galeBeat = u * 1.10;
+          galeForwardSweep = -u * 0.40;
+        } else {
+          const dp = (gp - 0.28) / 0.72;
+          const slam = Math.sin(Math.min(1, dp * 1.65) * Math.PI * 0.5) * (1 - dp * 0.35);
+          galeUp = Math.max(0, 1 - dp * 3.5);
+          galeBeat = 1.10 * Math.max(0, 1 - dp * 4.2) - 1.20 * slam;
+          galeForwardSweep = Math.sin(dp * Math.PI) * 1.35;
+        }
+      }
 
       // Alternating single-head bite lunge envelope (active head whips dramatically forward; idle heads pull visibly back)
       let biteLunge = 0;
@@ -548,7 +567,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const flightBob = flyBlend * (-Math.cos(kaiju.wingPhase - 0.35)) * 2.1 * S;
       const verticalHeave = (((1 - strikeSettle * 2.0) * 2.0 - 0.2) * walkInt - beamBrace * 2.0 - sprintInt * 1.5) * S + flightBob;
       const walkRoll = stride * 0.052 * (1 - beamBrace * 0.4);
-      const walkPitch = strikeSettle * 0.04 * walkInt + sprintInt * 0.24 - beamGather * 0.08 + beamBrace * 0.14 + flyBlend * 0.22;
+      const walkPitch = strikeSettle * 0.04 * walkInt + sprintInt * 0.24 - beamGather * 0.08 + beamBrace * 0.14 + flyBlend * 0.22 - galeUp * 0.14 + Math.max(0, galeForwardSweep) * 0.12;
       const walkTwist = -stride * 0.075 * (1 - beamBrace * 0.5);
 
       const bodyYaw = kaiju.yaw + walkTwist;
@@ -639,8 +658,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // 5. Colossal Articulated Golden Wings
-      const wingRaise = Math.max(roarAmt * 0.9, beamGather * 0.7, beamBrace * 0.85, flyBlend * 0.45);
-      const wingSweepYaw = sweepAmt * 0.72 + beamBrace * 0.25 + roarAmt * 0.35;
+      const wingRaise = Math.max(roarAmt * 0.9, beamGather * 0.7, beamBrace * 0.85, flyBlend * 0.45, galeUp * 0.95);
+      const wingSweepYaw = galeForwardSweep + beamBrace * 0.25 + roarAmt * 0.35;
       for (const side of SIDE_PAIR) {
         drawBatWing(
           renderer,
@@ -650,7 +669,8 @@ window.Kaiju3D = window.Kaiju3D || {};
           bodyX + rightX * (side * 8.5 * S) - sinY * (3.5 * S),
           baseY + 21.5 * SY,
           bodyZ + rightZ * (side * 8.5 * S) - cosY * (3.5 * S),
-          bodyYaw, side, kaiju.wingPhase, flyBlend, wingSweepYaw, wingRaise, time
+          bodyYaw, side, kaiju.wingPhase, flyBlend, wingSweepYaw, wingRaise, time,
+          galeBeat, Math.min(1, galeAmt * 1.45)
         );
       }
 

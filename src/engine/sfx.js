@@ -1606,6 +1606,56 @@ window.Kaiju3D.SFX = (function () {
       sub.stop(now + 0.26);
     }
 
+    playWingGale() {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      this._duckMusic(0.45, 0.72, 0.42);
+
+      // Upstroke intake sweep + massive twin-wing downstroke thunderclap at +0.16s
+      const intakeSrc = ctx.createBufferSource();
+      intakeSrc.buffer = this.noiseBuffer;
+      const intakeBp = ctx.createBiquadFilter();
+      intakeBp.type = 'bandpass';
+      intakeBp.frequency.setValueAtTime(160, now);
+      intakeBp.frequency.exponentialRampToValueAtTime(360, now + 0.16);
+      intakeBp.Q.value = 1.0;
+      const intakeGain = ctx.createGain();
+      intakeGain.gain.setValueAtTime(0.01, now);
+      intakeGain.gain.linearRampToValueAtTime(0.11, now + 0.13);
+      intakeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      intakeSrc.connect(intakeBp); intakeBp.connect(intakeGain); intakeGain.connect(out);
+      intakeSrc.start(now, Math.random() * 0.4, 0.24);
+
+      const slamAt = now + 0.15;
+      const galeSrc = ctx.createBufferSource();
+      galeSrc.buffer = this.noiseBuffer;
+      const galeLp = ctx.createBiquadFilter();
+      galeLp.type = 'lowpass';
+      galeLp.frequency.setValueAtTime(640, slamAt);
+      galeLp.frequency.exponentialRampToValueAtTime(145, slamAt + 0.56);
+      const galeGain = ctx.createGain();
+      galeGain.gain.setValueAtTime(0.001, slamAt);
+      galeGain.gain.linearRampToValueAtTime(0.24, slamAt + 0.04);
+      galeGain.gain.exponentialRampToValueAtTime(0.001, slamAt + 0.58);
+      galeSrc.connect(galeLp); galeLp.connect(galeGain); galeGain.connect(out);
+      if (this.sfxHallSend) galeGain.connect(this.sfxHallSend);
+      galeSrc.start(slamAt, Math.random() * 0.5, 0.60);
+
+      const sub = ctx.createOscillator();
+      const sGain = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(76, slamAt);
+      sub.frequency.exponentialRampToValueAtTime(22, slamAt + 0.34);
+      sGain.gain.setValueAtTime(0.001, slamAt);
+      sGain.gain.linearRampToValueAtTime(0.24, slamAt + 0.015);
+      sGain.gain.exponentialRampToValueAtTime(0.001, slamAt + 0.36);
+      sub.connect(sGain); sGain.connect(out);
+      sub.start(slamAt);
+      sub.stop(slamAt + 0.38);
+    }
+
     playLevitation(ascending = true) {
       if (!this.isReady()) return;
       const ctx = this.ctx;

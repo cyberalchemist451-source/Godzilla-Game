@@ -54,6 +54,8 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.sprintIntensity = 0;
       this.simTime = 0;
       this.tailWhipTimer = 0;
+      this.wingGaleTimer = 0;
+      this.wingGaleDuration = 0.62;
       this.tailSide = 1;
       this.clawTimer = 0;
       this.clawDuration = 0.44;
@@ -69,6 +71,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.activeDorsalRays = null;
       this.activeWeaponsSalvo = null;
       this.activeCrystalEruption = null;
+      this.activeWingGale = null;
       this.beamChargeRatio = 0;
       this.beamFiring = false;
       this.mouthPos = {
@@ -173,6 +176,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
         this.energy = Math.min(this.maxEnergy, this.energy + (this.def.stats.energyRegen ?? 15) * dt);
       }
       if (this.tailWhipTimer > 0) this.tailWhipTimer = Math.max(0, this.tailWhipTimer - dt);
+      if (this.wingGaleTimer > 0) this.wingGaleTimer = Math.max(0, this.wingGaleTimer - dt);
       if (this.clawTimer > 0) {
         this.clawTimer = Math.max(0, this.clawTimer - dt);
         if (this.meleeTargetYaw !== null) {

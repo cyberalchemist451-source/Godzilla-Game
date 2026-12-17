@@ -288,6 +288,72 @@ window.Kaiju3D.Abilities = (function () {
       return;
     }
 
+    if (ability.kind === 'wingGale') {
+      const originYaw = kaiju.yaw;
+      const halfArc = (ability.arcRadians ?? Math.PI * 1.45) * 0.5;
+      const range = ability.range ?? 295;
+      const vReach = ability.verticalReach ?? 230;
+      const damage = ability.damage ?? 165;
+      const duration = ability.animDuration ?? 0.62;
+      const gc = ability.glowRgb ?? [1.0, 0.84, 0.25];
+
+      kaiju.wingGaleDuration = duration;
+      kaiju.wingGaleTimer = duration;
+      vfx.addShake(ability.shake ?? 11.0, 0.38);
+      if (world.sfx && typeof world.sfx.playWingGale === 'function') {
+        world.sfx.playWingGale();
+      } else if (world.sfx && typeof world.sfx.playWingFlap === 'function') {
+        world.sfx.playWingFlap(1.35);
+      }
+
+      const fwdX = Math.sin(originYaw);
+      const fwdZ = Math.cos(originYaw);
+      const rightX = fwdZ;
+      const rightZ = -fwdX;
+      vfx.spawnShockwave(kaiju.x, kaiju.y + 34, kaiju.z, range * 0.65, gc[0], gc[1], gc[2], 0.36);
+      city.damageInCone3D(kaiju.x, kaiju.y, kaiju.z, originYaw, halfArc, range, vReach, damage * 0.55, vfx);
+      if (world.military) {
+        world.military.destroyInCone3D(kaiju.x, kaiju.y + 48, kaiju.z, originYaw, halfArc, range + 35, vReach, world);
+        world.military.destroyInRadius3D(kaiju.x, kaiju.y + 42, kaiju.z, range * 0.45, vReach, world);
+      }
+
+      // Swirling wing-draft vortex wisps rising around both colossal golden wings
+      for (let i = 0; i < 16; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const spread = (Math.random() - 0.5) * halfArc * 1.4;
+        const ang = originYaw + spread;
+        const spd = 210 + Math.random() * 190;
+        vfx.spawnParticle({
+          x: kaiju.x + rightX * (side * (35 + Math.random() * 48)) + fwdX * 14,
+          y: kaiju.y + 42 + Math.random() * 45,
+          z: kaiju.z + rightZ * (side * (35 + Math.random() * 48)) + fwdZ * 14,
+          vx: Math.sin(ang) * spd + rightX * (side * 65),
+          vy: -12 + Math.random() * 65,
+          vz: Math.cos(ang) * spd + rightZ * (side * 65),
+          gravity: -18,
+          size: 10 + Math.random() * 8,
+          endSize: 28,
+          r: gc[0], g: gc[1], b: 0.65,
+          a: 0.58,
+          emissive: 0.45,
+          life: 0.44 + Math.random() * 0.22
+        });
+      }
+
+      kaiju.activeWingGale = {
+        elapsed: 0,
+        duration,
+        slammed: false,
+        originYaw,
+        halfArc,
+        range,
+        verticalReach: vReach,
+        damage,
+        gc
+      };
+      return;
+    }
+
     if (ability.kind === 'sweep') {
       const originYaw = kaiju.yaw + Math.PI;
       const halfArc = (ability.arcRadians ?? Math.PI * 1.45) * 0.5;
@@ -543,6 +609,47 @@ window.Kaiju3D.Abilities = (function () {
       }
       if (ce.elapsed >= ce.duration) {
         kaiju.activeCrystalEruption = null;
+      }
+    }
+
+    if (kaiju.activeWingGale) {
+      const wg = kaiju.activeWingGale;
+      wg.elapsed += dt;
+      if (!wg.slammed && wg.elapsed >= 0.17) {
+        wg.slammed = true;
+        const fx = Math.sin(kaiju.yaw);
+        const fz = Math.cos(kaiju.yaw);
+        const cx = kaiju.x + fx * 54;
+        const cz = kaiju.z + fz * 54;
+        world.vfx.addShake(8.5, 0.28);
+        world.vfx.spawnShockwave(cx, kaiju.y + 38, cz, wg.range * 1.05, wg.gc[0], wg.gc[1], wg.gc[2], 0.48);
+        world.vfx.spawnShockwave(kaiju.x, kaiju.y + 12, kaiju.z, wg.range * 0.92, 0.96, 0.92, 0.72, 0.36);
+        world.city.damageInCone3D(kaiju.x, kaiju.y, kaiju.z, kaiju.yaw, wg.halfArc, wg.range, wg.verticalReach, wg.damage * 0.50, world.vfx);
+        if (world.military) {
+          world.military.destroyInCone3D(kaiju.x, kaiju.y + 46, kaiju.z, kaiju.yaw, wg.halfArc, wg.range + 45, wg.verticalReach, world);
+        }
+        for (let i = 0; i < 20; i++) {
+          const ang = kaiju.yaw + (Math.random() - 0.5) * wg.halfArc * 1.5;
+          const spd = 290 + Math.random() * 240;
+          world.vfx.spawnParticle({
+            x: cx + (Math.random() - 0.5) * 70,
+            y: kaiju.y + 14 + Math.random() * 48,
+            z: cz + (Math.random() - 0.5) * 70,
+            vx: Math.sin(ang) * spd,
+            vy: 15 + Math.random() * 65,
+            vz: Math.cos(ang) * spd,
+            gravity: -12,
+            size: 13 + Math.random() * 10,
+            endSize: 34,
+            r: wg.gc[0], g: wg.gc[1], b: 0.75,
+            a: 0.62,
+            emissive: 0.35,
+            life: 0.46 + Math.random() * 0.22
+          });
+        }
+      }
+      if (wg.elapsed >= wg.duration) {
+        kaiju.activeWingGale = null;
       }
     }
   }
