@@ -12,6 +12,8 @@ window.Kaiju3D.Abilities = (function () {
     }
 
     if (ability.kind === 'beam') {
+      kaiju.beamReleaseTimer = 0;
+      kaiju.beamReleaseStart = 0;
       const idleSinceBeam = kaiju.simTime - (kaiju.lastBeamEndedAt ?? -999);
       const isEscalating = Boolean(ability.escalatingCooldown && idleSinceBeam >= ability.escalatingCooldown);
       const fireDuration = isEscalating
@@ -637,9 +639,13 @@ window.Kaiju3D.Abilities = (function () {
     if (kaiju.activeBeam) {
       kaiju.cooldowns[kaiju.activeBeam.slotKey] = ability.cooldown ?? 1.0;
     }
+    const releaseStart = kaiju.beamFiring ? 1.0 : (kaiju.beamChargeRatio || 0);
     kaiju.activeBeam = null;
-    kaiju.beamChargeRatio = 0;
     kaiju.beamFiring = false;
+    kaiju.beamReleaseDuration = 0.68;
+    kaiju.beamReleaseStart = releaseStart;
+    kaiju.beamReleaseTimer = releaseStart > 0.02 ? kaiju.beamReleaseDuration : 0;
+    kaiju.beamChargeRatio = releaseStart > 0.02 ? releaseStart : 0;
     if (world.sfx && typeof world.sfx.stopBeamAudio === 'function') {
       world.sfx.stopBeamAudio(0.09);
     }

@@ -509,10 +509,11 @@ window.Kaiju3D = window.Kaiju3D || {};
         : 0;
       const beamRatio = kaiju.beamChargeRatio || 0;
       const beamFiring = Boolean(kaiju.beamFiring);
-      const beamGather = (beamRatio > 0.005 && !beamFiring) ? Math.sin(Math.min(1, beamRatio / 0.68) * Math.PI) : 0;
-      const beamBraceRaw = beamFiring ? 1.0 : (beamRatio > 0.58 ? Math.min(1, (beamRatio - 0.58) / 0.36) : 0);
+      const beamRecovering = Boolean(kaiju.beamReleaseTimer > 0 && !kaiju.activeBeam);
+      const beamGather = (beamRatio > 0.005 && !beamFiring && !beamRecovering) ? Math.sin(Math.min(1, beamRatio / 0.68) * Math.PI) : 0;
+      const beamBraceRaw = beamFiring ? 1.0 : beamRecovering ? beamRatio : (beamRatio > 0.58 ? Math.min(1, (beamRatio - 0.58) / 0.36) : 0);
       const beamBrace = beamBraceRaw * beamBraceRaw * (3 - 2 * beamBraceRaw);
-      const mouthCharge = beamRatio > 0.005 ? (beamFiring ? 1 : Math.max(0, Math.min(1, (beamRatio - 0.55) * 2.5))) : roarAmt * 0.25;
+      const mouthCharge = beamRatio > 0.005 ? (beamFiring ? 1 : beamRecovering ? Math.max(0, (beamRatio - 0.15) / 0.85) : Math.max(0, Math.min(1, (beamRatio - 0.55) * 2.5))) : roarAmt * 0.25;
 
       let galeAmt = 0;
       let galeBeat = 0;

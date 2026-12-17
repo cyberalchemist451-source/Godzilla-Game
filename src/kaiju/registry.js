@@ -79,6 +79,9 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.activeWingGale = null;
       this.beamChargeRatio = 0;
       this.beamFiring = false;
+      this.beamReleaseTimer = 0;
+      this.beamReleaseDuration = 0.68;
+      this.beamReleaseStart = 0;
       this.mouthPos = {
         x: x + Math.sin(this.yaw) * (this.radius * 0.9),
         y: def.stats.mouthHeight ?? 100,
@@ -303,6 +306,15 @@ window.Kaiju3D.KaijuRegistry = (function () {
 
       if (this.activeBeam) {
         window.Kaiju3D.Abilities.runAbility(this, this.activeBeam.slotKey, this.activeBeam.ability, world, dt, input);
+      } else if (this.beamReleaseTimer > 0) {
+        this.beamReleaseTimer = Math.max(0, this.beamReleaseTimer - dt);
+        const t = this.beamReleaseTimer / (this.beamReleaseDuration || 0.68);
+        const smooth = t * t * (3 - 2 * t);
+        this.beamChargeRatio = (this.beamReleaseStart || 0) * smooth;
+        if (this.beamReleaseTimer === 0) {
+          this.beamChargeRatio = 0;
+          this.beamReleaseStart = 0;
+        }
       }
       if (window.Kaiju3D.Abilities.updateSpecialAbilities3D) {
         window.Kaiju3D.Abilities.updateSpecialAbilities3D(this, world, dt);

@@ -308,21 +308,24 @@ window.Kaiju3D = window.Kaiju3D || {};
         : 0;
       const beamRatio = kaiju.beamChargeRatio || 0;
       const beamFiring = Boolean(kaiju.beamFiring);
+      const beamRecovering = Boolean(kaiju.beamReleaseTimer > 0 && !kaiju.activeBeam);
       const mouthCharge = beamRatio > 0.005
-        ? (beamFiring ? 1 : Math.max(0, Math.min(1, (beamRatio * 1.14 - 0.80) * 5.0)))
+        ? (beamFiring ? 1 : beamRecovering ? Math.max(0, (beamRatio - 0.15) / 0.85) : Math.max(0, Math.min(1, (beamRatio * 1.14 - 0.80) * 5.0)))
         : roarAmt * 0.22;
       const walkInt = kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0);
       const rawStride = Math.sin(kaiju.walkPhase);
       const swingVel = Math.cos(kaiju.walkPhase);
       const stride = rawStride * walkInt;
 
-      // Dramatic 2-stage Atomic Breath pose: coiled inhale gather -> leaning forward arms-spread battle stance
-      const beamGather = (beamRatio > 0.005 && !beamFiring)
+      // Dramatic 2-stage Atomic Breath pose: coiled inhale gather -> leaning forward arms-spread battle stance -> smooth post-breath relax
+      const beamGather = (beamRatio > 0.005 && !beamFiring && !beamRecovering)
         ? Math.sin(Math.min(1, beamRatio / 0.72) * Math.PI)
         : 0;
       const beamBraceRaw = beamFiring
         ? 1.0
-        : (beamRatio > 0.60 ? Math.min(1, (beamRatio - 0.60) / 0.36) : 0);
+        : beamRecovering
+          ? beamRatio
+          : (beamRatio > 0.60 ? Math.min(1, (beamRatio - 0.60) / 0.36) : 0);
       const beamBrace = beamBraceRaw * beamBraceRaw * (3 - 2 * beamBraceRaw);
 
       // Dynamic 360° tail-spin stance: coil low into a smooth sweeping pivot

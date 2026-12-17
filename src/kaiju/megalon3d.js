@@ -136,8 +136,9 @@ window.Kaiju3D = window.Kaiju3D || {};
         : 0;
       const beamRatio = kaiju.beamChargeRatio || 0;
       const beamFiring = Boolean(kaiju.beamFiring);
-      const beamGather = (beamRatio > 0.005 && !beamFiring) ? Math.sin(Math.min(1, beamRatio / 0.68) * Math.PI) : 0;
-      const beamBrace = beamFiring ? 1.0 : (beamRatio > 0.58 ? Math.min(1, (beamRatio - 0.58) / 0.36) : 0);
+      const beamRecovering = Boolean(kaiju.beamReleaseTimer > 0 && !kaiju.activeBeam);
+      const beamGather = (beamRatio > 0.005 && !beamFiring && !beamRecovering) ? Math.sin(Math.min(1, beamRatio / 0.68) * Math.PI) : 0;
+      const beamBrace = beamFiring ? 1.0 : beamRecovering ? beamRatio : (beamRatio > 0.58 ? Math.min(1, (beamRatio - 0.58) / 0.36) : 0);
       const quakeAmt = kaiju.quakeTimer > 0
         ? Math.sin((1 - kaiju.quakeTimer / 0.58) * Math.PI)
         : 0;
