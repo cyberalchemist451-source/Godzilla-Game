@@ -288,6 +288,53 @@ window.Kaiju3D.Abilities = (function () {
       return;
     }
 
+    if (ability.kind === 'seismicQuake') {
+      const range = ability.range ?? 285;
+      const vReach = ability.verticalReach ?? 220;
+      const damage = ability.damage ?? 190;
+      const duration = ability.animDuration ?? 0.58;
+      const gc = ability.glowRgb ?? [1.0, 0.55, 0.12];
+
+      kaiju.quakeTimer = duration;
+      vfx.addShake(ability.shake ?? 11.8, 0.48);
+      if (world.sfx && typeof world.sfx.playCrystalEruption === 'function') {
+        world.sfx.playCrystalEruption();
+      } else if (world.sfx && typeof world.sfx.playExplosion === 'function') {
+        world.sfx.playExplosion(1.4);
+      }
+
+      vfx.spawnShockwave(kaiju.x, 10, kaiju.z, range * 0.65, gc[0], gc[1], gc[2], 0.46);
+      vfx.spawnShockwave(kaiju.x, 18, kaiju.z, range, 0.92, 0.34, 0.10, 0.56);
+      vfx.spawnRubbleBurst(kaiju.x, 16, kaiju.z, 18, 0.44, 0.28, 0.16);
+      city.damageInCone3D(kaiju.x, 0, kaiju.z, 0, Math.PI, range, vReach, damage, vfx);
+      if (world.military) {
+        world.military.destroyInRadius3D(kaiju.x, 40, kaiju.z, range, vReach, world);
+      }
+      for (let i = 0; i < 20; i++) {
+        const ang = (i / 20) * Math.PI * 2 + Math.random() * 0.2;
+        const spd = 160 + Math.random() * 190;
+        vfx.spawnParticle({
+          x: kaiju.x + Math.sin(ang) * 32,
+          y: 8,
+          z: kaiju.z + Math.cos(ang) * 32,
+          vx: Math.sin(ang) * spd,
+          vy: 140 + Math.random() * 150,
+          vz: Math.cos(ang) * spd,
+          gravity: 340,
+          size: 8 + Math.random() * 5,
+          endSize: 2,
+          r: i % 2 === 0 ? gc[0] : 0.44,
+          g: i % 2 === 0 ? gc[1] : 0.30,
+          b: i % 2 === 0 ? gc[2] : 0.18,
+          a: 0.95,
+          emissive: i % 2 === 0 ? 0.75 : 0,
+          life: 0.48 + Math.random() * 0.25,
+          shape: 'box'
+        });
+      }
+      return;
+    }
+
     if (ability.kind === 'wingGale') {
       const originYaw = kaiju.yaw;
       const halfArc = (ability.arcRadians ?? Math.PI * 1.45) * 0.5;

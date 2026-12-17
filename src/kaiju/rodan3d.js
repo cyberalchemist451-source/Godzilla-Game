@@ -29,13 +29,14 @@ window.Kaiju3D = window.Kaiju3D || {};
       flySpeedMultiplier: 1.72
     },
     stats: {
+      weightClass: 'light',
       speed: 66,
       sprintSpeedMultiplier: 1.88,
       sprintCadenceMultiplier: 1.50,
-      sprintStompDpsMultiplier: 3.1,
-      ramImpactDamage: 180,
-      ramImpactCooldown: 0.32,
-      ramShake: 6.2,
+      sprintStompDpsMultiplier: 1.8,
+      ramImpactDamage: 42,
+      ramImpactCooldown: 0.36,
+      ramShake: 2.8,
       walkCadence: 3.2,
       radius: 52,
       height: 152,
@@ -44,7 +45,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       meleeHeight: 105,
       maxEnergy: 200,
       energyRegen: 17,
-      stompDps: 98,
+      stompDps: 18,
       footstepShake: 3.8,
       footstepShakeDuration: 0.22,
       tailSegments: 10,
@@ -139,7 +140,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         ? Math.sin((1 - kaiju.tailWhipTimer / (kaiju.def.abilities.sweep?.animDuration || 0.46)) * Math.PI)
         : 0;
 
-      const flyBlend = Math.min(1, kaiju.y / 42);
+      const flyBlend = kaiju.perchedBuilding ? (kaiju.wingFlapIntensity || 0) : Math.min(1, kaiju.y / 42);
       const grounded = 1 - flyBlend;
       const walkInt = (kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0)) * grounded;
       const rawStride = Math.sin(kaiju.walkPhase);
@@ -160,8 +161,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       const bodyZ = kaiju.z + rightZ * lateralSway;
       const baseY = kaiju.y + verticalHeave;
 
-      const shadowScale = Math.max(0.38, 1 - kaiju.y / 380);
-      renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 50 * S * shadowScale, 0.3, 50 * S * shadowScale, 0.03, 0.04, 0.06, 0.42 * shadowScale, 0);
+      const shadowScale = kaiju.perchedBuilding ? 0.92 : Math.max(0.38, 1 - kaiju.y / 380);
+      const shadowY = (kaiju.perchedBuilding && !kaiju.isFlying ? kaiju.y : 0) + 0.45;
+      renderer.pushCylinder(bodyX, shadowY, bodyZ, 0, 0, 0, 50 * S * shadowScale, 0.3, 50 * S * shadowScale, 0.03, 0.04, 0.06, 0.42 * shadowScale, 0);
 
       // 1. Rudder tail anchored seamlessly into pelvis (uses seg.y + heave, never double kaiju.y!)
       Wings.drawTailChain(renderer, kaiju, {

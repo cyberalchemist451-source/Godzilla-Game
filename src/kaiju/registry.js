@@ -56,6 +56,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.tailWhipTimer = 0;
       this.wingGaleTimer = 0;
       this.wingGaleDuration = 0.62;
+      this.quakeTimer = 0;
       this.tailSide = 1;
       this.clawTimer = 0;
       this.clawDuration = 0.44;
@@ -91,6 +92,9 @@ window.Kaiju3D.KaijuRegistry = (function () {
       };
       this.activeHornSlash = null;
       this.isFlying = false;
+      this.isBurrowed = false;
+      this.burrowDustTimer = 0;
+      this.perchedBuilding = null;
       this.targetAltitude = 0;
       this.wingPhase = 0;
       this.wingFlapIntensity = 0;
@@ -110,20 +114,42 @@ window.Kaiju3D.KaijuRegistry = (function () {
       }
     }
 
+    getWeightClass() {
+      return this.def.stats?.weightClass === 'light' ? 'light' : 'heavy';
+    }
+
+    isLightWeight() {
+      return this.getWeightClass() === 'light';
+    }
+
     canFly() {
       return Boolean(this.def.capabilities && this.def.capabilities.canFly);
     }
 
+    canBurrow() {
+      return Boolean(this.def.capabilities && this.def.capabilities.canBurrow);
+    }
+
+    isBurrowedNow() {
+      return this.canBurrow() && (this.isBurrowed || this.y < -4);
+    }
+
     isAirborne() {
-      return this.y > 2;
+      return this.y > 2 && !this.perchedBuilding;
     }
 
     toggleFlight(world) {
+      if (this.canBurrow()) return this.toggleBurrow(world);
       if (!this.canFly()) return false;
       const cap = this.def.capabilities;
       this.isFlying = !this.isFlying;
       const cruiseAlt = cap.cruiseAltitude ?? Math.round((cap.maxAltitude ?? 220) * 0.78);
-      this.targetAltitude = this.isFlying ? cruiseAlt : 0;
+      if (this.isFlying) {
+        this.targetAltitude = Math.min(cap.maxAltitude ?? 245, Math.max(cruiseAlt, this.y + 85));
+        this.perchedBuilding = null;
+      } else {
+        this.targetAltitude = 0;
+      }
       if (world && world.vfx) {
         const gc = this.def.capabilities?.levitates
           ? [0.35, 0.92, 1.0]
@@ -141,6 +167,32 @@ window.Kaiju3D.KaijuRegistry = (function () {
         }
       }
       return this.isFlying;
+    }
+
+    toggleBurrow(world) {
+      if (!this.canBurrow()) return false;
+      const cap = this.def.capabilities;
+      const prevBurrowed = this.isBurrowed;
+      this.isBurrowed = !this.isBurrowed;
+      this.targetAltitude = this.isBurrowed ? (cap.burrowDepth ?? -112) : 0;
+      if (world && world.vfx) {
+        const gc = this.isBurrowed ? [0.68, 0.44, 0.20] : [1.0, 0.56, 0.14];
+        world.vfx.spawnShockwave(this.x, 8, this.z, this.radius * (this.isBurrowed ? 2.1 : 2.9), gc[0], gc[1], gc[2], 0.45);
+        world.vfx.spawnRubbleBurst(this.x, 12, this.z, this.isBurrowed ? 12 : 20, 0.42, 0.28, 0.18);
+        world.vfx.addShake(this.isBurrowed ? 6.5 : 10.5, this.isBurrowed ? 0.26 : 0.42);
+      }
+      if (world && world.city && prevBurrowed && !this.isBurrowed) {
+        world.city.damageInCone3D(this.x, 0, this.z, 0, Math.PI, this.radius * 2.1, 160, 260, world.vfx);
+        if (world.military) world.military.destroyInRadius3D(this.x, 25, this.z, this.radius * 2.1, 140, world);
+      }
+      if (world && world.sfx) {
+        if (typeof world.sfx.playBurrow === 'function') {
+          world.sfx.playBurrow(this.isBurrowed);
+        } else {
+          world.sfx.playFootstep();
+        }
+      }
+      return this.isBurrowed;
     }
 
     canTrigger(slotKey) {
@@ -177,6 +229,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
       }
       if (this.tailWhipTimer > 0) this.tailWhipTimer = Math.max(0, this.tailWhipTimer - dt);
       if (this.wingGaleTimer > 0) this.wingGaleTimer = Math.max(0, this.wingGaleTimer - dt);
+      if (this.quakeTimer > 0) this.quakeTimer = Math.max(0, this.quakeTimer - dt);
       if (this.clawTimer > 0) {
         this.clawTimer = Math.max(0, this.clawTimer - dt);
         if (this.meleeTargetYaw !== null) {
@@ -219,36 +272,58 @@ window.Kaiju3D.KaijuRegistry = (function () {
         window.Kaiju3D.Abilities.updateSpecialAbilities3D(this, world, dt);
       }
 
-      // 3D Flight Altitude & Wingbeat Cycle (supports Spacebar takeoff/landing toggle plus direct ascend/descend inputs)
+      // 3D Flight Altitude, Weight-Based Landing / Building Perch, & Burrowing Cycle
       if (this.canFly()) {
         const cap = this.def.capabilities;
         const ascendSpeed = cap.ascendSpeed ?? 140;
         const maxAlt = cap.maxAltitude ?? 220;
-        const wasAirborne = this.y > 2;
+        const prevY = this.y;
+        const wasAirborne = this.isAirborne();
+        const isLight = this.isLightWeight();
+        const support = this._findLandingSupport3D(world.city, prevY);
+        const minSurfaceY = isLight ? support.roofY : 0;
         let targetVy = 0;
 
         if (input.ascend) {
           targetVy = ascendSpeed;
           this.isFlying = true;
+          this.perchedBuilding = null;
           this.targetAltitude = MathUtil.clamp(this.y + ascendSpeed * 0.3, 0, maxAlt);
         } else if (input.descend) {
           targetVy = -ascendSpeed;
-          this.targetAltitude = MathUtil.clamp(this.y - ascendSpeed * 0.3, 0, maxAlt);
-          if (this.y <= 3) this.isFlying = false;
+          this.targetAltitude = MathUtil.clamp(this.y - ascendSpeed * 0.3, minSurfaceY, maxAlt);
+          if (this.y <= minSurfaceY + 3) {
+            this.isFlying = false;
+            this.perchedBuilding = isLight ? support.building : null;
+          }
         } else {
-          const altDiff = this.targetAltitude - this.y;
+          const desiredAlt = (!this.isFlying && isLight) ? Math.max(this.targetAltitude, minSurfaceY) : this.targetAltitude;
+          const altDiff = desiredAlt - this.y;
           if (Math.abs(altDiff) > 1.5) {
             targetVy = MathUtil.clamp(altDiff * 3.4, -ascendSpeed * (this.isFlying ? 1.0 : 0.92), ascendSpeed);
           } else {
             targetVy = 0;
-            this.y = this.targetAltitude;
+            this.y = desiredAlt;
           }
         }
 
         this.vy = MathUtil.lerp(this.vy, targetVy, Math.min(1, dt * 7.5));
-        this.y = MathUtil.clamp(this.y + this.vy * dt, 0, maxAlt);
+        this.y = MathUtil.clamp(this.y + this.vy * dt, minSurfaceY, maxAlt);
 
-        const airborneNow = this.y > 2 || this.isFlying;
+        // Heavy flyers landing / descending onto buildings instantly obliterate them!
+        const descending = !this.isFlying || input.descend || this.vy < -18;
+        if (!isLight && descending && prevY > 2) {
+          this._crushBuildingsUnderFoot3D(world, prevY);
+        }
+
+        if (isLight && !this.isFlying && !input.ascend && this.y <= minSurfaceY + 2 && support.building) {
+          this.perchedBuilding = support.building;
+        } else if (this.isFlying || input.ascend || !support.building || this.y > minSurfaceY + 4) {
+          this.perchedBuilding = null;
+        }
+
+        const perchedNow = Boolean(isLight && this.perchedBuilding && !this.isFlying);
+        const airborneNow = (this.y > 2 && !perchedNow) || this.isFlying;
         this.wingFlapIntensity = MathUtil.lerp(this.wingFlapIntensity, airborneNow ? 1 : 0, Math.min(1, dt * 6));
         if (airborneNow) {
           const prevWing = this.wingPhase;
@@ -260,17 +335,55 @@ window.Kaiju3D.KaijuRegistry = (function () {
             if (world.sfx && typeof world.sfx.playWingFlap === 'function') world.sfx.playWingFlap(0.85);
           }
         }
-        // Impact dust + stomp shake on landing touch-down
-        if (wasAirborne && this.y <= 1.5 && !this.isFlying) {
-          this.y = 0;
+        // Impact dust + stomp shake on landing touch-down (ground or rooftop perch)
+        if (wasAirborne && this.y <= minSurfaceY + 1.5 && !this.isFlying) {
+          this.y = minSurfaceY;
           this.vy = 0;
-          world.vfx.addShake(this.def.stats.footstepShake ?? 4.5, 0.24);
-          if (world.sfx) world.sfx.playFootstep();
-          world.vfx.spawnShockwave(this.x, 4, this.z, this.radius * 2.1, 0.65, 0.58, 0.42, 0.32);
+          if (isLight && support.building) {
+            world.vfx.addShake(1.8, 0.14);
+            if (world.sfx) world.sfx.playFootstep();
+            world.vfx.spawnParticle({
+              x: this.x, y: minSurfaceY + 4, z: this.z,
+              vx: 0, vy: 28, vz: 0,
+              size: 14, endSize: 32,
+              r: 0.72, g: 0.74, b: 0.78, a: 0.42, emissive: 0, life: 0.42
+            });
+          } else {
+            world.vfx.addShake(this.def.stats.footstepShake ?? 4.5, 0.24);
+            if (world.sfx) world.sfx.playFootstep();
+            world.vfx.spawnShockwave(this.x, 4, this.z, this.radius * 2.1, 0.65, 0.58, 0.42, 0.32);
+          }
+        }
+      } else if (this.canBurrow()) {
+        const cap = this.def.capabilities;
+        const burrowSpeed = cap.ascendSpeed ?? 210;
+        const minDepth = cap.burrowDepth ?? -112;
+        const wasSubmerged = this.y < -16;
+        const altDiff = this.targetAltitude - this.y;
+        let targetVy = 0;
+        if (Math.abs(altDiff) > 1.5) {
+          targetVy = MathUtil.clamp(altDiff * 4.2, -burrowSpeed, burrowSpeed);
+        } else {
+          this.y = this.targetAltitude;
+        }
+        this.vy = MathUtil.lerp(this.vy, targetVy, Math.min(1, dt * 10));
+        this.y = MathUtil.clamp(this.y + this.vy * dt, minDepth, 0);
+        if (wasSubmerged && this.y >= -16 && !this.isBurrowed) {
+          // Breach clear any building directly overhead when erupting back to street level
+          this._crushBuildingsUnderFoot3D(world, 999);
+        }
+        if (this.y < -8) {
+          this.burrowDustTimer -= dt;
+          const movingUnderground = Math.hypot(this.vx, this.vz) > 12;
+          if (this.burrowDustTimer <= 0 && movingUnderground) {
+            this.burrowDustTimer = this.isSprinting ? 0.08 : 0.13;
+            world.vfx.spawnRubbleBurst(this.x, 4, this.z, 3, 0.42, 0.30, 0.18);
+          }
         }
       } else {
         this.y = 0;
         this.vy = 0;
+        this.perchedBuilding = null;
       }
 
       // WASD / Analog Touch Joystick Ground & Flight XZ Movement
@@ -293,9 +406,10 @@ window.Kaiju3D.KaijuRegistry = (function () {
         mx /= rawMag;
         mz /= rawMag;
         const flyMult = this.isAirborne() ? (this.def.capabilities?.flySpeedMultiplier ?? 1.45) : 1;
+        const burrowMult = this.isBurrowedNow() ? (this.def.capabilities?.burrowSpeedMultiplier ?? 1.55) : 1;
         const beamMult = this.activeBeam ? 0.42 : 1;
         const sprintMult = wantsSprint ? (this.def.stats.sprintSpeedMultiplier ?? 1.75) : 1;
-        const speed = (this.def.stats.speed ?? 195) * flyMult * beamMult * sprintMult * moveScale;
+        const speed = (this.def.stats.speed ?? 195) * flyMult * burrowMult * beamMult * sprintMult * moveScale;
 
         this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 10));
         this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 10));
@@ -369,6 +483,82 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this._updateTail(dt);
     }
 
+    _forEachNearbyBuilding(city, pad, fn) {
+      const cellSize = city.cellSize || 264;
+      const hasGrid = Array.isArray(city.grid) && city.gridCols > 0;
+      if (hasGrid) {
+        const c0 = MathUtil.clamp(Math.floor((this.x - pad) / cellSize), 0, city.gridCols - 1);
+        const c1 = MathUtil.clamp(Math.floor((this.x + pad) / cellSize), 0, city.gridCols - 1);
+        const r0 = MathUtil.clamp(Math.floor((this.z - pad) / cellSize), 0, city.gridRows - 1);
+        const r1 = MathUtil.clamp(Math.floor((this.z + pad) / cellSize), 0, city.gridRows - 1);
+        const qId = ++city._queryStamp;
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            const list = city.grid[r * city.gridCols + c];
+            for (let i = 0; i < list.length; i++) {
+              const b = list[i];
+              if (b._qId === qId) continue;
+              b._qId = qId;
+              fn(b);
+            }
+          }
+        }
+      } else {
+        const buildings = city.buildings;
+        for (let i = 0; i < buildings.length; i++) {
+          fn(buildings[i]);
+        }
+      }
+    }
+
+    _findLandingSupport3D(city, prevY) {
+      let roofY = 0;
+      let roofBuilding = null;
+      const perchRadius = this.radius * 0.72;
+      this._forEachNearbyBuilding(city, this.radius + 40, (b) => {
+        if (b.destroyed) return;
+        const bHeight = city.getCurrentHeight(b);
+        if (prevY < bHeight - 16) return;
+        const closestX = Math.max(b.x, Math.min(this.x, b.x + b.w));
+        const closestZ = Math.max(b.z, Math.min(this.z, b.z + b.d));
+        const dx = this.x - closestX;
+        const dz = this.z - closestZ;
+        if (dx * dx + dz * dz <= perchRadius * perchRadius && bHeight > roofY) {
+          roofY = bHeight;
+          roofBuilding = b;
+        }
+      });
+      return { roofY, building: roofBuilding };
+    }
+
+    _crushBuildingsUnderFoot3D(world, prevY) {
+      const city = world.city;
+      const crushRadius = this.radius * 1.05;
+      let crushedAny = 0;
+      let maxHitY = 12;
+      this._forEachNearbyBuilding(city, this.radius + 45, (b) => {
+        if (b.destroyed) return;
+        const bHeight = city.getCurrentHeight(b);
+        if (prevY < bHeight - 28 || this.y > bHeight + 10) return;
+        const closestX = Math.max(b.x, Math.min(this.x, b.x + b.w));
+        const closestZ = Math.max(b.z, Math.min(this.z, b.z + b.d));
+        const dx = this.x - closestX;
+        const dz = this.z - closestZ;
+        if (dx * dx + dz * dz <= crushRadius * crushRadius) {
+          city.damageBuilding(b, b.hp + 9999, world.vfx);
+          crushedAny++;
+          maxHitY = Math.max(maxHitY, Math.min(bHeight * 0.6, 48));
+        }
+      });
+      if (crushedAny > 0 && world.vfx) {
+        world.vfx.addShake(11.5, 0.36);
+        world.vfx.spawnShockwave(this.x, maxHitY, this.z, this.radius * 2.8, 1.0, 0.68, 0.22, 0.48);
+        world.vfx.spawnRubbleBurst(this.x, maxHitY, this.z, 12, 0.62, 0.58, 0.55);
+        if (world.sfx) world.sfx.playExplosion(1.3);
+      }
+      return crushedAny;
+    }
+
     _resolveCollisions3D(dt, world) {
       const baseStompDps = this.def.stats.stompDps ?? 46;
       const activeStompDps = this.isSprinting
@@ -378,22 +568,16 @@ window.Kaiju3D.KaijuRegistry = (function () {
       const ramReadySpeed = (this.def.stats.speed ?? 62) * 1.15;
       const ramCooldown = this.def.stats.ramImpactCooldown ?? 0.34;
       const ramDamage = this.def.stats.ramImpactDamage ?? 165;
-
+      const deepBurrow = this.canBurrow() && this.y < -28;
+      const isLight = this.isLightWeight();
       const city = world.city;
-      const cellSize = city.cellSize || 264;
-      const hasGrid = Array.isArray(city.grid) && city.gridCols > 0;
-      const c0 = hasGrid ? MathUtil.clamp(Math.floor((this.x - this.radius - 120) / cellSize), 0, city.gridCols - 1) : 0;
-      const c1 = hasGrid ? MathUtil.clamp(Math.floor((this.x + this.radius + 120) / cellSize), 0, city.gridCols - 1) : 0;
-      const r0 = hasGrid ? MathUtil.clamp(Math.floor((this.z - this.radius - 120) / cellSize), 0, city.gridRows - 1) : 0;
-      const r1 = hasGrid ? MathUtil.clamp(Math.floor((this.z + this.radius + 120) / cellSize), 0, city.gridRows - 1) : 0;
-      const qId = hasGrid ? ++city._queryStamp : 0;
 
-      const testBuilding = (b) => {
+      this._forEachNearbyBuilding(city, this.radius + 120, (b) => {
         if (b.destroyed) return;
 
-        // Flying Kaiju soaring above a building's roof fly cleanly over it!
+        // Flying Kaiju soaring above (or light flyer perched on top of) a building's roof clear it cleanly
         const bHeight = city.getCurrentHeight(b);
-        if (this.y >= bHeight + 4) return;
+        if (this.y >= bHeight + 4 || (isLight && this.y >= bHeight - 4)) return;
 
         const closestX = Math.max(b.x, Math.min(this.x, b.x + b.w));
         const closestZ = Math.max(b.z, Math.min(this.z, b.z + b.d));
@@ -402,6 +586,13 @@ window.Kaiju3D.KaijuRegistry = (function () {
         const distSq = dx * dx + dz * dz;
 
         if (distSq < this.radius * this.radius) {
+          if (deepBurrow) {
+            // Subterranean tunneling undermines foundations from beneath without wall blocking
+            const drillDps = this.isSprinting ? 260 : 145;
+            city.damageBuilding(b, drillDps * dt, world.vfx);
+            return;
+          }
+
           city.damageBuilding(b, activeStompDps * dt, world.vfx);
 
           // Holding Shift while moving slams into buildings with heavy ram impact bursts
@@ -435,26 +626,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
             }
           }
         }
-      };
-
-      if (hasGrid) {
-        for (let r = r0; r <= r1; r++) {
-          for (let c = c0; c <= c1; c++) {
-            const list = city.grid[r * city.gridCols + c];
-            for (let i = 0; i < list.length; i++) {
-              const b = list[i];
-              if (b._qId === qId) continue;
-              b._qId = qId;
-              testBuilding(b);
-            }
-          }
-        }
-      } else {
-        const buildings = city.buildings;
-        for (let i = 0; i < buildings.length; i++) {
-          testBuilding(buildings[i]);
-        }
-      }
+      });
     }
 
     _updateTail(dt) {

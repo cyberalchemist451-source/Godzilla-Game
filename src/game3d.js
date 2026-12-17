@@ -209,9 +209,18 @@ window.Kaiju3D = window.Kaiju3D || {};
     ui.kaijuSelect.value = def.id;
 
     const canFly = kaiju.canFly();
-    ui.altitudeStat.classList.toggle('hidden', !canFly);
-    ui.flightHint.classList.toggle('hidden', !canFly);
-    if (ui.touchBtnFly) ui.touchBtnFly.classList.toggle('hidden', !canFly);
+    const canBurrow = kaiju.canBurrow();
+    const hasVertical = canFly || canBurrow;
+    ui.altitudeStat.classList.toggle('hidden', !hasVertical);
+    const altLabel = ui.altitudeStat.querySelector('.stat-label');
+    if (altLabel) altLabel.textContent = canBurrow ? 'Depth' : 'Altitude';
+    ui.flightHint.classList.toggle('hidden', !hasVertical);
+    if (hasVertical) {
+      ui.flightHint.innerHTML = canBurrow
+        ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Burrow / Surface'
+        : '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Fly / Land';
+    }
+    if (ui.touchBtnFly) ui.touchBtnFly.classList.toggle('hidden', !hasVertical);
 
     if (ui.touchLabelSweep && def.abilities.sweep) {
       const sName = def.abilities.sweep.name;
@@ -370,6 +379,14 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
       if (ui.touchBtnFly) ui.touchBtnFly.textContent = kaiju.isFlying ? 'LAND' : 'FLY';
       if (ui.touchBtnDescend) ui.touchBtnDescend.classList.toggle('hidden', !kaiju.isFlying && !kaiju.isAirborne());
+    } else if (kaiju.canBurrow()) {
+      const alt = `${Math.round(kaiju.y)}m`;
+      if (alt !== hudCache.altText) {
+        hudCache.altText = alt;
+        ui.altitudeText.textContent = alt;
+      }
+      if (ui.touchBtnFly) ui.touchBtnFly.textContent = kaiju.isBurrowed ? 'SURFACE' : 'BURROW';
+      if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
     } else if (ui.touchBtnDescend) {
       ui.touchBtnDescend.classList.add('hidden');
     }
@@ -520,7 +537,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     pressedCodes.add(code);
 
     if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (code === 'Space' && kaiju && kaiju.canFly()) {
+      if (code === 'Space' && kaiju && (kaiju.canFly() || kaiju.canBurrow())) {
         e.preventDefault();
         if (document.activeElement && typeof document.activeElement.blur === 'function') {
           document.activeElement.blur();
@@ -741,7 +758,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       e.preventDefault();
       e.stopPropagation();
       sfx.unlock();
-      if (kaiju && kaiju.canFly()) kaiju.toggleFlight(frameWorld);
+      if (kaiju && (kaiju.canFly() || kaiju.canBurrow())) kaiju.toggleFlight(frameWorld);
     });
   }
 
@@ -868,10 +885,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       const camBack = kaiju.def.stats.cameraDistanceZ ?? 370;
       const targetY = kaiju.def.stats.cameraTargetY ?? 42;
       const goalTargetX = kaiju.x;
-      const goalTargetY = kaiju.y + targetY;
+      const goalTargetY = Math.max(0, kaiju.y) + targetY;
       const goalTargetZ = kaiju.z - 22;
       const goalCamX = kaiju.x;
-      const goalCamY = kaiju.y + camHeight * view.zoom;
+      const goalCamY = Math.max(0, kaiju.y) + camHeight * view.zoom;
       const goalCamZ = kaiju.z + camBack * view.zoom;
 
       const camFollow = Math.min(1, dt * 7);

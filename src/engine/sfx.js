@@ -1678,6 +1678,43 @@ window.Kaiju3D.SFX = (function () {
       osc.stop(now + 0.42); osc2.stop(now + 0.42);
     }
 
+    playBurrow(diving = true) {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      this._duckMusic(0.55, 0.55, 0.35);
+
+      const sub = ctx.createOscillator();
+      const sG = ctx.createGain();
+      sub.type = 'sawtooth';
+      sub.frequency.setValueAtTime(diving ? 105 : 44, now);
+      sub.frequency.exponentialRampToValueAtTime(diving ? 34 : 138, now + 0.45);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(diving ? 260 : 520, now);
+      sG.gain.setValueAtTime(0.001, now);
+      sG.gain.linearRampToValueAtTime(0.20, now + 0.03);
+      sG.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      sub.connect(lp); lp.connect(sG); sG.connect(out);
+      sub.start(now); sub.stop(now + 0.50);
+
+      const dirtSrc = ctx.createBufferSource();
+      dirtSrc.buffer = this.noiseBuffer;
+      const dirtBp = ctx.createBiquadFilter();
+      dirtBp.type = 'bandpass';
+      dirtBp.frequency.setValueAtTime(diving ? 420 : 680, now);
+      dirtBp.frequency.exponentialRampToValueAtTime(diving ? 140 : 210, now + 0.48);
+      dirtBp.Q.value = 0.9;
+      const dirtG = ctx.createGain();
+      dirtG.gain.setValueAtTime(0.001, now);
+      dirtG.gain.linearRampToValueAtTime(0.22, now + 0.04);
+      dirtG.gain.exponentialRampToValueAtTime(0.001, now + 0.50);
+      dirtSrc.connect(dirtBp); dirtBp.connect(dirtG); dirtG.connect(out);
+      if (this.sfxHallSend) dirtG.connect(this.sfxHallSend);
+      dirtSrc.start(now, Math.random() * 0.4, 0.52);
+    }
+
     playLaserHorn(hit = true) {
       if (!this.isReady()) return;
       const ctx = this.ctx;

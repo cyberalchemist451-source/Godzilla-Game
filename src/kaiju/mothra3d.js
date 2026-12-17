@@ -24,13 +24,14 @@ window.Kaiju3D = window.Kaiju3D || {};
       flySpeedMultiplier: 1.65
     },
     stats: {
+      weightClass: 'light',
       speed: 62,
       sprintSpeedMultiplier: 1.85,
       sprintCadenceMultiplier: 1.45,
-      sprintStompDpsMultiplier: 2.8,
-      ramImpactDamage: 165,
-      ramImpactCooldown: 0.34,
-      ramShake: 5.5,
+      sprintStompDpsMultiplier: 1.7,
+      ramImpactDamage: 35,
+      ramImpactCooldown: 0.38,
+      ramShake: 2.4,
       walkCadence: 3.4,
       radius: 50,
       height: 146,
@@ -39,7 +40,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       meleeHeight: 100,
       maxEnergy: 200,
       energyRegen: 18,
-      stompDps: 90,
+      stompDps: 14,
       footstepShake: 3.0,
       footstepShakeDuration: 0.20,
       tailSegments: 6,
@@ -132,7 +133,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         ? Math.sin((1 - kaiju.tailWhipTimer / (kaiju.def.abilities.sweep?.animDuration || 0.50)) * Math.PI)
         : 0;
 
-      const flyBlend = Math.min(1, kaiju.y / 40);
+      const flyBlend = kaiju.perchedBuilding ? (kaiju.wingFlapIntensity || 0) : Math.min(1, kaiju.y / 40);
       const walkInt = (kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0)) * (1 - flyBlend);
       const rawStride = Math.sin(kaiju.walkPhase);
       const sprintInt = kaiju.sprintIntensity || 0;
@@ -148,8 +149,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       const bodyZ = kaiju.z;
       const baseY = kaiju.y + verticalHeave;
 
-      const shadowScale = Math.max(0.36, 1 - kaiju.y / 380);
-      renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 46 * S * shadowScale, 0.3, 46 * S * shadowScale, 0.03, 0.04, 0.06, 0.38 * shadowScale, 0);
+      const shadowScale = kaiju.perchedBuilding ? 0.92 : Math.max(0.36, 1 - kaiju.y / 380);
+      const shadowY = (kaiju.perchedBuilding && !kaiju.isFlying ? kaiju.y : 0) + 0.45;
+      renderer.pushCylinder(bodyX, shadowY, bodyZ, 0, 0, 0, 46 * S * shadowScale, 0.3, 46 * S * shadowScale, 0.03, 0.04, 0.06, 0.38 * shadowScale, 0);
 
       // 1. Segmented fluffy golden-amber moth abdomen overlapping seamlessly into thorax
       let prevAbX = bodyX + sinY * (2.0 * S), prevAbY = baseY + 46.0 * SY, prevAbZ = bodyZ + cosY * (2.0 * S);
