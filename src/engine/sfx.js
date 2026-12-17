@@ -2628,6 +2628,64 @@ window.Kaiju3D.SFX = (function () {
       roar.start(tBoom, Math.random() * 0.8, 1.76);
     }
 
+    playNuclearPulse() {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      this._duckMusic(0.14, 1.9, 0.85);
+
+      // 1995 Burning Godzilla Meltdown Pulse: titanic omnidirectional reactor discharge + seismic shockwave!
+      const sub = ctx.createOscillator();
+      const subG = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(115, now);
+      sub.frequency.exponentialRampToValueAtTime(22, now + 1.45);
+      subG.gain.setValueAtTime(0.001, now);
+      subG.gain.linearRampToValueAtTime(0.46, now + 0.025);
+      subG.gain.exponentialRampToValueAtTime(0.001, now + 1.60);
+      sub.connect(subG); subG.connect(out);
+      sub.start(now); sub.stop(now + 1.65);
+
+      // Sweeping resonant nuclear pulse wave (harmonic sawtooth dive)
+      const pulse = ctx.createOscillator();
+      const pulse2 = ctx.createOscillator();
+      const pLp = ctx.createBiquadFilter();
+      pLp.type = 'lowpass';
+      pLp.Q.value = 1.4;
+      pLp.frequency.setValueAtTime(1600, now);
+      pLp.frequency.exponentialRampToValueAtTime(180, now + 1.35);
+      pulse.type = 'sawtooth';
+      pulse2.type = 'triangle';
+      pulse.frequency.setValueAtTime(260, now);
+      pulse.frequency.exponentialRampToValueAtTime(48, now + 1.35);
+      pulse2.frequency.setValueAtTime(390, now);
+      pulse2.frequency.exponentialRampToValueAtTime(72, now + 1.35);
+      const pG = ctx.createGain();
+      pG.gain.setValueAtTime(0.001, now);
+      pG.gain.linearRampToValueAtTime(0.32, now + 0.02);
+      pG.gain.exponentialRampToValueAtTime(0.001, now + 1.42);
+      pulse.connect(pLp); pulse2.connect(pLp); pLp.connect(pG); pG.connect(out);
+      if (this.sfxHallSend) pG.connect(this.sfxHallSend);
+      pulse.start(now); pulse2.start(now);
+      pulse.stop(now + 1.46); pulse2.stop(now + 1.46);
+
+      // Superheated thermal shockwave blast roar
+      const blast = ctx.createBufferSource();
+      blast.buffer = this.noiseBuffer;
+      blast.loop = true;
+      const bLp = ctx.createBiquadFilter();
+      bLp.type = 'lowpass';
+      bLp.frequency.setValueAtTime(1550, now);
+      bLp.frequency.exponentialRampToValueAtTime(160, now + 1.55);
+      const bG = ctx.createGain();
+      bG.gain.setValueAtTime(0.001, now);
+      bG.gain.linearRampToValueAtTime(0.38, now + 0.018);
+      bG.gain.exponentialRampToValueAtTime(0.001, now + 1.62);
+      blast.connect(bLp); bLp.connect(bG); bG.connect(out);
+      blast.start(now, Math.random() * 0.7, 1.66);
+    }
+
     playBurningToggle(isBurning) {
       if (!this.isReady()) return;
       const ctx = this.ctx;

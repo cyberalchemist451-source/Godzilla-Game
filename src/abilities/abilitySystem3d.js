@@ -1191,10 +1191,14 @@ window.Kaiju3D.Abilities = (function () {
         endBeam(kaiju, ability, world);
         return;
       }
-      const drain = (ability.energyDrain ?? 14) * dt;
+      const drainRate = (kaiju.isBurning && ability.burningEnergyDrain) ? ability.burningEnergyDrain : (ability.energyDrain ?? 14);
+      const drain = drainRate * dt;
       kaiju.energy = Math.max(0, kaiju.energy - drain);
       if (kaiju.energy <= 0) {
         endBeam(kaiju, ability, world);
+        if (kaiju.isBurning && typeof kaiju.triggerMeltdownPulse === 'function') {
+          kaiju.triggerMeltdownPulse(world);
+        }
         return;
       }
     } else if (beam.elapsed >= total) {
@@ -1602,6 +1606,60 @@ window.Kaiju3D.Abilities = (function () {
     const pushSolidCyl = renderer.pushCylinder ? renderer.pushCylinder.bind(renderer) : pushGlowCyl;
     const pushSolidSph = renderer.pushSphere ? renderer.pushSphere.bind(renderer) : pushGlowSph;
     const pushSolidWedge = renderer.pushWedge ? renderer.pushWedge.bind(renderer) : null;
+
+    // Burning Godzilla Zero-Energy Meltdown: Colossal Omnidirectional Radiating Nuclear Pulse Explosion!
+    if (kaiju.activeMeltdownPulse) {
+      const mp = kaiju.activeMeltdownPulse;
+      const p = Math.min(1, mp.elapsed / mp.duration);
+      const expand = 1 - Math.pow(1 - Math.min(1, p / 0.72), 2.4);
+      const fade = p > 0.42 ? Math.max(0, 1 - (p - 0.42) / 0.58) : 1;
+      const domeR = 48 + expand * mp.radius;
+
+      // 1) Blinding white-hot nuclear core eruption right around Godzilla (0..0.48s)
+      if (p < 0.48) {
+        const coreF = Math.max(0, 1 - p / 0.48);
+        const cR = 62 + (1 - coreF) * 145;
+        pushGlowSph(mp.x, 78, mp.z, cR, cR * 1.05, cR, 1.0, 0.92, 0.56, 0.86 * coreF, 2.0);
+      }
+
+      // 2) Giant radiating molten crimson-orange Nuclear Pulse Dome expanding outward!
+      pushGlowSph(mp.x, 42, mp.z, domeR, domeR * 0.72, domeR, 1.0, 0.22, 0.04, 0.46 * fade, 2.0);
+      pushGlowSph(mp.x, 48, mp.z, domeR * 0.76, domeR * 0.58, domeR * 0.76, 1.0, 0.62, 0.14, 0.42 * fade, 2.0);
+
+      // 3) 4 Concentric superheated radiating pulse shock-rings sweeping through the city!
+      for (let r = 0; r < 4; r++) {
+        const rDelay = r * 0.06;
+        const rp = Math.max(0, Math.min(1, (p - rDelay) / (1 - rDelay)));
+        const rExp = 1 - Math.pow(1 - rp, 2.1);
+        const rFade = Math.max(0, 1 - rp);
+        const rRad = 36 + rExp * (mp.radius * (1.14 - r * 0.08));
+        const rY = 14 + r * 38;
+        const isGold = r % 2 === 1;
+        pushGlowCyl(mp.x, rY, mp.z, 0, 0, 0, rRad, 16 * rFade + 4, rRad,
+          1.0, isGold ? 0.74 : 0.24, isGold ? 0.18 : 0.04, 0.64 * rFade, 2.0);
+      }
+
+      // 4) 12 Radiating molten plasma corona tendrils lancing 360° outward from Godzilla!
+      if (p < 0.75) {
+        const rayF = Math.max(0, 1 - p / 0.75);
+        const rayLen = 65 + expand * (mp.radius * 0.92);
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2 + p * 0.55;
+          const elev = 0.24 + (i % 3) * 0.22;
+          const sx = mp.x + Math.sin(ang) * 26;
+          const sy = 62 + (i % 2) * 24;
+          const sz = mp.z + Math.cos(ang) * 26;
+          const ex = mp.x + Math.sin(ang) * rayLen;
+          const ey = Math.max(10, sy + Math.sin(elev) * rayLen * 0.45);
+          const ez = mp.z + Math.cos(ang) * rayLen;
+          const dx = ex - sx, dy = ey - sy, dz = ez - sz;
+          const len = Math.hypot(dx, dy, dz) || 1;
+          const bYaw = Math.atan2(dx, dz), bPitch = Math.atan2(Math.hypot(dx, dz), dy);
+          pushGlowCyl((sx + ex) * 0.5, (sy + ey) * 0.5, (sz + ez) * 0.5, bYaw, bPitch, 0,
+            13 * rayF, len, 13 * rayF, 1.0, i % 2 === 0 ? 0.34 : 0.76, 0.08, 0.56 * rayF, 2.0);
+        }
+      }
+    }
 
     // Godzilla Minus One: Colossal 3D Thermonuclear Mushroom Cloud & Shockwave Dome at Impact!
     if (Array.isArray(kaiju.activeNuclearBlasts) && kaiju.activeNuclearBlasts.length > 0) {

@@ -108,6 +108,8 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.activeNuclearBlasts = [];
       this.activeVineSprouts = [];
       this.activeVineWhip = null;
+      this.activeMeltdownPulse = null;
+      this.meltdownFlash = 0;
       this.teleportCooldown = 0;
       this.isBurning = false;
       this.burnBlend = 0;
@@ -289,6 +291,74 @@ window.Kaiju3D.KaijuRegistry = (function () {
       return this.isBurning;
     }
 
+    triggerMeltdownPulse(world) {
+      if (this.activeMeltdownPulse) return false;
+      this.isBurning = false;
+      this.burnBlend = 1.0;
+      this.meltdownFlash = 1.0;
+
+      // Cancel any active beam cleanly so the omnidirectional Nuclear Pulse takes center stage
+      if (this.activeBeam) {
+        this.activeBeam = null;
+        this.beamFiring = false;
+        this.beamChargeRatio = 0;
+        if (world && world.sfx && typeof world.sfx.stopBeamAudio === 'function') {
+          world.sfx.stopBeamAudio(0.05);
+        }
+      }
+
+      const blastR = this.def.capabilities?.meltdownRadius ?? 430;
+      this.activeMeltdownPulse = {
+        elapsed: 0,
+        duration: 1.50,
+        radius: blastR,
+        wave1Done: false,
+        wave2Done: false,
+        x: this.x,
+        z: this.z
+      };
+
+      if (world && world.vfx) {
+        world.vfx.spawnExplosion(this.x, 42, this.z, 2.3);
+        world.vfx.spawnShockwave(this.x, 18, this.z, blastR * 1.15, 1.0, 0.24, 0.04, 0.68);
+        world.vfx.spawnShockwave(this.x, 68, this.z, blastR * 0.96, 1.0, 0.78, 0.24, 0.58);
+        world.vfx.spawnShockwave(this.x, 118, this.z, blastR * 0.78, 1.0, 0.94, 0.65, 0.48);
+        world.vfx.spawnScorch(this.x, this.z, 135, 0.16, 0.04, 0.02);
+        world.vfx.addShake(18.0, 0.74);
+        for (let i = 0; i < 32; i++) {
+          const ang = (i / 32) * Math.PI * 2 + Math.random() * 0.18;
+          const spd = 220 + Math.random() * 340;
+          const isHot = i % 3 === 0;
+          world.vfx.spawnParticle({
+            x: this.x + Math.cos(ang) * 24,
+            y: 32 + Math.random() * 105,
+            z: this.z + Math.sin(ang) * 24,
+            vx: Math.cos(ang) * spd,
+            vy: 60 + Math.random() * 185,
+            vz: Math.sin(ang) * spd,
+            gravity: 95,
+            size: isHot ? 14 : 18 + Math.random() * 12,
+            endSize: 2.5,
+            r: 1.0,
+            g: isHot ? 0.86 : (0.18 + Math.random() * 0.32),
+            b: isHot ? 0.34 : 0.04,
+            a: 0.96,
+            emissive: 1.0,
+            life: 0.52 + Math.random() * 0.34,
+            drag: 0.94
+          });
+        }
+      }
+      if (world && world.sfx) {
+        if (typeof world.sfx.playNuclearPulse === 'function') {
+          world.sfx.playNuclearPulse();
+        } else if (typeof world.sfx.playNuclearDetonation === 'function') {
+          world.sfx.playNuclearDetonation();
+        }
+      }
+      return true;
+    }
+
     toggleBloom(world) {
       if (!this.canBloom()) return false;
       this.isBloomed = !this.isBloomed;
@@ -464,6 +534,10 @@ window.Kaiju3D.KaijuRegistry = (function () {
       if (ability.kind !== 'beam') {
         this.cooldowns[slotKey] = ability.cooldown ?? 1.0;
       }
+      if (this.isBurning && this.energy <= 0.05 && !this.activeMeltdownPulse) {
+        this.triggerMeltdownPulse(world);
+        return true;
+      }
       window.Kaiju3D.Abilities.triggerAbility(this, slotKey, ability, world);
       return true;
     }
@@ -475,8 +549,56 @@ window.Kaiju3D.KaijuRegistry = (function () {
           this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
         }
       }
-      if (!this.activeBeam) {
+      if (this.isBurning) {
+        // Burning Mode steadily builds toward meltdown (drains passively when not beaming, faster while firing Red Spiral Ray)
+        if (!this.activeBeam) {
+          this.energy = Math.max(0, this.energy - 6.5 * dt);
+        }
+      } else if (!this.activeBeam) {
         this.energy = Math.min(this.maxEnergy, this.energy + (this.def.stats.energyRegen ?? 15) * dt);
+      }
+      if (this.isBurning && this.energy <= 0.05 && !this.activeMeltdownPulse) {
+        this.triggerMeltdownPulse(world);
+      }
+      if (this.activeMeltdownPulse) {
+        const mp = this.activeMeltdownPulse;
+        mp.elapsed += dt;
+        // Keep Godzilla's entire body blindingly molten-hot during the pulse, then cool smoothly
+        if (mp.elapsed < 0.48) {
+          this.meltdownFlash = 1.0;
+        } else {
+          const cool = Math.max(0, 1 - (mp.elapsed - 0.48) / (mp.duration - 0.48));
+          this.meltdownFlash = cool * cool;
+        }
+        if (!mp.wave1Done && mp.elapsed >= 0.04) {
+          mp.wave1Done = true;
+          if (world && world.city) {
+            world.city.damageInCone3D(mp.x, 0, mp.z, 0, Math.PI, mp.radius, 340, 680, world.vfx);
+            world.city.crushTreesCircle(mp.x, 0, mp.z, mp.radius, world.vfx);
+          }
+          if (world && world.military) {
+            world.military.destroyInRadius3D(mp.x, 65, mp.z, mp.radius + 65, 340, world);
+          }
+        }
+        if (!mp.wave2Done && mp.elapsed >= 0.34) {
+          mp.wave2Done = true;
+          if (world && world.city) {
+            world.city.damageInCone3D(mp.x, 0, mp.z, 0, Math.PI, mp.radius * 1.14, 340, 340, world.vfx);
+          }
+          if (world && world.military) {
+            world.military.destroyInRadius3D(mp.x, 65, mp.z, mp.radius * 1.18, 340, world);
+          }
+          if (world && world.vfx) {
+            world.vfx.spawnShockwave(mp.x, 34, mp.z, mp.radius * 1.18, 1.0, 0.36, 0.06, 0.56);
+            world.vfx.addShake(13.0, 0.42);
+          }
+        }
+        if (mp.elapsed >= mp.duration) {
+          this.activeMeltdownPulse = null;
+          this.meltdownFlash = 0;
+        }
+      } else {
+        this.meltdownFlash = Math.max(0, (this.meltdownFlash || 0) - dt * 2.5);
       }
       if (this.tailWhipTimer > 0) {
         this.tailWhipTimer = Math.max(0, this.tailWhipTimer - dt);
@@ -675,6 +797,9 @@ window.Kaiju3D.KaijuRegistry = (function () {
 
       if (this.activeBeam) {
         window.Kaiju3D.Abilities.runAbility(this, this.activeBeam.slotKey, this.activeBeam.ability, world, dt, input);
+        if (this.isBurning && this.energy <= 0.05 && !this.activeMeltdownPulse) {
+          this.triggerMeltdownPulse(world);
+        }
       } else if (this.beamReleaseTimer > 0) {
         this.beamReleaseTimer = Math.max(0, this.beamReleaseTimer - dt);
         const t = this.beamReleaseTimer / (this.beamReleaseDuration || 0.68);
