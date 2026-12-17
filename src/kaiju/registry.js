@@ -110,6 +110,9 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.activeVineWhip = null;
       this.activeMeltdownPulse = null;
       this.meltdownFlash = 0;
+      this.blastDamage = 0;
+      this.blastHealDelay = 0;
+      this.healSteamTimer = 0;
       this.teleportCooldown = 0;
       this.isBurning = false;
       this.burnBlend = 0;
@@ -723,6 +726,43 @@ window.Kaiju3D.KaijuRegistry = (function () {
       }
       if (this.canBloom()) {
         this.bloomBlend = MathUtil.lerp(this.bloomBlend, this.isBloomed ? 1 : 0, Math.min(1, dt * 4.2));
+      }
+      // Slow G-cell regeneration for blast burns, scarring & wounds (Godzilla Minus One self-blast damage)
+      if (this.blastDamage > 0) {
+        if (this.blastHealDelay > 0) {
+          this.blastHealDelay = Math.max(0, this.blastHealDelay - dt);
+        } else {
+          this.blastDamage = Math.max(0, this.blastDamage - 0.082 * dt);
+        }
+        if (this.blastDamage > 0.04 && world && world.vfx) {
+          this.healSteamTimer -= dt;
+          if (this.healSteamTimer <= 0) {
+            this.healSteamTimer = Math.max(0.075, 0.16 - this.blastDamage * 0.08);
+            const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
+            const rX = cosY, rZ = -sinY;
+            const isEmber = Math.random() < (this.blastDamage * 0.45);
+            const onFace = Math.random() < 0.42;
+            const px = this.x + sinY * (onFace ? 36 : 16) + rX * (onFace ? 14 : (Math.random() - 0.3) * 32);
+            const py = this.y + (onFace ? (this.def.stats.mouthHeight ?? 112) + 4 : 42 + Math.random() * 68);
+            const pz = this.z + cosY * (onFace ? 36 : 16) + rZ * (onFace ? 14 : (Math.random() - 0.3) * 32);
+            world.vfx.spawnParticle({
+              x: px, y: py, z: pz,
+              vx: (Math.random() - 0.5) * 28,
+              vy: isEmber ? (55 + Math.random() * 55) : (36 + Math.random() * 38),
+              vz: (Math.random() - 0.5) * 28,
+              gravity: -16,
+              size: isEmber ? (4.0 + Math.random() * 3.0) : (12 + Math.random() * 8),
+              endSize: isEmber ? 1.0 : 30,
+              r: isEmber ? 1.0 : 0.78,
+              g: isEmber ? (0.28 + Math.random() * 0.25) : 0.76,
+              b: isEmber ? 0.14 : 0.74,
+              a: isEmber ? 0.90 : (0.26 + this.blastDamage * 0.18),
+              emissive: isEmber ? 0.95 : 0.08,
+              life: isEmber ? 0.48 : 0.78,
+              drag: 0.96
+            });
+          }
+        }
       }
       if (this.teleportCooldown > 0) {
         this.teleportCooldown = Math.max(0, this.teleportCooldown - dt);

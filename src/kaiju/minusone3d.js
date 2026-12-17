@@ -326,6 +326,14 @@ window.Kaiju3D = window.Kaiju3D || {};
     },
 
     render3D(renderer, kaiju, time) {
+      // Self-blast burns, raw wounds & regenerating keloid scars (heals slowly via G-cells!)
+      const dmg = Math.max(0, Math.min(1, kaiju.blastDamage || 0));
+      const rawWound = Math.max(0, Math.min(1, (dmg - 0.24) / 0.76));
+      const scarAmt = Math.min(1, dmg * 1.38);
+      const woundPulse = 0.5 + 0.5 * Math.sin(time * 6.5);
+      const scMul = 1 - scarAmt * 0.26;
+      const bHR = HIDE_R * scMul, bHG = HIDE_G * scMul, bHB = HIDE_B * scMul;
+
       const roarAmt = kaiju.roarTimer > 0
         ? Math.sin((1 - kaiju.roarTimer / (kaiju.roarDuration || 1.4)) * Math.PI)
         : 0;
@@ -464,7 +472,50 @@ window.Kaiju3D = window.Kaiju3D || {};
         const fwd = (13.8 - Math.abs(t * 5.2 - 1.9) * 1.1 + chestInhale * Math.sin(t * Math.PI * 0.85) * 1.15) * S;
         const sw = (16.6 - t * 6.2) * S * (1 + chestInhale * 0.032 * t);
         renderer.pushSphere(bodyX + upperOffX * t + sinY * fwd, sy, bodyZ + upperOffZ * t + cosY * fwd,
-          sw, 5.6 * SY, 9.8 * S, SCUTE_R, SCUTE_G, SCUTE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+          sw, 5.6 * SY, 9.8 * S, SCUTE_R * scMul, SCUTE_G * scMul, SCUTE_B * scMul, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      }
+
+      // 2023 MINUS ONE BLAST BURNS, RAW RADIATION WOUNDS & REGENERATING SCARS ON TORSO, SHOULDER & THIGH!
+      if (dmg > 0.03) {
+        // Soot-blackened blast-burn crusts & pale knitting scar ridges that linger until fully healed
+        const charR = 0.055, charG = 0.052, charB = 0.055;
+        const healScarR = 0.42 + rawWound * 0.36;
+        const healScarG = 0.22 - rawWound * 0.12;
+        const healScarB = 0.20 - rawWound * 0.11;
+        const woundEm = rawWound * (0.58 + woundPulse * 0.34);
+
+        // 1) Broad scorched chest & right-pectoral blast wound (glowing raw crimson-orange -> scarred crust)
+        const chX = bodyX + upperOffX * 0.82 + rightX * (5.2 * S) + sinY * (11.2 * S);
+        const chY = baseY + 40.5 * SY + breathRise * 0.8;
+        const chZ = bodyZ + upperOffZ * 0.82 + rightZ * (5.2 * S) + cosY * (11.2 * S);
+        renderer.pushSphere(chX, chY, chZ, 11.4 * S * scarAmt, 10.6 * SY * scarAmt, 8.6 * S * scarAmt, charR, charG, charB, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+        renderer.pushSphere(chX + sinY * (1.2 * S), chY + 0.5 * SY, chZ + cosY * (1.2 * S), 7.6 * S * scarAmt, 6.8 * SY * scarAmt, 6.4 * S * scarAmt, healScarR, healScarG, healScarB, 1, woundEm * 0.45, bodyYaw, walkPitch, walkRoll);
+        if (rawWound > 0.05) {
+          renderer.pushSphere(chX + sinY * (2.0 * S), chY + 0.8 * SY, chZ + cosY * (2.0 * S), 4.8 * S * rawWound, 4.2 * SY * rawWound, 4.4 * S * rawWound, 0.98, 0.24 + woundPulse * 0.22, 0.06, 1, woundEm, bodyYaw, walkPitch, walkRoll);
+        }
+
+        // 2) Charred right-shoulder & upper-flank blast gash
+        const shX = bodyX + upperOffX + rightX * (9.6 * S) + sinY * (7.2 * S);
+        const shY = baseY + 45.0 * SY + breathRise;
+        const shZ = bodyZ + upperOffZ + rightZ * (9.6 * S) + cosY * (7.2 * S);
+        renderer.pushSphere(shX, shY, shZ, 8.6 * S * scarAmt, 8.4 * SY * scarAmt, 8.4 * S * scarAmt, charR, charG, charB, 1, SKIN, bodyYaw);
+        renderer.pushSphere(shX + rightX * (1.2 * S) + sinY * (1.4 * S), shY, shZ + rightZ * (1.2 * S) + cosY * (1.4 * S),
+          5.6 * S * scarAmt, 5.2 * SY * scarAmt, 5.8 * S * scarAmt, healScarR, healScarG, healScarB, 1, woundEm * 0.4, bodyYaw);
+
+        // 3) Lower belly & left-rib blast burns + forward right-thigh wound
+        const flX = bodyX + upperOffX * 0.45 - rightX * (7.4 * S) + sinY * (10.2 * S);
+        const flY = baseY + 29.5 * SY + breathRise * 0.4;
+        const flZ = bodyZ + upperOffZ * 0.45 - rightZ * (7.4 * S) + cosY * (10.2 * S);
+        renderer.pushSphere(flX, flY, flZ, 8.8 * S * scarAmt, 9.6 * SY * scarAmt, 7.6 * S * scarAmt, charR, charG, charB, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+        renderer.pushSphere(flX + sinY * (1.4 * S), flY, flZ + cosY * (1.4 * S), 5.2 * S * scarAmt, 5.8 * SY * scarAmt, 5.2 * S * scarAmt, healScarR, healScarG, healScarB, 1, woundEm * 0.5, bodyYaw, walkPitch, walkRoll);
+
+        const thX = bodyX + rightX * (12.8 * S) + sinY * (7.5 * S);
+        const thY = baseY + 23.0 * SY;
+        const thZ = bodyZ + rightZ * (12.8 * S) + cosY * (7.5 * S);
+        renderer.pushSphere(thX, thY, thZ, 7.6 * S * scarAmt, 10.2 * SY * scarAmt, 8.4 * S * scarAmt, charR, charG, charB, 1, SKIN, bodyYaw);
+        if (rawWound > 0.05) {
+          renderer.pushSphere(thX + sinY * (1.4 * S), thY, thZ + cosY * (1.4 * S), 4.6 * S * rawWound, 6.2 * SY * rawWound, 5.4 * S * rawWound, 0.92, 0.18 + woundPulse * 0.18, 0.06, 1, woundEm * 0.85, bodyYaw);
+        }
       }
 
       // 4. Muscular scarred arms
@@ -575,14 +626,39 @@ window.Kaiju3D = window.Kaiju3D || {};
       const snoutX = headX + hFwdX * (8.8 * HS) - hUpX * (0.8 * HS);
       const snoutY = headY + hFwdY * (8.8 * HS) - hUpY * (0.8 * HS);
       const snoutZ = headZ + hFwdZ * (8.8 * HS) - hUpZ * (0.8 * HS);
-      renderer.pushHiSphere(snoutX, snoutY, snoutZ, 8.6 * HS, 5.0 * HS, 13.0 * HS, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, headYaw, headPitch, headRoll);
+      renderer.pushHiSphere(snoutX, snoutY, snoutZ, 8.6 * HS, 5.0 * HS, 13.0 * HS, bHR, bHG, bHB, 1, SKIN, headYaw, headPitch, headRoll);
       renderer.pushSphere(snoutX + hFwdX * (1.4 * HS) + hUpX * (1.5 * HS), snoutY + hFwdY * (1.4 * HS) + hUpY * (1.5 * HS), snoutZ + hFwdZ * (1.4 * HS) + hUpZ * (1.5 * HS),
-        3.1 * HS, 2.9 * HS, 10.4 * HS, SCUTE_R, SCUTE_G, SCUTE_B, 1, SKIN, headYaw, headPitch, headRoll);
+        3.1 * HS, 2.9 * HS, 10.4 * HS, SCUTE_R * scMul, SCUTE_G * scMul, SCUTE_B * scMul, 1, SKIN, headYaw, headPitch, headRoll);
       for (const side of SIDE_PAIR) {
         renderer.pushSphere(snoutX + hRightX * (side * 3.3 * HS) - hUpX * (0.9 * HS), snoutY - hUpY * (0.9 * HS), snoutZ + hRightZ * (side * 3.3 * HS) - hUpZ * (0.9 * HS),
-          3.2 * HS, 2.2 * HS, 11.2 * HS, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, headYaw - side * 0.10, headPitch, headRoll);
+          3.2 * HS, 2.2 * HS, 11.2 * HS, bHR, bHG, bHB, 1, SKIN, headYaw - side * 0.10, headPitch, headRoll);
         renderer.pushSphere(snoutX + hFwdX * (5.4 * HS) + hRightX * (side * 1.75 * HS) + hUpX * (1.5 * HS), snoutY + hFwdY * (5.4 * HS) + hUpY * (1.5 * HS), snoutZ + hFwdZ * (5.4 * HS) + hRightZ * (side * 1.75 * HS) + hUpZ * (1.5 * HS),
           1.6 * HS, 1.15 * HS, 1.6 * HS, 0.04, 0.05, 0.05, 1, 0, headYaw, headPitch, headRoll);
+      }
+
+      // ICONIC 2023 MINUS ONE SCORCHED RIGHT CHEEK, BURNED BROW & EXPOSED REGENERATING JAW WOUND!
+      if (dmg > 0.03) {
+        const wEm = rawWound * (0.64 + woundPulse * 0.30);
+        const fScarR = 0.48 + rawWound * 0.38;
+        const fScarG = 0.22 - rawWound * 0.12;
+        const fScarB = 0.20 - rawWound * 0.11;
+        // Charred blackened blast crust across right cheek & muzzle
+        const rcX = headX + hRightX * (4.4 * HS) + hFwdX * (4.6 * HS) - hUpX * (0.6 * HS);
+        const rcY = headY + hFwdY * (4.6 * HS) - hUpY * (0.6 * HS);
+        const rcZ = headZ + hRightZ * (4.4 * HS) + hFwdZ * (4.6 * HS) - hUpZ * (0.6 * HS);
+        renderer.pushSphere(rcX, rcY, rcZ, 4.6 * HS * scarAmt, 4.0 * HS * scarAmt, 9.6 * HS * scarAmt, 0.05, 0.045, 0.05, 1, SKIN, headYaw - 0.12, headPitch, headRoll);
+        // Raw crimson-pink torn flesh & pale regenerating keloid scar knitting across right cheek
+        renderer.pushSphere(rcX + hRightX * (0.8 * HS) + hFwdX * (0.6 * HS), rcY + hFwdY * (0.6 * HS), rcZ + hRightZ * (0.8 * HS) + hFwdZ * (0.6 * HS),
+          3.4 * HS * scarAmt, 2.8 * HS * scarAmt, 7.2 * HS * scarAmt, fScarR, fScarG, fScarB, 1, wEm * 0.45, headYaw - 0.12, headPitch, headRoll);
+        if (rawWound > 0.05) {
+          renderer.pushSphere(rcX + hRightX * (1.2 * HS) + hFwdX * (0.8 * HS), rcY + hFwdY * (0.8 * HS), rcZ + hRightZ * (1.2 * HS) + hFwdZ * (0.8 * HS),
+            2.2 * HS * rawWound, 1.7 * HS * rawWound, 4.6 * HS * rawWound, 1.0, 0.26 + woundPulse * 0.22, 0.06, 1, wEm, headYaw - 0.12, headPitch, headRoll);
+        }
+        // Scorched burn scar across right forehead & neck-jaw junction
+        const fbX = headX + hRightX * (2.6 * HS) + hFwdX * (3.2 * HS) + hUpX * (3.0 * HS);
+        const fbY = headY + hFwdY * (3.2 * HS) + hUpY * (3.0 * HS);
+        const fbZ = headZ + hRightZ * (2.6 * HS) + hFwdZ * (3.2 * HS) + hUpZ * (3.0 * HS);
+        renderer.pushSphere(fbX, fbY, fbZ, 4.2 * HS * scarAmt, 1.8 * HS * scarAmt, 5.8 * HS * scarAmt, 0.055, 0.05, 0.055, 1, SKIN, headYaw, headPitch, headRoll);
       }
 
       // Fierce sunken 2023 golden-amber eyes (flash blinding Cherenkov blue during Heat Ray!)

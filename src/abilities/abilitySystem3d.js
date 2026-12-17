@@ -1359,6 +1359,34 @@ window.Kaiju3D.Abilities = (function () {
         world.vfx.spawnShockwave(ex, 52, ez, blastR * 1.05, 1.0, 0.56, 0.14, 0.72);
         world.vfx.spawnScorch(ex, ez, 92, 0.08, 0.04, 0.02);
         world.vfx.addShake(15.5, 0.58);
+        // If Godzilla Minus One is caught inside his own Heat Ray blast radius, inflict burns, wounds & scarring that slowly heal!
+        const selfBlastDist = Math.hypot(ex - kaiju.x, ez - kaiju.z);
+        if (selfBlastDist <= blastR + kaiju.radius) {
+          const prox = Math.max(0.50, Math.min(1.0, 1.18 - (selfBlastDist / (blastR + kaiju.radius)) * 0.68));
+          kaiju.blastDamage = Math.min(1.0, Math.max(kaiju.blastDamage || 0, prox));
+          kaiju.blastHealDelay = 1.45;
+          for (let w = 0; w < 14; w++) {
+            const ang = Math.random() * Math.PI * 2;
+            const isAsh = w % 2 === 0;
+            world.vfx.spawnParticle({
+              x: kaiju.x + Math.cos(ang) * 28,
+              y: 38 + Math.random() * 88,
+              z: kaiju.z + Math.sin(ang) * 28,
+              vx: Math.cos(ang) * (70 + Math.random() * 110),
+              vy: 55 + Math.random() * 95,
+              vz: Math.sin(ang) * (70 + Math.random() * 110),
+              gravity: isAsh ? -15 : 90,
+              size: isAsh ? 16 : 7,
+              endSize: isAsh ? 34 : 1.5,
+              r: isAsh ? 0.16 : 1.0,
+              g: isAsh ? 0.14 : 0.30,
+              b: isAsh ? 0.14 : 0.08,
+              a: isAsh ? 0.58 : 0.92,
+              emissive: isAsh ? 0.05 : 0.96,
+              life: 0.55 + Math.random() * 0.30
+            });
+          }
+        }
         if (world.sfx && typeof world.sfx.playNuclearDetonation === 'function') {
           world.sfx.playNuclearDetonation();
         }
