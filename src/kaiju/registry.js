@@ -669,6 +669,23 @@ window.Kaiju3D.KaijuRegistry = (function () {
       const baseDist = this.radius * 0.52;
       const tailBaseY = this.def.stats.tailBaseY ?? 17;
       const bodySpinYaw = this.yaw + (this.tailSpinActive ? this.tailSpinOffset : 0);
+      const prevSpinYaw = this._prevTailBodyYaw ?? bodySpinYaw;
+      const deltaSpin = bodySpinYaw - prevSpinYaw;
+      this._prevTailBodyYaw = bodySpinYaw;
+
+      // Rigidly carry all tail segments through active body spin so long tails sweep in a taut arc without lagging behind
+      if (this.tailSpinActive && Math.abs(deltaSpin) > 0.0001) {
+        const cosD = Math.cos(deltaSpin);
+        const sinD = Math.sin(deltaSpin);
+        for (let i = 0; i < this.tail.length; i++) {
+          const seg = this.tail[i];
+          const dx = seg.x - this.x;
+          const dz = seg.z - this.z;
+          seg.x = this.x + (dx * cosD + dz * sinD);
+          seg.z = this.z + (-dx * sinD + dz * cosD);
+        }
+      }
+
       let anchorX = this.x - Math.sin(bodySpinYaw) * baseDist;
       let anchorY = this.y + tailBaseY;
       let anchorZ = this.z - Math.cos(bodySpinYaw) * baseDist;
@@ -683,35 +700,36 @@ window.Kaiju3D.KaijuRegistry = (function () {
         if (this.tailSpinActive) {
           if (whipProgress < 0.25) {
             const w = Math.sin((whipProgress / 0.25) * Math.PI * 0.5);
-            whipOffset = tailDir * w * 0.38;
+            whipOffset = tailDir * w * 0.24;
           } else if (whipProgress < 0.78) {
             spinVel = Math.sin(((whipProgress - 0.25) / 0.53) * Math.PI);
-            whipOffset = -tailDir * spinVel * 0.55;
+            whipOffset = -tailDir * spinVel * 0.28;
           } else {
-            const settle = 1 - (whipProgress - 0.78) / 0.22;
-            whipOffset = -tailDir * settle * 0.14;
+            // Smooth forward momentum follow-through arc as hips settle back forward
+            const ft = Math.sin(((whipProgress - 0.78) / 0.22) * Math.PI);
+            whipOffset = tailDir * ft * 0.34;
           }
         } else if (whipProgress < 0.28) {
-          whipOffset = -tailDir * Math.sin((whipProgress / 0.28) * Math.PI * 0.5) * 0.65;
+          whipOffset = -tailDir * Math.sin((whipProgress / 0.28) * Math.PI * 0.5) * 0.58;
         } else {
-          whipOffset = tailDir * Math.sin(((whipProgress - 0.28) / 0.72) * Math.PI) * 1.85;
+          whipOffset = tailDir * Math.sin(((whipProgress - 0.28) / 0.72) * Math.PI) * 1.65;
         }
       }
 
       for (let i = 0; i < this.tail.length; i++) {
         const seg = this.tail[i];
         const t = i / this.tail.length;
-        const sway = Math.sin(this.walkPhase - i * 0.38) * (0.09 + t * 0.16) * (this.tailSpinActive ? 0.2 : 1);
-        const curveFactor = this.tailSpinActive ? (0.45 + t * 0.72) : (0.85 + t * 0.45);
+        const sway = Math.sin(this.walkPhase - i * 0.38) * (0.09 + t * 0.16) * (this.tailSpinActive ? 0.15 : 1);
+        const curveFactor = this.tailSpinActive ? (0.42 + t * 0.55) : (0.85 + t * 0.45);
         const desiredYaw = bodySpinYaw + Math.PI + sway + whipOffset * curveFactor;
         const targetX = anchorX + Math.sin(desiredYaw) * this.tailSegLength;
         const targetZ = anchorZ + Math.cos(desiredYaw) * this.tailSegLength;
-        const spinLift = this.tailSpinActive ? spinVel * t * 14 : 0;
+        const spinLift = this.tailSpinActive ? spinVel * t * 11 : 0;
         const targetY = this.y + tailBaseY * (1 - t * 0.72) + spinLift + Math.sin(this.walkPhase - i * 0.35) * 1.6;
 
-        const followRate = this.tailSpinActive ? 22 : (isWhipping ? 20 : 14);
+        const followRate = this.tailSpinActive ? 54 : (isWhipping ? 38 : 14);
         seg.x += (targetX - seg.x) * Math.min(1, dt * followRate);
-        seg.y += (targetY - seg.y) * Math.min(1, dt * 14);
+        seg.y += (targetY - seg.y) * Math.min(1, dt * (this.tailSpinActive ? 24 : 14));
         seg.z += (targetZ - seg.z) * Math.min(1, dt * followRate);
 
         const dx = seg.x - anchorX;
