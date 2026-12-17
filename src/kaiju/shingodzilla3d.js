@@ -191,9 +191,9 @@ window.Kaiju3D = window.Kaiju3D || {};
             renderer.pushSphere(nx, ny + rad * 0.15, nz, rad * 1.4, rad * 0.7, rad * 1.4, fissR, fissG, fissB, 1, fissEm, sYaw);
           }
           if (i < len - 2 && i % 2 === 1) {
-            const finSz = (12 - t * 6.5) * S;
-            renderer.pushTohoFin(nx, ny + rad * 0.72, nz, sYaw, -0.25, 0, finSz * 0.18, finSz, finSz * 0.65,
-              glowBlend > 0.12 ? 0.48 : 0.14, glowBlend > 0.12 ? 0.05 : 0.12, glowBlend > 0.12 ? 0.96 : 0.16, 1, glowBlend * 0.95);
+            const finSz = (16.5 - t * 6.5) * S;
+            renderer.pushTohoFin(nx, ny + rad * 0.68, nz, sYaw, -0.34, 0, finSz * 0.18, finSz * 1.15, finSz * 0.68,
+              glowBlend > 0.12 ? 0.48 : 0.13, glowBlend > 0.12 ? 0.05 : 0.10, glowBlend > 0.12 ? 0.96 : 0.15, 1, glowBlend * 0.95);
           }
           if (i === len - 1) {
             renderer.pushSphere(nx, ny + 1.5 * S, nz, 5.4 * S, 4.4 * S, 7.6 * S, 0.46, 0.34, 0.34, 1, fissEm * 0.7, sYaw);
@@ -227,56 +227,76 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // 3. Towering hunched torso with glowing crimson/violet molten fissures
+      // 3. Towering hunched 2016 ShinGoji torso leaning organically forward from massive pelvis into neck
       const upperFwd = (beamBrace * 4.0 - beamGather * 3.2 + sprintInt * 4.5) * S;
       const uOffX = rightX * (walkRoll * 14 * S) + sinY * upperFwd;
       const uOffZ = rightZ * (walkRoll * 14 * S) + cosY * upperFwd;
 
-      renderer.pushHiSphere(bodyX - sinY * (1.8 * S), baseY + 22.0 * SY, bodyZ - cosY * (1.8 * S), 21.0 * S, 24.5 * SY, 26.0 * S, 0.09, 0.09, 0.11, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.5);
-      renderer.pushHiSphere(bodyX + sinY * (0.4 * S), baseY + 32.0 * SY, bodyZ + cosY * (0.4 * S), 18.8 * S, 25.0 * SY, 24.0 * S, 0.09, 0.09, 0.11, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.7);
-      renderer.pushHiSphere(bodyX + sinY * (2.6 * S) + uOffX * 0.6, baseY + 42.5 * SY, bodyZ + cosY * (2.6 * S) + uOffZ * 0.6, 16.5 * S, 22.0 * SY, 21.0 * S, 0.09, 0.09, 0.11, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.9);
+      renderer.pushHiSphere(bodyX - sinY * (3.2 * S), baseY + 22.0 * SY, bodyZ - cosY * (3.2 * S), 21.0 * S, 24.5 * SY, 26.5 * S, 0.09, 0.09, 0.11, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.5);
+      renderer.pushHiSphere(bodyX + sinY * (0.6 * S), baseY + 32.5 * SY, bodyZ + cosY * (0.6 * S), 18.8 * S, 25.0 * SY, 24.2 * S, 0.09, 0.09, 0.11, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.7);
+      renderer.pushHiSphere(bodyX + sinY * (4.4 * S) + uOffX * 0.6, baseY + 42.5 * SY, bodyZ + cosY * (4.4 * S) + uOffZ * 0.6, 16.5 * S, 22.0 * SY, 21.0 * S, 0.09, 0.09, 0.11, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.9);
       // Glowing rib/chest bio-fissure plates
       for (let r = 0; r < 5; r++) {
         const ft = r / 4;
         const fy = baseY + (22 + ft * 22) * SY;
-        const ff = (11.5 - ft * 2.5) * S;
+        const ff = (10.5 + ft * 2.2) * S;
         renderer.pushSphere(bodyX + uOffX * ft + sinY * ff, fy, bodyZ + uOffZ * ft + cosY * ff,
           (9.8 - ft * 2.4) * S, 2.2 * SY, 6.2 * S, fissR, fissG, fissB, 1, fissEm, bodyYaw, walkPitch, walkRoll);
       }
 
-      // Tiny signature vestigial Shin upper arms seated firmly inside upper chest (half-width 8.2*S)
+      // Tiny signature vestigial Shin upper arms seated firmly inside upper chest
       for (const side of [-1, 1]) {
-        const sx = bodyX + uOffX * 0.6 + rightX * (side * 7.6 * S) + sinY * (5.2 * S);
+        const sx = bodyX + uOffX * 0.6 + rightX * (side * 7.6 * S) + sinY * (7.0 * S);
         const sy = baseY + 41.5 * SY;
-        const sz = bodyZ + uOffZ * 0.6 + rightZ * (side * 7.6 * S) + cosY * (5.2 * S);
+        const sz = bodyZ + uOffZ * 0.6 + rightZ * (side * 7.6 * S) + cosY * (7.0 * S);
         renderer.pushSphere(sx, sy, sz, 4.6 * S, 4.6 * S, 5.2 * S, 0.09, 0.09, 0.11, 1, SKIN, bodyYaw);
         renderer.pushSphere(sx + sinY * (3.6 * S), sy - 2.2 * SY, sz + cosY * (3.6 * S), 3.0 * S, 2.8 * S, 6.8 * S, 0.09, 0.09, 0.11, 1, SKIN, bodyYaw);
         renderer.pushClaw(sx + sinY * (6.8 * S), sy - 2.0 * SY, sz + cosY * (6.8 * S), bodyYaw, 1.35, 0, 0.85 * S, 2.6 * S, 0.85 * S, 0.72, 0.68, 0.62, 1, 0);
       }
 
-      // 4. Tall jagged dorsal fin spine rows embedded firmly in back (-8.2*S inside chest radius)
+      // 4. Curved 2016 ShinGoji mountain-range dorsal plates following hunched spine from lower back up the neck (asymmetrical craggy 3-row fins)
       if (!kaiju.dorsalPositions) kaiju.dorsalPositions = [];
       kaiju.dorsalPositions.length = 0;
-      for (let d = 0; d < 12; d++) {
-        const ft = d / 11;
-        const fy = baseY + (21.0 + ft * 36.0) * SY;
-        const backOff = (-9.2 + Math.sin(ft * Math.PI) * 1.5 - d * 0.12) * S;
-        const finS = (11.5 + Math.sin(ft * Math.PI) * 14.5) * S;
-        const fx = bodyX + uOffX * ft + sinY * backOff;
-        const fz = bodyZ + uOffZ * ft + cosY * backOff;
+      const shinSpine = [
+        { backZ: -13.8, yOff: 22.0, s: 18.5, pitch: -0.68, side: 0.62 },
+        { backZ: -11.4, yOff: 27.5, s: 25.0, pitch: -0.62, side: 0.68 },
+        { backZ: -8.6,  yOff: 33.2, s: 28.5, pitch: -0.58, side: 0.70 },
+        { backZ: -5.4,  yOff: 39.0, s: 24.0, pitch: -0.56, side: 0.66 },
+        { backZ: -2.0,  yOff: 44.5, s: 19.5, pitch: -0.55, side: 0.58 },
+        { backZ: 1.4,   yOff: 49.5, s: 14.5, pitch: -0.58, side: 0.50 },
+        { backZ: 5.0,   yOff: 54.0, s: 11.2, pitch: -0.64, side: 0 },
+        { backZ: 8.6,   yOff: 58.2, s: 8.8,  pitch: -0.70, side: 0 },
+        { backZ: 11.8,  yOff: 62.2, s: 6.8,  pitch: -0.76, side: 0 }
+      ];
+      for (let d = 0; d < shinSpine.length; d++) {
+        const sp = shinSpine[d];
+        const ft = d / (shinSpine.length - 1);
+        const fx = bodyX + uOffX * ft + sinY * (sp.backZ * S);
+        const fy = baseY + sp.yOff * SY;
+        const fz = bodyZ + uOffZ * ft + cosY * (sp.backZ * S);
+        const finS = sp.s * S * (1 + ((d % 3 === 1) ? 0.14 : -0.05));
         kaiju.dorsalPositions.push({ x: fx, y: fy + finS * 0.35, z: fz });
         const finGlow = Math.min(1, Math.max(dorsalAmt, beamRatio > 0.01 ? Math.max(0, Math.min(1, beamRatio * 1.4 - ft * 0.35)) : roarAmt * 0.5));
         const fR = finGlow > 0.1 ? 0.48 : 0.13;
-        const fG = finGlow > 0.1 ? 0.05 : 0.11;
-        const fB = finGlow > 0.1 ? 0.98 : 0.16;
-        renderer.pushTohoFin(fx, fy, fz,
-          bodyYaw, -0.35, 0, finS * 0.22, finS, finS * 0.72, fR, fG, fB, 1, finGlow);
+        const fG = finGlow > 0.1 ? 0.05 : 0.10;
+        const fB = finGlow > 0.1 ? 0.98 : 0.15;
+        renderer.pushTohoFin(fx, fy, fz, bodyYaw + (d % 2 === 0 ? 0.05 : -0.06), sp.pitch + walkPitch, walkRoll * 0.6,
+          finS * 0.22, finS, finS * 0.72, fR, fG, fB, 1, finGlow);
+        if (sp.side > 0) {
+          for (const side of [-1, 1]) {
+            const lat = (4.2 + (side > 0 ? 0.4 : 0)) * S;
+            const sFin = finS * sp.side * (side > 0 && d % 2 === 0 ? 1.12 : 0.92);
+            renderer.pushTohoFin(fx + rightX * (side * lat) + sinY * (1.2 * S), fy - 1.8 * SY, fz + rightZ * (side * lat) + cosY * (1.2 * S),
+              bodyYaw + side * 0.14, sp.pitch + 0.06 + walkPitch, -side * 0.34,
+              sFin * 0.20, sFin, sFin * 0.65, fR, fG, fB, 1, finGlow * 0.9);
+          }
+        }
       }
 
       // 5. Long forward-pitched neck collar + unhinging Shin skull (tilts downward steeply during 10s radiating fire gout)
       const headPitch = -roarAmt * 0.28 - beamGather * 0.24 + beamBrace * 0.04 + shinDownTilt * 0.66 + walkPitch * 0.35;
       const headYaw = bodyYaw;
-      let nx = bodyX + uOffX + sinY * (4.2 * S), ny = baseY + 47.0 * SY, nz = bodyZ + uOffZ + cosY * (4.2 * S);
+      let nx = bodyX + uOffX + sinY * (6.2 * S), ny = baseY + 47.0 * SY, nz = bodyZ + uOffZ + cosY * (6.2 * S);
       for (let n = 0; n < 5; n++) {
         const nt = n / 4;
         const nr = (12.2 - nt * 4.4) * S;
