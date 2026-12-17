@@ -112,6 +112,8 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.isBurning = false;
       this.burnBlend = 0;
       this.burnSteamTimer = 0;
+      this.burnAuraTimer = 0;
+      this.burnWaveTimer = 0;
       this.isBloomed = false;
       this.bloomBlend = 0;
       this.isFlying = false;
@@ -242,6 +244,14 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.isBurning = !this.isBurning;
       if (world && world.vfx) {
         if (this.isBurning) {
+          this.burnAuraTimer = 0;
+          this.burnWaveTimer = 0.25;
+          // Immediately sear twin molten footprints right beneath both planted feet on ignition
+          if (typeof world.vfx.spawnMoltenFootprint === 'function') {
+            const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
+            world.vfx.spawnMoltenFootprint(this.x - cosY * 21 + sinY * 10, this.z + sinY * 21 + cosY * 10, this.yaw - 0.08, 1.05);
+            world.vfx.spawnMoltenFootprint(this.x + cosY * 21 + sinY * 10, this.z - sinY * 21 + cosY * 10, this.yaw + 0.08, 1.05);
+          }
           world.vfx.spawnShockwave(this.x, 26, this.z, this.radius * 3.4, 1.0, 0.22, 0.04, 0.48);
           world.vfx.spawnShockwave(this.x, 78, this.z, this.radius * 2.5, 1.0, 0.65, 0.14, 0.40);
           world.vfx.addShake(8.2, 0.34);
@@ -521,31 +531,53 @@ window.Kaiju3D.KaijuRegistry = (function () {
       }
       if (this.canBurn()) {
         this.burnBlend = MathUtil.lerp(this.burnBlend, this.isBurning ? 1 : 0, Math.min(1, dt * 4.5));
-        if (this.isBurning && world && world.vfx) {
-          this.burnSteamTimer -= dt;
-          if (this.burnSteamTimer <= 0) {
-            this.burnSteamTimer = 0.085;
-            const ang = Math.random() * Math.PI * 2;
-            const rad = 14 + Math.random() * 34;
-            const isEmber = Math.random() < 0.48;
-            world.vfx.spawnParticle({
-              x: this.x + Math.cos(ang) * rad,
-              y: 36 + Math.random() * 88,
-              z: this.z + Math.sin(ang) * rad,
-              vx: (Math.random() - 0.5) * 32,
-              vy: isEmber ? (70 + Math.random() * 75) : (42 + Math.random() * 44),
-              vz: (Math.random() - 0.5) * 32,
-              gravity: -18,
-              size: isEmber ? (4.5 + Math.random() * 3.5) : (14 + Math.random() * 9),
-              endSize: isEmber ? 1.0 : 34,
-              r: 1.0,
-              g: isEmber ? (0.34 + Math.random() * 0.40) : 0.78,
-              b: isEmber ? 0.05 : 0.68,
-              a: isEmber ? 0.92 : 0.32,
-              emissive: isEmber ? 1.0 : 0.22,
-              life: isEmber ? 0.52 : 0.72,
-              drag: 0.96
-            });
+        if (this.isBurning && world) {
+          // Passive nuclear meltdown heat aura: steadily melts & destroys everything around Burning Godzilla!
+          this.burnAuraTimer -= dt;
+          if (this.burnAuraTimer <= 0) {
+            this.burnAuraTimer = 0.20;
+            const auraRadius = this.def.capabilities?.burnAuraRadius ?? 195;
+            const auraDps = this.def.capabilities?.burnAuraDps ?? 150;
+            if (world.city) {
+              world.city.damageInCone3D(this.x, 0, this.z, 0, Math.PI, auraRadius, 215, auraDps * 0.20, world.vfx);
+              world.city.crushTreesCircle(this.x, 0, this.z, auraRadius * 0.88, world.vfx);
+            }
+            if (world.military) {
+              world.military.destroyInRadius3D(this.x, 48, this.z, auraRadius + 30, 195, world);
+            }
+          }
+          if (world.vfx) {
+            this.burnWaveTimer -= dt;
+            if (this.burnWaveTimer <= 0) {
+              this.burnWaveTimer = 0.62;
+              const auraRadius = this.def.capabilities?.burnAuraRadius ?? 195;
+              world.vfx.spawnShockwave(this.x, 8, this.z, auraRadius * 0.96, 1.0, 0.26, 0.04, 0.54);
+            }
+            this.burnSteamTimer -= dt;
+            if (this.burnSteamTimer <= 0) {
+              this.burnSteamTimer = 0.085;
+              const ang = Math.random() * Math.PI * 2;
+              const rad = 14 + Math.random() * 34;
+              const isEmber = Math.random() < 0.48;
+              world.vfx.spawnParticle({
+                x: this.x + Math.cos(ang) * rad,
+                y: 36 + Math.random() * 88,
+                z: this.z + Math.sin(ang) * rad,
+                vx: (Math.random() - 0.5) * 32,
+                vy: isEmber ? (70 + Math.random() * 75) : (42 + Math.random() * 44),
+                vz: (Math.random() - 0.5) * 32,
+                gravity: -18,
+                size: isEmber ? (4.5 + Math.random() * 3.5) : (14 + Math.random() * 9),
+                endSize: isEmber ? 1.0 : 34,
+                r: 1.0,
+                g: isEmber ? (0.34 + Math.random() * 0.40) : 0.78,
+                b: isEmber ? 0.05 : 0.68,
+                a: isEmber ? 0.92 : 0.32,
+                emissive: isEmber ? 1.0 : 0.22,
+                life: isEmber ? 0.52 : 0.72,
+                drag: 0.96
+              });
+            }
           }
         }
       }
@@ -832,11 +864,34 @@ window.Kaiju3D.KaijuRegistry = (function () {
             vz: (Math.random() - 0.5) * (wantsSprint ? 52 : 32),
             size: wantsSprint ? 16 : 11,
             endSize: wantsSprint ? 34 : 22,
-            r: 0.48, g: 0.51, b: 0.56,
-            a: wantsSprint ? 0.48 : 0.36,
-            emissive: 0,
-            life: wantsSprint ? 0.54 : 0.44
+            r: this.isBurning ? 1.0 : 0.48,
+            g: this.isBurning ? 0.42 : 0.51,
+            b: this.isBurning ? 0.08 : 0.56,
+            a: wantsSprint ? 0.52 : 0.40,
+            emissive: this.isBurning ? 0.95 : 0,
+            life: wantsSprint ? 0.56 : 0.46
           });
+          if (this.isBurning && typeof world.vfx.spawnMoltenFootprint === 'function') {
+            world.vfx.spawnMoltenFootprint(footWorldX, footWorldZ, this.yaw + strikeSide * 0.08, wantsSprint ? 1.15 : 1.0);
+            for (let e = 0; e < 4; e++) {
+              const eAng = Math.random() * Math.PI * 2;
+              const eSpd = 35 + Math.random() * 75;
+              world.vfx.spawnParticle({
+                x: footWorldX + (Math.random() - 0.5) * 16,
+                y: 4,
+                z: footWorldZ + (Math.random() - 0.5) * 16,
+                vx: Math.cos(eAng) * eSpd,
+                vy: 45 + Math.random() * 85,
+                vz: Math.sin(eAng) * eSpd,
+                gravity: 160,
+                size: 4.5 + Math.random() * 3.5,
+                endSize: 1.0,
+                r: 1.0, g: 0.38 + Math.random() * 0.36, b: 0.05,
+                a: 0.95, emissive: 1.0,
+                life: 0.42 + Math.random() * 0.24
+              });
+            }
+          }
         }
       } else {
         this.vx = MathUtil.lerp(this.vx, 0, Math.min(1, dt * 12));

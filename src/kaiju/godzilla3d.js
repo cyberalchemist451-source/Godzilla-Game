@@ -256,6 +256,8 @@ window.Kaiju3D = window.Kaiju3D || {};
     capabilities: {
       canFly: false,
       canBurn: true,
+      burnAuraRadius: 195,
+      burnAuraDps: 150,
       maxAltitude: 0,
       ascendSpeed: 0,
       flySpeedMultiplier: 1
@@ -436,9 +438,13 @@ window.Kaiju3D = window.Kaiju3D || {};
       const rightX = cosY;
       const rightZ = -sinY;
 
-      // 1. Ground contact shadow (follows body weight shift)
+      // 1. Ground contact shadow (follows body weight shift) + pulsing molten meltdown heat ring in Burning Mode
       const shadowScale = Math.max(0.45, 1 - kaiju.y / 450);
       renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 50 * S * shadowScale, 0.3, 50 * S * shadowScale, 0.03, 0.04, 0.06, 0.45, 0);
+      if (burnAmt > 0.05 && renderer.pushGlowCylinder) {
+        const auraR = (155 + burnPulse * 35) * burnAmt;
+        renderer.pushGlowCylinder(kaiju.x, 2.2, kaiju.z, 0, 0, 0, auraR, 3.6, auraR, 1.0, 0.22, 0.04, (0.16 + burnPulse * 0.10) * burnAmt, 2.0);
+      }
 
       // 2. 16-segment smoothly blended Toho tail with clean central dorsal ridge
       const tailLen = kaiju.tail.length;

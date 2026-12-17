@@ -5,6 +5,7 @@ window.Kaiju3D.VFX = (function () {
 
   const MAX_PARTICLES = 320;
   const MAX_DECALS = 90;
+  const MAX_FOOTPRINTS = 48;
   const MAX_SHOCKWAVES = 24;
   const MAX_SLASHES = 16;
   const MAX_FLOATING_TEXTS = 24;
@@ -38,6 +39,12 @@ window.Kaiju3D.VFX = (function () {
       }
       this.decalCursor = 0;
 
+      this.footprints = new Array(MAX_FOOTPRINTS);
+      for (let i = 0; i < MAX_FOOTPRINTS; i++) {
+        this.footprints[i] = { active: false, x: 0, z: 0, yaw: 0, scale: 1, life: 0, maxLife: 12 };
+      }
+      this.footprintCursor = 0;
+
       this.shockwaves = [];
       this.slashes = [];
       this.floatingTexts = [];
@@ -51,8 +58,10 @@ window.Kaiju3D.VFX = (function () {
     clear() {
       for (let i = 0; i < MAX_PARTICLES; i++) this.particlePool[i].active = false;
       for (let i = 0; i < MAX_DECALS; i++) this.decals[i].active = false;
+      for (let i = 0; i < MAX_FOOTPRINTS; i++) this.footprints[i].active = false;
       this.particleCursor = 0;
       this.decalCursor = 0;
+      this.footprintCursor = 0;
       this.shockwaves.length = 0;
       this.slashes.length = 0;
       this.floatingTexts.length = 0;
@@ -117,6 +126,18 @@ window.Kaiju3D.VFX = (function () {
       slot.r = r;
       slot.g = g;
       slot.b = b;
+    }
+
+    spawnMoltenFootprint(x, z, yaw, scale = 1.0, life = 12.0) {
+      const slot = this.footprints[this.footprintCursor];
+      this.footprintCursor = (this.footprintCursor + 1) % MAX_FOOTPRINTS;
+      slot.active = true;
+      slot.x = x;
+      slot.z = z;
+      slot.yaw = yaw;
+      slot.scale = scale;
+      slot.life = life;
+      slot.maxLife = life;
     }
 
     spawnShockwave(x, y, z, maxRadius, r = 0.45, g = 0.9, b = 1.0, life = 0.36) {
@@ -253,6 +274,13 @@ window.Kaiju3D.VFX = (function () {
         p.rot += p.vRot * dt;
       }
 
+      for (let i = 0; i < MAX_FOOTPRINTS; i++) {
+        const fp = this.footprints[i];
+        if (!fp.active) continue;
+        fp.life -= dt;
+        if (fp.life <= 0) fp.active = false;
+      }
+
       for (let i = this.shockwaves.length - 1; i >= 0; i--) {
         const s = this.shockwaves[i];
         s.life -= dt;
@@ -308,6 +336,45 @@ window.Kaiju3D.VFX = (function () {
         const dx = d.x - cx, dz = d.z - cz;
         if (dx * dx + dz * dz > cullSq) continue;
         renderer.pushCylinder(d.x, 0.35, d.z, 0, 0, 0, d.radius * 2, 0.4, d.radius * 2, d.r, d.g, d.b, 0.72, 0);
+      }
+
+      // Glowing molten Godzilla footprints seared into the asphalt (4-toed claw tracks cooling from magma to basalt!)
+      for (let i = 0; i < MAX_FOOTPRINTS; i++) {
+        const fp = this.footprints[i];
+        if (!fp.active) continue;
+        const dx = fp.x - cx, dz = fp.z - cz;
+        if (dx * dx + dz * dz > cullSq) continue;
+        const heat = Math.max(0, Math.min(1, fp.life / fp.maxLife));
+        const fade = heat < 0.14 ? (heat / 0.14) : 1;
+        const sc = fp.scale;
+        const sinY = Math.sin(fp.yaw), cosY = Math.cos(fp.yaw);
+        const rX = cosY, rZ = -sinY;
+
+        // Color cools from blazing incandescent yellow-orange -> molten lava red -> charred dark crust
+        const em = Math.min(1, heat * 1.35);
+        const lr = 0.14 + Math.min(1, heat * 1.45) * 0.86;
+        const lg = 0.05 + Math.pow(heat, 1.35) * 0.62;
+        const lb = 0.03 + Math.pow(heat, 2.4) * 0.20;
+
+        // Dark charred asphalt scorch rim around footprint
+        renderer.pushCylinder(fp.x, 0.38, fp.z, fp.yaw, 0, 0, 26 * sc, 0.38, 34 * sc, 0.10, 0.05, 0.04, 0.82 * fade, 0);
+        // Incandescent molten heel & sole imprint
+        renderer.pushCylinder(fp.x - sinY * (2.5 * sc), 0.50, fp.z - cosY * (2.5 * sc), fp.yaw, 0, 0, 17 * sc, 0.45, 22 * sc, lr, lg, lb, 0.94 * fade, em);
+        if (heat > 0.28) {
+          renderer.pushCylinder(fp.x - sinY * (2.0 * sc), 0.58, fp.z - cosY * (2.0 * sc), fp.yaw, 0, 0, 10 * sc, 0.42, 13 * sc, 1.0, 0.78 * heat, 0.24 * heat, 0.90 * fade, 1.0);
+        }
+        // 4 Searing molten clawed toe imprints fanned forward
+        for (let toe = -1.5; toe <= 1.5; toe += 1) {
+          const tYaw = fp.yaw + toe * 0.22;
+          const tx = fp.x + sinY * (13.5 * sc) + rX * (toe * 5.2 * sc);
+          const tz = fp.z + cosY * (13.5 * sc) + rZ * (toe * 5.2 * sc);
+          renderer.pushCylinder(tx, 0.52, tz, tYaw, 0, 0, 4.6 * sc, 0.44, 11.5 * sc, lr, lg * 1.08, lb, 0.94 * fade, em);
+        }
+        // Subtle rising additive lava glow halo on fresh steps
+        if (heat > 0.32 && renderer.pushGlowSphere) {
+          const hG = (heat - 0.32) / 0.68;
+          renderer.pushGlowSphere(fp.x + sinY * (2 * sc), 2.5, fp.z + cosY * (2 * sc), 24 * sc, 5.5, 30 * sc, 1.0, 0.32, 0.04, 0.34 * hG, 2.0, fp.yaw, 0, 0);
+        }
       }
 
       // Expanding 3D shockwave rings (approximated via segmented ring bars)
