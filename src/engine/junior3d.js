@@ -225,7 +225,7 @@ window.Kaiju3D.Junior = (function () {
 
     applyBeamSegment(sx, sy, sz, ex, ey, ez, beamRadius, damage, dirX, dirZ, world) {
       if (!this.active) return false;
-      const d = MathUtil.pointSegmentDistance3D(
+      const d = MathUtil.pointToSegmentDist3D(
         this.x, this.y + 38, this.z,
         sx, sy, sz, ex, ey, ez
       );
