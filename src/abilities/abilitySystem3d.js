@@ -265,6 +265,9 @@ window.Kaiju3D.Abilities = (function () {
       vfx.addShake(ability.shake ?? 11.5, 0.52);
       vfx.spawnShockwave(ox, 16, oz, range * 0.62, 0.68, 0.95, 1.0, 0.46);
       city.damageInCone3D(ox, 0, oz, 0, Math.PI, range * 0.60, vReach, damage * 0.60, vfx);
+      if (world.junior) {
+        world.junior.applyConeAttack(ox, 0, oz, 0, Math.PI, range * 0.60, vReach, damage * 0.55, 520, 185, 0.95, world);
+      }
       if (world.military) {
         world.military.destroyInRadius3D(ox, 40, oz, range * 0.65, vReach, world);
       }
@@ -426,6 +429,9 @@ window.Kaiju3D.Abilities = (function () {
       });
       vfx.spawnShockwave(kaiju.x, kaiju.y + 8, kaiju.z, range, gc[0], gc[1], gc[2], 0.3);
       city.damageInCone3D(kaiju.x, kaiju.y, kaiju.z, originYaw, halfArc, range, vReach, ability.damage ?? 95, vfx);
+      if (world.junior) {
+        world.junior.applyConeAttack(kaiju.x, kaiju.y, kaiju.z, originYaw, halfArc, range, vReach, ability.damage ?? 95, 480, 155, 0.85, world);
+      }
       if (world.military) {
         world.military.destroyInCone3D(kaiju.x, kaiju.y + 48, kaiju.z, originYaw, halfArc, range + 25, 130, world);
       }
@@ -487,11 +493,14 @@ window.Kaiju3D.Abilities = (function () {
 
     const hitBuildings = [];
     const hits = city.damageInCone3D(kaiju.x, kaiju.y, kaiju.z, aimYaw, halfArc, range, vReach, ability.damage ?? 165, vfx, hitBuildings);
+    const juniorHit = world.junior
+      ? world.junior.applyConeAttack(kaiju.x, kaiju.y, kaiju.z, aimYaw, halfArc, range + 32, vReach, ability.damage ?? 165, 580, 190, 1.05, world)
+      : false;
     const militaryHits = world.military
       ? world.military.destroyInCone3D(kaiju.x, kaiju.y + 82, kaiju.z, aimYaw, halfArc, range + 25, 120, world)
       : 0;
 
-    if (hits > 0 || militaryHits > 0 || ability.meleeStyle === 'laserHorn') {
+    if (hits > 0 || juniorHit || militaryHits > 0 || ability.meleeStyle === 'laserHorn') {
       if (ability.meleeStyle === 'laserHorn') {
         const gc = ability.glowRgb ?? [1.0, 0.78, 0.18];
         kaiju.activeHornSlash = {
@@ -650,6 +659,9 @@ window.Kaiju3D.Abilities = (function () {
         ce.outerDone = true;
         world.vfx.spawnShockwave(ce.ox, 14, ce.oz, ce.range, 0.36, 0.88, 1.0, 0.54);
         world.city.damageInCone3D(ce.ox, 0, ce.oz, 0, Math.PI, ce.range, ce.verticalReach, ce.damage * 0.65, world.vfx);
+        if (world.junior) {
+          world.junior.applyConeAttack(ce.ox, 0, ce.oz, 0, Math.PI, ce.range, ce.verticalReach, ce.damage * 0.65, 560, 195, 1.0, world);
+        }
         if (world.military) {
           world.military.destroyInRadius3D(ce.ox, 45, ce.oz, ce.range, ce.verticalReach, world);
         }
@@ -1040,6 +1052,9 @@ window.Kaiju3D.Abilities = (function () {
         if (world.military) world.military.destroyInRadius3D(ex, 24, ez, 300, 130, world);
       } else {
         world.city.damageInBeam3D(sx, sy, sz, ex, ey, ez, ability.beamRadius ?? 24, dmgPerTick, world.vfx);
+        if (world.junior) {
+          world.junior.applyBeamSegment(sx, sy, sz, ex, ey, ez, ability.beamRadius ?? 24, dmgPerTick, dx, dz, world);
+        }
         if (world.military) {
           world.military.destroyInBeam3D(sx, sy, sz, ex, ey, ez, (ability.beamRadius ?? 24) + 14, world);
         }

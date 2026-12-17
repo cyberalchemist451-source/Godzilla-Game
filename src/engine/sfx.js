@@ -1715,6 +1715,24 @@ window.Kaiju3D.SFX = (function () {
       dirtSrc.start(now, Math.random() * 0.4, 0.52);
     }
 
+    playJuniorChirp(fleeing = false) {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(fleeing ? 460 : 580, now);
+      osc.frequency.exponentialRampToValueAtTime(fleeing ? 820 : 320, now + 0.14);
+      osc.frequency.exponentialRampToValueAtTime(fleeing ? 620 : 240, now + 0.30);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      osc.connect(g); g.connect(out);
+      osc.start(now); osc.stop(now + 0.34);
+    }
+
     playLaserHorn(hit = true) {
       if (!this.isReady()) return;
       const ctx = this.ctx;

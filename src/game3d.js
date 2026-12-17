@@ -52,6 +52,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   let city = new CityMap3D();
   const military = new MilitaryManager3D();
+  const junior = window.Kaiju3D.Junior ? new window.Kaiju3D.Junior.JuniorManager3D() : null;
   const vfx = new VFXManager3D();
   const sfx = new SoundEngine();
   vfx.sfx = sfx;
@@ -92,7 +93,7 @@ window.Kaiju3D = window.Kaiju3D || {};
   };
 
   const frameInput = { up: false, down: false, left: false, right: false, moveX: 0, moveY: 0, sprint: false, ascend: false, descend: false, beam: false };
-  const frameWorld = { city, military, vfx, sfx, aim: { x: 0, y: 0, z: 0 } };
+  const frameWorld = { city, military, junior, vfx, sfx, aim: { x: 0, y: 0, z: 0 } };
   const frameShake = { x: 0, y: 0 };
 
   // Cached offscreen minimap to avoid redrawing 350+ rects per frame
@@ -207,6 +208,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     ui.kaijuTitle.textContent = `${def.name} — ${def.title}`;
     ui.kaijuSelect.value = def.id;
+    if (junior) junior.syncForKaiju(kaiju, city);
 
     const canFly = kaiju.canFly();
     const canBurrow = kaiju.canBurrow();
@@ -258,6 +260,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     minimapCache.lastCity = null;
     minimapCache.lastDestroyed = -1;
     military.clear();
+    if (junior) junior.active = false;
     vfx.clear();
     hudCache.victory = false;
     ui.victoryBanner.classList.add('hidden');
@@ -525,6 +528,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
 
     ctx2d.drawImage(minimapCache.canvas, x0, y0);
+    if (junior) junior.renderMinimap2D(ctx2d, x0, y0, sx, sz);
     ctx2d.fillStyle = kaiju.def.theme?.accentColor || '#38d9ff';
     ctx2d.beginPath();
     ctx2d.arc(x0 + kaiju.x * sx, y0 + kaiju.z * sz, 4, 0, Math.PI * 2);
@@ -877,6 +881,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         kaiju.triggerAbility('beam', frameWorld);
       }
       kaiju.update(dt, frameInput, frameWorld);
+      if (junior) junior.update(dt, kaiju, frameWorld);
       military.update(dt, kaiju, frameWorld);
       city.update(dt, vfx);
       vfx.update(dt);
@@ -907,6 +912,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       renderer.beginFrame();
       city.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
       military.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
+      if (junior) junior.render3D(renderer, elapsedSec);
       kaiju.render3D(renderer, elapsedSec);
       vfx.render3D(renderer, kaiju.x, kaiju.z, cullRadius);
       renderer.endFrame(viewProjMat, cam.x, cam.y, cam.z);
@@ -914,6 +920,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       // 2D Overlay Pass (projected floating scores, aim reticle, minimap)
       ctx2d.clearRect(0, 0, view.width, view.height);
       vfx.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
+      if (junior) junior.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
       drawAimReticle2D(elapsedSec);
       drawMinimap2D();
 
