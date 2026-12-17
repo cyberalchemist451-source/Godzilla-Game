@@ -2686,6 +2686,42 @@ window.Kaiju3D.SFX = (function () {
       blast.start(now, Math.random() * 0.7, 1.66);
     }
 
+    playJetThruster(takingOff = true) {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Kiryu jetpack turbine spool + pressurized rocket afterburner roar
+      const turb = ctx.createOscillator();
+      const turbLp = ctx.createBiquadFilter();
+      turbLp.type = 'lowpass';
+      turbLp.frequency.value = 1450;
+      const turbG = ctx.createGain();
+      turb.type = 'sawtooth';
+      turb.frequency.setValueAtTime(takingOff ? 185 : 540, now);
+      turb.frequency.exponentialRampToValueAtTime(takingOff ? 640 : 150, now + 0.44);
+      turbG.gain.setValueAtTime(0.001, now);
+      turbG.gain.linearRampToValueAtTime(takingOff ? 0.16 : 0.11, now + 0.04);
+      turbG.gain.exponentialRampToValueAtTime(0.001, now + 0.50);
+      turb.connect(turbLp); turbLp.connect(turbG); turbG.connect(out);
+      turb.start(now); turb.stop(now + 0.52);
+
+      const jet = ctx.createBufferSource();
+      jet.buffer = this.noiseBuffer;
+      const jBp = ctx.createBiquadFilter();
+      jBp.type = 'bandpass';
+      jBp.Q.value = 0.85;
+      jBp.frequency.setValueAtTime(takingOff ? 360 : 880, now);
+      jBp.frequency.exponentialRampToValueAtTime(takingOff ? 960 : 280, now + 0.52);
+      const jG = ctx.createGain();
+      jG.gain.setValueAtTime(0.001, now);
+      jG.gain.linearRampToValueAtTime(takingOff ? 0.28 : 0.18, now + 0.03);
+      jG.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+      jet.connect(jBp); jBp.connect(jG); jG.connect(out);
+      jet.start(now, Math.random() * 0.8, 0.62);
+    }
+
     playBurningToggle(isBurning) {
       if (!this.isReady()) return;
       const ctx = this.ctx;

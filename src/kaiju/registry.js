@@ -197,16 +197,33 @@ window.Kaiju3D.KaijuRegistry = (function () {
         this.targetAltitude = 0;
       }
       if (world && world.vfx) {
-        const gc = this.def.capabilities?.levitates
-          ? [0.35, 0.92, 1.0]
-          : this.def.theme?.accentColor === '#fbbf24'
-            ? [1.0, 0.78, 0.22]
-            : [0.7, 0.85, 1.0];
-        world.vfx.spawnShockwave(this.x, Math.max(4, this.y), this.z, this.radius * 2.2, gc[0], gc[1], gc[2], 0.36);
-        world.vfx.addShake(this.isFlying ? 3.2 : 4.2, 0.22);
+        const gc = this.def.capabilities?.jetpack
+          ? [0.35, 0.86, 1.0]
+          : this.def.capabilities?.levitates
+            ? [0.35, 0.92, 1.0]
+            : this.def.theme?.accentColor === '#fbbf24'
+              ? [1.0, 0.78, 0.22]
+              : [0.7, 0.85, 1.0];
+        world.vfx.spawnShockwave(this.x, Math.max(4, this.y), this.z, this.radius * 2.4, gc[0], gc[1], gc[2], 0.38);
+        if (this.def.capabilities?.jetpack && this.isFlying) {
+          world.vfx.spawnShockwave(this.x, Math.max(8, this.y + 8), this.z, this.radius * 1.8, 1.0, 0.62, 0.16, 0.32);
+          for (let j = 0; j < 12; j++) {
+            const ang = (j / 12) * Math.PI * 2 + Math.random() * 0.3;
+            world.vfx.spawnParticle({
+              x: this.x + Math.cos(ang) * 20, y: Math.max(6, this.y + 18), z: this.z + Math.sin(ang) * 20,
+              vx: Math.cos(ang) * (85 + Math.random() * 90), vy: -35 + Math.random() * 45, vz: Math.sin(ang) * (85 + Math.random() * 90),
+              gravity: -15, size: 12 + Math.random() * 6, endSize: 28,
+              r: j % 2 === 0 ? 1.0 : 0.78, g: j % 2 === 0 ? 0.62 : 0.88, b: j % 2 === 0 ? 0.18 : 1.0,
+              a: 0.72, emissive: j % 2 === 0 ? 0.95 : 0.35, life: 0.45 + Math.random() * 0.20
+            });
+          }
+        }
+        world.vfx.addShake(this.isFlying ? 3.8 : 4.2, 0.22);
       }
       if (world && world.sfx) {
-        if (this.def.capabilities?.levitates && typeof world.sfx.playLevitation === 'function') {
+        if (this.def.capabilities?.jetpack && typeof world.sfx.playJetThruster === 'function') {
+          world.sfx.playJetThruster(this.isFlying);
+        } else if (this.def.capabilities?.levitates && typeof world.sfx.playLevitation === 'function') {
           world.sfx.playLevitation(this.isFlying);
         } else if (typeof world.sfx.playWingFlap === 'function') {
           world.sfx.playWingFlap(1.1);
@@ -869,12 +886,41 @@ window.Kaiju3D.KaijuRegistry = (function () {
         this.wingFlapIntensity = MathUtil.lerp(this.wingFlapIntensity, airborneNow ? 1 : 0, Math.min(1, dt * 6));
         if (airborneNow) {
           const prevWing = this.wingPhase;
-          const isLevitator = Boolean(cap && cap.levitates);
+          const isLevitator = Boolean(cap && (cap.levitates || cap.jetpack));
           const flapSpeed = (this.vy > 18 ? 7.4 : 5.6) * (this.isSprinting ? 1.24 : 1);
           this.wingPhase += dt * (isLevitator ? 3.2 : flapSpeed);
-          // Trigger downstroke wing-flap audio right as wings sweep down past horizontal (skip for wingless levitation)
+          // Trigger downstroke wing-flap audio right as wings sweep down past horizontal (skip for wingless levitation & jetpacks)
           if (!isLevitator && Math.floor((prevWing + Math.PI * 1.15) / (Math.PI * 2)) !== Math.floor((this.wingPhase + Math.PI * 1.15) / (Math.PI * 2))) {
             if (world.sfx && typeof world.sfx.playWingFlap === 'function') world.sfx.playWingFlap(0.85);
+          }
+          // Continuous jetpack exhaust sparks & contrail smoke while Kiryu is airborne
+          if (cap && cap.jetpack && world && world.vfx) {
+            this.jetTrailTimer = (this.jetTrailTimer || 0) - dt;
+            if (this.jetTrailTimer <= 0) {
+              this.jetTrailTimer = this.isSprinting ? 0.045 : 0.07;
+              const jSin = Math.sin(this.yaw), jCos = Math.cos(this.yaw);
+              const jRx = jCos, jRz = -jSin;
+              const side = Math.random() < 0.5 ? -1 : 1;
+              const isFlame = Math.random() < 0.55;
+              world.vfx.spawnParticle({
+                x: this.x + jRx * (side * 16) - jSin * 28 + (Math.random() - 0.5) * 6,
+                y: this.y + 68 + (Math.random() - 0.5) * 8,
+                z: this.z + jRz * (side * 16) - jCos * 28 + (Math.random() - 0.5) * 6,
+                vx: -jSin * (120 + Math.random() * 80) + (Math.random() - 0.5) * 24,
+                vy: -95 - Math.random() * 65,
+                vz: -jCos * (120 + Math.random() * 80) + (Math.random() - 0.5) * 24,
+                gravity: isFlame ? 0 : -18,
+                size: isFlame ? 8 : 13,
+                endSize: isFlame ? 1.5 : 32,
+                r: isFlame ? 1.0 : 0.78,
+                g: isFlame ? (0.64 + Math.random() * 0.25) : 0.84,
+                b: isFlame ? 0.20 : 0.92,
+                a: isFlame ? 0.92 : 0.36,
+                emissive: isFlame ? 1.0 : 0.12,
+                life: isFlame ? 0.24 : 0.52,
+                drag: 0.95
+              });
+            }
           }
         }
         // Impact dust + stomp shake on landing touch-down (ground or rooftop perch)

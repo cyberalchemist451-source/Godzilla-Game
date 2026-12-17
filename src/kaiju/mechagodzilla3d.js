@@ -36,12 +36,14 @@ window.Kaiju3D = window.Kaiju3D || {};
     id: 'mechagodzilla',
     name: 'Mechagodzilla',
     title: 'Type-3 Kiryu Cybernetic Titan',
-    description: 'Sleek MFS-3 Kiryu silver-titanium cyborg equipped with a 3-petal Chest Plasma / Absolute Zero Cannon, Cobalt Shoulder Missile Pods, Forearm Twin Masers, and Retractable Wrist Blades.',
+    description: 'Sleek MFS-3 Kiryu silver-titanium cyborg with Spacebar Jetpack Flight, a 3-petal Chest Plasma / Absolute Zero Cannon, Cobalt Shoulder Missile Pods, Forearm Twin Masers, and Retractable Wrist Blades.',
     capabilities: {
-      canFly: false,
-      maxAltitude: 0,
-      ascendSpeed: 0,
-      flySpeedMultiplier: 1
+      canFly: true,
+      jetpack: true,
+      maxAltitude: 235,
+      cruiseAltitude: 155,
+      ascendSpeed: 155,
+      flySpeedMultiplier: 1.72
     },
     stats: {
       speed: 64,
@@ -160,13 +162,20 @@ window.Kaiju3D = window.Kaiju3D || {};
       const walkInt = kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0);
       const rawStride = Math.sin(kaiju.walkPhase);
       const swingVel = Math.cos(kaiju.walkPhase);
-      const stride = rawStride * walkInt;
       const sprintInt = kaiju.sprintIntensity || 0;
 
+      // Jetpack flight dynamics: smooth aerial hover & forward rocket-dash lean!
+      const flyAmt = Math.max(0, Math.min(1, kaiju.wingFlapIntensity || (kaiju.y > 4 ? 1 : 0)));
+      const moveSpeed2d = Math.hypot(kaiju.vx, kaiju.vz);
+      const jetDash = flyAmt * Math.min(1, moveSpeed2d / 55);
+      const groundWalk = walkInt * (1 - flyAmt);
+      const stride = rawStride * groundWalk;
+
       const lateralSway = -stride * 3.6 * S * (1 - hatchOpen * 0.5);
-      const verticalHeave = ((Math.abs(rawStride) * 1.8) * walkInt - hatchOpen * 1.4) * S;
+      const hoverBob = flyAmt * Math.sin(time * 5.2) * 2.2 * S;
+      const verticalHeave = ((Math.abs(rawStride) * 1.8) * groundWalk - hatchOpen * 1.4) * S + hoverBob;
       const walkRoll = stride * 0.044;
-      const walkPitch = 0.03 * walkInt + sprintInt * 0.18 + hatchOpen * 0.06;
+      const walkPitch = 0.03 * groundWalk + sprintInt * 0.18 + hatchOpen * 0.06 + jetDash * 0.36;
       const walkTwist = -stride * 0.068;
 
       const bodyYaw = kaiju.yaw + walkTwist;
@@ -179,7 +188,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
       const rightX = cosY, rightZ = -sinY;
 
-      renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 56 * S, 0.3, 56 * S, 0.03, 0.04, 0.06, 0.46, 0);
+      const shadowScale = Math.max(0.42, 1 - kaiju.y / 440);
+      renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 56 * S * shadowScale, 0.3, 56 * S * shadowScale, 0.03, 0.04, 0.06, 0.46 * shadowScale, 0);
 
       // =========================================================================
       // 1. SLEEK SEGMENTED KIRYU TAIL (Overlapping tapered titanium rings + steel dorsal blades)
@@ -215,8 +225,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       // =========================================================================
       for (const side of SIDE_PAIR) {
         const lStride = side === -1 ? stride : -stride;
-        const swingFrac = Math.pow(Math.max(0, side === -1 ? swingVel : -swingVel), 0.78) * walkInt;
+        const swingFrac = Math.pow(Math.max(0, side === -1 ? swingVel : -swingVel), 0.78) * groundWalk;
         const liftY = swingFrac * 6.4 * S;
+        const airSweepBack = flyAmt * (3.4 + jetDash * 9.5);
         const hipX = bodyX + rightX * (side * 11.6 * S) - sinY * (1.0 * S);
         const hipZ = bodyZ + rightZ * (side * 11.6 * S) - cosY * (1.0 * S);
         const outYaw = bodyYaw + side * 0.08;
@@ -226,28 +237,28 @@ window.Kaiju3D = window.Kaiju3D || {};
           bodyYaw, 0, Math.PI * 0.5, 5.6 * S, 8.5 * S, 5.6 * S, JOINT[0], JOINT[1], JOINT[2], 1, 0);
 
         // Sculpted athletic Kiryu thigh armor (organic Godzilla contour clad in titanium)
-        const thighX = hipX + sinY * (lStride * 4.4 * S);
+        const thighX = hipX + sinY * ((lStride * 4.4 - airSweepBack * 0.35) * S);
         const thighY = baseY + 21.6 * SY + liftY * 0.35;
-        const thighZ = hipZ + cosY * (lStride * 4.4 * S);
-        renderer.pushHiSphere(thighX, thighY, thighZ, 13.8 * S, 22.8 * SY, 18.8 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, outYaw, -lStride * 0.25, 0);
+        const thighZ = hipZ + cosY * ((lStride * 4.4 - airSweepBack * 0.35) * S);
+        renderer.pushHiSphere(thighX, thighY, thighZ, 13.8 * S, 22.8 * SY, 18.8 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, outYaw, -lStride * 0.25 + flyAmt * 0.22 + jetDash * 0.28, 0);
         // Sleek swept outer thigh armor fairing & cobalt-navy thruster trim
         renderer.pushWedge(
           thighX + rightX * (side * 5.8 * S) - sinY * (1.5 * S), thighY + 1.4 * SY, thighZ + rightZ * (side * 5.8 * S) - cosY * (1.5 * S),
-          outYaw, -0.18 - lStride * 0.2, -side * 0.32, 5.6 * S, 15.5 * SY, 11.8 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 1, 0
+          outYaw, -0.18 - lStride * 0.2 + flyAmt * 0.22, -side * 0.32, 5.6 * S, 15.5 * SY, 11.8 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 1, 0
         );
 
         // Articulated dark mechanical knee joint + sharp silver knee armor shield
-        const kneeX = hipX + sinY * ((lStride * 6.5 + 3.4) * S);
-        const kneeY = baseY + 13.2 * SY + liftY * 0.78;
-        const kneeZ = hipZ + cosY * ((lStride * 6.5 + 3.4) * S);
+        const kneeX = hipX + sinY * ((lStride * 6.5 + 3.4 - airSweepBack * 0.72) * S);
+        const kneeY = baseY + (13.2 + flyAmt * 1.4) * SY + liftY * 0.78;
+        const kneeZ = hipZ + cosY * ((lStride * 6.5 + 3.4 - airSweepBack * 0.72) * S);
         renderer.pushCylinder(kneeX, kneeY, kneeZ, outYaw, 0, Math.PI * 0.5, 5.8 * S, 8.6 * S, 5.8 * S, JOINT[0], JOINT[1], JOINT[2], 1, 0);
         renderer.pushWedge(kneeX + sinY * (4.4 * S), kneeY + 1.0 * SY, kneeZ + cosY * (4.4 * S),
-          outYaw, 0.55, 0, 7.2 * S, 8.4 * SY, 6.2 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.05);
+          outYaw, 0.55 + jetDash * 0.25, 0, 7.2 * S, 8.4 * SY, 6.2 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.05);
 
         // Tapered armored shin greave & rear hydraulic calf piston
-        const footX = hipX + sinY * ((lStride * 7.4 + 4.4) * S);
-        const footY = baseY + 2.6 * SY + liftY;
-        const footZ = hipZ + cosY * ((lStride * 7.4 + 4.4) * S);
+        const footX = hipX + sinY * ((lStride * 7.4 + 4.4 - airSweepBack * 1.25) * S);
+        const footY = baseY + (2.6 + flyAmt * 2.2) * SY + liftY;
+        const footZ = hipZ + cosY * ((lStride * 7.4 + 4.4 - airSweepBack * 1.25) * S);
         Wings.drawBone(renderer, kneeX, kneeY, kneeZ, footX, footY + 1.8 * SY, footZ, 4.4 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 0);
         // Contoured front silver shin armor + rear piston rod
         renderer.pushSphere(
@@ -267,6 +278,18 @@ window.Kaiju3D = window.Kaiju3D || {};
           renderer.pushSphere(tx, footY - 0.3 * SY, tz, 3.6 * S, 3.4 * SY, 6.0 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, tYaw);
           renderer.pushClaw(tx + Math.sin(tYaw) * (2.6 * S), footY - 0.8 * SY, tz + Math.cos(tYaw) * (2.6 * S),
             tYaw, 1.54, 0, 1.65 * S, 4.4 * S, 1.65 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.06);
+        }
+
+        // Blazing foot-sole stabilization thruster jets while airborne in Jetpack Flight!
+        if (flyAmt > 0.06 && renderer.pushGlowCylinder) {
+          const fFlk = 0.86 + 0.14 * Math.sin(time * 44 + side * 2.1);
+          const fLen = (24 + sprintInt * 14 + jetDash * 16) * S * flyAmt * fFlk;
+          const fPitch = 0.22 + jetDash * 0.55;
+          const fDx = -sinY * Math.sin(fPitch), fDy = -Math.cos(fPitch), fDz = -cosY * Math.sin(fPitch);
+          const fMx = footX + fDx * (fLen * 0.5), fMy = footY - 2.0 * SY + fDy * (fLen * 0.5), fMz = footZ + fDz * (fLen * 0.5);
+          const fYaw = Math.atan2(fDx, fDz), fTilt = Math.atan2(Math.hypot(fDx, fDz), fDy);
+          renderer.pushGlowCylinder(fMx, fMy, fMz, fYaw, fTilt, 0, 6.2 * S * flyAmt, fLen, 6.2 * S * flyAmt, 0.24, 0.82, 1.0, 0.54 * flyAmt, 2.0);
+          renderer.pushGlowCylinder(fMx, fMy, fMz, fYaw, fTilt, 0, 3.0 * S * flyAmt, fLen * 0.72, 3.0 * S * flyAmt, 1.0, 0.92, 0.65, 0.88 * flyAmt, 2.0);
         }
       }
 
@@ -332,9 +355,10 @@ window.Kaiju3D = window.Kaiju3D || {};
         9.2 * S, 6.8 * SY, 3.8 * S, KIRYU_BL[0], KIRYU_BL[1], KIRYU_BL[2], 1, 0.06
       );
 
-      // Iconic Kiryu MFS-3 Cobalt-Blue & Gunmetal Shoulder Weapons Backpack & Twin Thrusters
+      // Iconic Kiryu MFS-3 Cobalt-Blue & Gunmetal Shoulder Weapons Backpack & Twin Jetpack Thrusters
       if (!kaiju.podPositions) kaiju.podPositions = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
-      const jetEm = Math.max(sprintInt * 0.95, roarAmt * 0.85, 0.22);
+      const jetPower = Math.max(flyAmt * (0.85 + sprintInt * 0.45 + (kaiju.vy > 10 ? 0.35 : 0)), sprintInt * 0.65, roarAmt * 0.55);
+      const jetEm = Math.max(0.24, Math.min(1, jetPower));
       for (const side of SIDE_PAIR) {
         const px = bodyX + uOffX + rightX * (side * 14.2 * S) - sinY * (2.6 * S);
         const py = baseY + 47.4 * SY + side * walkRoll * 6 * SY;
@@ -354,13 +378,41 @@ window.Kaiju3D = window.Kaiju3D || {};
         renderer.pushCylinder(px + sinY * (9.5 * S), py + 0.6 * SY, pz + cosY * (9.5 * S), bodyYaw, Math.PI * 0.5 + walkPitch, 0,
           2.2 * S, 2.2 * S, 2.2 * S, 1.0, 0.52, 0.16, 1, 0.2 + salvoAmt * 0.8);
 
-        // Twin angled cobalt-framed backpack thruster bells with cyan-amber plasma exhaust
-        const bx = bodyX + uOffX + rightX * (side * 8.2 * S) - sinY * (11.8 * S);
-        const by = baseY + 40.5 * SY;
-        const bz = bodyZ + uOffZ + rightZ * (side * 8.2 * S) - cosY * (11.8 * S);
-        renderer.pushCylinder(bx, by, bz, bodyYaw, 0.46, 0, 5.2 * S, 11.2 * S, 5.2 * S, KIRYU_BL[0], KIRYU_BL[1], KIRYU_BL[2], 1, 0.04);
-        renderer.pushSphere(bx - sinY * (2.4 * S), by - 4.4 * SY, bz - cosY * (2.4 * S),
-          3.5 * S, 3.5 * S, 3.5 * S, 0.36, 0.86, 1.0, 1, jetEm);
+        // Twin angled cobalt-framed Kiryu Jetpack Booster Bells with roaring blue-gold afterburner plumes!
+        const bx = bodyX + uOffX + rightX * (side * 8.4 * S) - sinY * (12.2 * S);
+        const by = baseY + 40.2 * SY;
+        const bz = bodyZ + uOffZ + rightZ * (side * 8.4 * S) - cosY * (12.2 * S);
+        const nozzleTilt = 0.46 + jetDash * 0.48;
+        renderer.pushCylinder(bx, by, bz, bodyYaw, nozzleTilt, 0, 5.8 * S, 12.6 * S, 5.8 * S, KIRYU_BL[0], KIRYU_BL[1], KIRYU_BL[2], 1, 0.05);
+        renderer.pushCylinder(bx - sinY * (2.4 * S), by - 4.4 * SY, bz - cosY * (2.4 * S), bodyYaw, nozzleTilt, 0, 6.4 * S, 3.8 * S, 6.4 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 1, 0);
+        const nozX = bx - sinY * (3.2 * S);
+        const nozY = by - 5.4 * SY;
+        const nozZ = bz - cosY * (3.2 * S);
+        renderer.pushSphere(nozX, nozY, nozZ, 3.8 * S, 3.8 * S, 3.8 * S, 0.42, 0.90, 1.0, 1, jetEm);
+
+        // Blazing rocket-jetpack afterburner cones & shock diamonds roaring from dorsal thrusters during flight!
+        if (flyAmt > 0.05 && renderer.pushGlowCylinder) {
+          const flk = 0.86 + 0.14 * Math.sin(time * 52 + side * 1.7);
+          const plumeLen = (48 + jetDash * 36 + sprintInt * 26 + (kaiju.vy > 10 ? 18 : 0)) * S * flyAmt * flk;
+          const pDx = -sinY * Math.sin(nozzleTilt), pDy = -Math.cos(nozzleTilt), pDz = -cosY * Math.sin(nozzleTilt);
+          const pYaw = Math.atan2(pDx, pDz), pPitch = Math.atan2(Math.hypot(pDx, pDz), pDy);
+          const pmX = nozX + pDx * (plumeLen * 0.5);
+          const pmY = nozY + pDy * (plumeLen * 0.5);
+          const pmZ = nozZ + pDz * (plumeLen * 0.5);
+          // Outer fiery amber-cyan afterburner sheath + inner incandescent white-blue plasma core
+          renderer.pushGlowCylinder(pmX, pmY, pmZ, pYaw, pPitch, 0, 8.8 * S * flyAmt, plumeLen, 8.8 * S * flyAmt, 0.24, 0.78, 1.0, 0.56 * flyAmt, 2.0);
+          renderer.pushGlowCylinder(
+            nozX + pDx * (plumeLen * 0.36), nozY + pDy * (plumeLen * 0.36), nozZ + pDz * (plumeLen * 0.36),
+            pYaw, pPitch, 0, 5.2 * S * flyAmt, plumeLen * 0.72, 5.2 * S * flyAmt, 1.0, 0.68, 0.22, 0.76 * flyAmt, 2.0
+          );
+          renderer.pushGlowCylinder(
+            nozX + pDx * (plumeLen * 0.22), nozY + pDy * (plumeLen * 0.22), nozZ + pDz * (plumeLen * 0.22),
+            pYaw, pPitch, 0, 3.0 * S * flyAmt, plumeLen * 0.44, 3.0 * S * flyAmt, 0.94, 0.99, 1.0, 0.94 * flyAmt, 2.0
+          );
+          if (renderer.pushGlowSphere) {
+            renderer.pushGlowSphere(nozX, nozY, nozZ, 9.5 * S * flyAmt, 9.5 * S * flyAmt, 9.5 * S * flyAmt, 0.45, 0.92, 1.0, 0.68 * flyAmt, 2.0);
+          }
+        }
       }
 
       // 3-Row Swept Angular Silver-Chrome Kiryu Dorsal Fin Array
@@ -390,9 +442,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       // =========================================================================
       if (!kaiju.handPositions) kaiju.handPositions = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
       for (const side of SIDE_PAIR) {
-        let armExt = -side * stride * 0.25 * walkInt;
-        let armRaise = roarAmt * 7.5 + hatchOpen * 5.0;
-        let armSwing = side * (roarAmt * 0.42 + hatchOpen * 0.58);
+        let armExt = -side * stride * 0.25 * groundWalk - jetDash * 0.35;
+        let armRaise = roarAmt * 7.5 + hatchOpen * 5.0 + flyAmt * 2.5;
+        let armSwing = side * (roarAmt * 0.42 + hatchOpen * 0.58 + jetDash * 0.45);
         let bladeOut = 0;
         if (kaiju.clawTimer > 0 && kaiju.clawSide === side) {
           const p = Math.max(0, Math.min(1, 1 - kaiju.clawTimer / (kaiju.clawDuration || 0.42)));
