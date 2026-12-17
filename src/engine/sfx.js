@@ -771,6 +771,91 @@ window.Kaiju3D.SFX = (function () {
         return;
       }
 
+      if (style === 'minusOne') {
+        // 2023 Godzilla Minus One slow hydraulic dorsal-spine piston lock sequence + deep vacuum inhale!
+        const hushAt = now + duration * 0.93;
+        const endAt = now + duration + 0.03;
+
+        // 1. 9 staggered mechanical hydraulic dorsal-plate piston lock-out clacks climbing from tail to neck!
+        const clackCount = 9;
+        for (let i = 0; i < clackCount; i++) {
+          const frac = i / (clackCount - 1);
+          const tClack = now + frac * (duration * 0.84);
+          const th = ctx.createOscillator();
+          const thG = ctx.createGain();
+          th.type = 'triangle';
+          th.frequency.setValueAtTime(160 + frac * 190, tClack);
+          th.frequency.exponentialRampToValueAtTime(52 + frac * 28, tClack + 0.085);
+          thG.gain.setValueAtTime(0.001, tClack);
+          thG.gain.linearRampToValueAtTime(0.18 + frac * 0.08, tClack + 0.006);
+          thG.gain.exponentialRampToValueAtTime(0.001, tClack + 0.10);
+          th.connect(thG); thG.connect(out);
+          th.start(tClack); th.stop(tClack + 0.11);
+
+          // Metallic hydraulic snap burst
+          const cSrc = ctx.createBufferSource();
+          cSrc.buffer = this.noiseBuffer;
+          const cBp = ctx.createBiquadFilter();
+          cBp.type = 'bandpass';
+          cBp.Q.value = 2.6;
+          cBp.frequency.setValueAtTime(620 + frac * 680, tClack);
+          const cG = ctx.createGain();
+          cG.gain.setValueAtTime(0.001, tClack);
+          cG.gain.linearRampToValueAtTime(0.12 + frac * 0.06, tClack + 0.004);
+          cG.gain.exponentialRampToValueAtTime(0.001, tClack + 0.065);
+          cSrc.connect(cBp); cBp.connect(cG); cG.connect(out);
+          cSrc.start(tClack, (i * 0.17) % 1.2, 0.08);
+        }
+
+        // 2. Deep cavernous vacuum inhale suction rushing into jaws
+        const inh = ctx.createBufferSource();
+        inh.buffer = this.noiseBuffer;
+        inh.loop = true;
+        const iBp = ctx.createBiquadFilter();
+        iBp.type = 'bandpass';
+        iBp.Q.value = 1.1;
+        iBp.frequency.setValueAtTime(180, now);
+        iBp.frequency.exponentialRampToValueAtTime(980, hushAt);
+        const iG = ctx.createGain();
+        iG.gain.setValueAtTime(0.001, now);
+        iG.gain.linearRampToValueAtTime(0.24, now + duration * 0.86);
+        iG.gain.linearRampToValueAtTime(0.01, hushAt);
+        iG.gain.linearRampToValueAtTime(0, endAt);
+        inh.connect(iBp); iBp.connect(iG); iG.connect(out);
+        inh.start(now, Math.random() * 1.2, duration + 0.05);
+
+        // 3. Climbing Cherenkov sub-reactor & harmonic charge hum
+        const sub = ctx.createOscillator();
+        const subG = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(38, now);
+        sub.frequency.exponentialRampToValueAtTime(112, hushAt);
+        subG.gain.setValueAtTime(0, now);
+        subG.gain.linearRampToValueAtTime(0.26, now + duration * 0.88);
+        subG.gain.linearRampToValueAtTime(0.02, hushAt);
+        subG.gain.linearRampToValueAtTime(0, endAt);
+        sub.connect(subG); subG.connect(out);
+        sub.start(now); sub.stop(endAt + 0.02);
+
+        const ch = ctx.createOscillator();
+        const chLp = ctx.createBiquadFilter();
+        chLp.type = 'lowpass';
+        chLp.frequency.setValueAtTime(320, now);
+        chLp.frequency.exponentialRampToValueAtTime(1250, hushAt);
+        const chG = ctx.createGain();
+        ch.type = 'sawtooth';
+        ch.frequency.setValueAtTime(110, now);
+        ch.frequency.exponentialRampToValueAtTime(340, hushAt);
+        chG.gain.setValueAtTime(0.001, now);
+        chG.gain.linearRampToValueAtTime(0.18, now + duration * 0.88);
+        chG.gain.linearRampToValueAtTime(0.01, hushAt);
+        chG.gain.linearRampToValueAtTime(0, endAt);
+        ch.connect(chLp); chLp.connect(chG); chG.connect(out);
+        if (this.sfxHallSend) chG.connect(this.sfxHallSend);
+        ch.start(now); ch.stop(endAt + 0.02);
+        return;
+      }
+
       if (style === 'shinLaser') {
         // 2016 Shin Godzilla jaw-unhinge buildup: deep tectonic spine rumble, pulsing reactor hum,
         // and cavernous inward vacuum-inhale whoosh dropping into an eerie brief hush right before firing
@@ -2475,6 +2560,159 @@ window.Kaiju3D.SFX = (function () {
       cG.gain.exponentialRampToValueAtTime(0.001, tArr + 0.40);
       crackle.connect(cBp); cBp.connect(cG); cG.connect(out);
       crackle.start(tArr, Math.random() * 0.8, 0.42);
+    }
+
+    playNuclearDetonation() {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      this._duckMusic(0.18, 1.85, 0.82);
+
+      // Brief eerie pressure-drop punch -> thunderous 2023 Ginza thermonuclear shockwave boom!
+      const tBoom = now + 0.035;
+      const sub = ctx.createOscillator();
+      const subG = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(92, tBoom);
+      sub.frequency.exponentialRampToValueAtTime(21, tBoom + 1.45);
+      subG.gain.setValueAtTime(0.001, now);
+      subG.gain.setValueAtTime(0.001, tBoom);
+      subG.gain.linearRampToValueAtTime(0.46, tBoom + 0.025);
+      subG.gain.exponentialRampToValueAtTime(0.001, tBoom + 1.65);
+      sub.connect(subG); subG.connect(out);
+      sub.start(now); sub.stop(tBoom + 1.70);
+
+      // Rolling seismic nuclear blast roar
+      const roar = ctx.createBufferSource();
+      roar.buffer = this.noiseBuffer;
+      roar.loop = true;
+      const rLp = ctx.createBiquadFilter();
+      rLp.type = 'lowpass';
+      rLp.Q.value = 0.75;
+      rLp.frequency.setValueAtTime(1450, tBoom);
+      rLp.frequency.exponentialRampToValueAtTime(145, tBoom + 1.65);
+      const rG = ctx.createGain();
+      rG.gain.setValueAtTime(0.001, tBoom);
+      rG.gain.linearRampToValueAtTime(0.38, tBoom + 0.022);
+      rG.gain.exponentialRampToValueAtTime(0.001, tBoom + 1.72);
+      roar.connect(rLp); rLp.connect(rG); rG.connect(out);
+      if (this.sfxHallSend) rG.connect(this.sfxHallSend);
+      roar.start(tBoom, Math.random() * 0.8, 1.76);
+    }
+
+    playBurningToggle(isBurning) {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      this._duckMusic(0.34, 0.75, 0.45);
+
+      const sub = ctx.createOscillator();
+      const subG = ctx.createGain();
+      sub.type = 'sawtooth';
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(isBurning ? 420 : 680, now);
+      lp.frequency.exponentialRampToValueAtTime(isBurning ? 960 : 180, now + 0.58);
+      sub.frequency.setValueAtTime(isBurning ? 56 : 120, now);
+      sub.frequency.exponentialRampToValueAtTime(isBurning ? 132 : 42, now + 0.55);
+      subG.gain.setValueAtTime(0.001, now);
+      subG.gain.linearRampToValueAtTime(isBurning ? 0.28 : 0.16, now + 0.03);
+      subG.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+      sub.connect(lp); lp.connect(subG); subG.connect(out);
+      sub.start(now); sub.stop(now + 0.65);
+
+      // Pressurized nuclear steam-vent burst
+      const steam = ctx.createBufferSource();
+      steam.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.0;
+      bp.frequency.setValueAtTime(isBurning ? 780 : 1120, now);
+      bp.frequency.exponentialRampToValueAtTime(isBurning ? 340 : 420, now + 0.55);
+      const sG = ctx.createGain();
+      sG.gain.setValueAtTime(0.001, now);
+      sG.gain.linearRampToValueAtTime(isBurning ? 0.24 : 0.16, now + 0.025);
+      sG.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+      steam.connect(bp); bp.connect(sG); sG.connect(out);
+      steam.start(now, Math.random() * 0.7, 0.62);
+    }
+
+    playVineAttack(mode = 'sprout') {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      const isWhip = mode === 'whip';
+
+      // Earth-rupture / vine-whip thump
+      const th = ctx.createOscillator();
+      const thG = ctx.createGain();
+      th.type = 'triangle';
+      th.frequency.setValueAtTime(isWhip ? 145 : 115, now);
+      th.frequency.exponentialRampToValueAtTime(34, now + 0.36);
+      thG.gain.setValueAtTime(0.001, now);
+      thG.gain.linearRampToValueAtTime(0.24, now + 0.012);
+      thG.gain.exponentialRampToValueAtTime(0.001, now + 0.40);
+      th.connect(thG); thG.connect(out);
+      th.start(now); th.stop(now + 0.42);
+
+      // Whipping foliage / thorny tearing crack
+      const lashes = isWhip ? 3 : 2;
+      for (let i = 0; i < lashes; i++) {
+        const t = now + i * (isWhip ? 0.15 : 0.09);
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 1.5;
+        bp.frequency.setValueAtTime(isWhip ? 980 : 620, t);
+        bp.frequency.exponentialRampToValueAtTime(280, t + 0.22);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.20, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+        src.connect(bp); bp.connect(g); g.connect(out);
+        src.start(t, (i * 0.29) % 1.1, 0.26);
+      }
+    }
+
+    playBloomToggle(isBloomed) {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Lush rustling leaf-fold whoosh + haunting resonant 1989 Biollante botanical chord
+      const rustle = ctx.createBufferSource();
+      rustle.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.2;
+      bp.frequency.setValueAtTime(isBloomed ? 440 : 880, now);
+      bp.frequency.exponentialRampToValueAtTime(isBloomed ? 920 : 380, now + 0.52);
+      const rG = ctx.createGain();
+      rG.gain.setValueAtTime(0.001, now);
+      rG.gain.linearRampToValueAtTime(0.18, now + 0.06);
+      rG.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+      rustle.connect(bp); bp.connect(rG); rG.connect(out);
+      rustle.start(now, Math.random() * 0.8, 0.60);
+
+      const notes = isBloomed ? [220, 330, 440] : [330, 247, 165];
+      for (let i = 0; i < notes.length; i++) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = i === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(notes[i], now + i * 0.04);
+        osc.frequency.exponentialRampToValueAtTime(notes[i] * (isBloomed ? 1.12 : 0.88), now + 0.62);
+        g.gain.setValueAtTime(0.001, now + i * 0.04);
+        g.gain.linearRampToValueAtTime(0.09, now + i * 0.04 + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.66);
+        osc.connect(g); g.connect(out);
+        if (this.sfxHallSend) g.connect(this.sfxHallSend);
+        osc.start(now + i * 0.04); osc.stop(now + 0.68);
+      }
     }
   }
 

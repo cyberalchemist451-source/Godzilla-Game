@@ -18,17 +18,37 @@ window.Kaiju3D = window.Kaiju3D || {};
     return roarAmt * 0.28;
   }
 
-  function drawTohoFin(renderer, x, y, z, yaw, pitch, roll, size, glow) {
-    const isLit = glow > 0.06;
-    const r = isLit ? 0.14 + glow * 0.28 : 0.20;
-    const g = isLit ? 0.30 + glow * 0.62 : 0.24;
-    const b = isLit ? 0.44 + glow * 0.56 : 0.26;
-    const em = glow > 0.05 ? Math.min(1, glow * 1.05) : 0;
+  function drawTohoFin(renderer, x, y, z, yaw, pitch, roll, size, glow, burnAmt = 0) {
+    const isBurn = burnAmt > 0.05;
+    const effGlow = isBurn ? Math.max(glow, burnAmt * 0.68) : glow;
+    const isLit = effGlow > 0.06;
+    let r, g, b;
+    if (isBurn) {
+      // 1995 Burning Godzilla superheated volcanic crimson-orange dorsal plates!
+      const bMix = burnAmt;
+      const bR = isLit ? 0.14 + effGlow * 0.28 : 0.20;
+      const bG = isLit ? 0.30 + effGlow * 0.62 : 0.24;
+      const bB = isLit ? 0.44 + effGlow * 0.56 : 0.26;
+      const fR = 0.88 + effGlow * 0.12;
+      const fG = 0.18 + effGlow * 0.44;
+      const fB = 0.03 + effGlow * 0.08;
+      r = bR * (1 - bMix) + fR * bMix;
+      g = bG * (1 - bMix) + fG * bMix;
+      b = bB * (1 - bMix) + fB * bMix;
+    } else {
+      r = isLit ? 0.14 + effGlow * 0.28 : 0.20;
+      g = isLit ? 0.30 + effGlow * 0.62 : 0.24;
+      b = isLit ? 0.44 + effGlow * 0.56 : 0.26;
+    }
+    const em = effGlow > 0.05 ? Math.min(1, effGlow * 1.05) : 0;
 
     renderer.pushTohoFin(x, y, z, yaw, pitch, roll, size * 0.22, size, size * 0.74, r, g, b, 1, em);
 
-    if (glow > 0.12) {
-      renderer.pushTohoFin(x, y + 1.5, z, yaw, pitch, roll, size * 0.11, size * 0.78, size * 0.44, 0.75, 0.96, 1.0, 1, 1.0);
+    if (effGlow > 0.12) {
+      const cr = isBurn ? 1.0 : 0.75;
+      const cg = isBurn ? (0.68 + effGlow * 0.26) : 0.96;
+      const cb = isBurn ? (0.16 + effGlow * 0.32) : 1.0;
+      renderer.pushTohoFin(x, y + 1.5, z, yaw, pitch, roll, size * 0.11, size * 0.78, size * 0.44, cr, cg, cb, 1, 1.0);
     } else if (size > 24) {
       renderer.pushTohoFin(x, y + 1, z, yaw, pitch, roll, size * 0.11, size * 0.88, size * 0.48, 0.29, 0.33, 0.34, 1, 0);
     }
@@ -73,15 +93,16 @@ window.Kaiju3D = window.Kaiju3D || {};
     return { lungeAmt, raiseAmt, swingYaw };
   }
 
-  function drawMuscularArm(renderer, shoulderX, shoulderY, shoulderZ, bodyYaw, side, pose) {
+  function drawMuscularArm(renderer, shoulderX, shoulderY, shoulderZ, bodyYaw, side, pose, burnAmt = 0, burnPulse = 0) {
     const sinY = Math.sin(bodyYaw);
     const cosY = Math.cos(bodyYaw);
     const rightX = cosY;
     const rightZ = -sinY;
     const { lungeAmt, raiseAmt, swingYaw } = pose;
+    const sMul = 1 - burnAmt * 0.28;
 
     // Compact sloping shoulder (seated tightly into upper ribcage without giant lateral deltoid spheres)
-    renderer.pushSphere(shoulderX, shoulderY, shoulderZ, 9.4 * S, 9.6 * S, 10.0 * S, 0.18, 0.23, 0.20, 1, SKIN, bodyYaw);
+    renderer.pushSphere(shoulderX, shoulderY, shoulderZ, 9.4 * S, 9.6 * S, 10.0 * S, 0.18 * sMul, 0.23 * sMul, 0.20 * sMul, 1, SKIN, bodyYaw);
 
     const armDirYaw = bodyYaw + swingYaw;
     const aSin = Math.sin(armDirYaw);
@@ -95,7 +116,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     const elbowZ = shoulderZ + rightZ * (side * 1.4 * S) + aCos * ((3.6 + lungeAmt * 5.2) * S);
     renderer.pushSphere(
       (shoulderX + elbowX) * 0.5, (shoulderY + elbowY) * 0.5, (shoulderZ + elbowZ) * 0.5,
-      7.8 * S, 9.8 * S, 8.6 * S, 0.18, 0.23, 0.20, 1, SKIN, armDirYaw
+      7.8 * S, 9.8 * S, 8.6 * S, 0.18 * sMul, 0.23 * sMul, 0.20 * sMul, 1, SKIN, armDirYaw
     );
 
     // Muscular forearm & wrist tapering to chest-level clawed hands
@@ -104,12 +125,29 @@ window.Kaiju3D = window.Kaiju3D || {};
     const handZ = elbowZ - aRightZ * (side * 1.2 * S) + aCos * ((7.2 + lungeAmt * 11.4) * S);
     const forearmYaw = armDirYaw - side * 0.16;
 
-    renderer.pushSphere(elbowX, elbowY, elbowZ, 7.4 * S, 7.4 * S, 7.6 * S, 0.17, 0.22, 0.19, 1, SKIN, forearmYaw);
+    renderer.pushSphere(elbowX, elbowY, elbowZ, 7.4 * S, 7.4 * S, 7.6 * S, 0.17 * sMul, 0.22 * sMul, 0.19 * sMul, 1, SKIN, forearmYaw);
     renderer.pushSphere(
       (elbowX + handX) * 0.5, (elbowY + handY) * 0.5, (elbowZ + handZ) * 0.5,
-      6.8 * S, 6.6 * S, 10.6 * S, 0.18, 0.23, 0.20, 1, SKIN, forearmYaw
+      6.8 * S, 6.6 * S, 10.6 * S, 0.18 * sMul, 0.23 * sMul, 0.20 * sMul, 1, SKIN, forearmYaw
     );
-    renderer.pushSphere(handX, handY, handZ, 5.8 * S, 5.2 * S, 6.4 * S, 0.16, 0.20, 0.18, 1, SKIN, forearmYaw);
+    renderer.pushSphere(handX, handY, handZ, 5.8 * S, 5.2 * S, 6.4 * S, 0.16 * sMul, 0.20 * sMul, 0.18 * sMul, 1, SKIN, forearmYaw);
+
+    // Burning Godzilla molten thermal patches across shoulders & upper arms
+    if (burnAmt > 0.05) {
+      const bEm = 0.72 + burnPulse * 0.26;
+      renderer.pushSphere(
+        shoulderX + rightX * (side * 2.2 * S) + sinY * (2.6 * S), shoulderY + 0.6 * S, shoulderZ + rightZ * (side * 2.2 * S) + cosY * (2.6 * S),
+        5.8 * S * burnAmt, 6.2 * S * burnAmt, 6.4 * S * burnAmt,
+        1.0, 0.28 + burnPulse * 0.22, 0.04, 1, bEm, bodyYaw
+      );
+      renderer.pushSphere(
+        (shoulderX + elbowX) * 0.5 + aRightX * (side * 1.9 * S) + aSin * (1.2 * S),
+        (shoulderY + elbowY) * 0.5,
+        (shoulderZ + elbowZ) * 0.5 + aRightZ * (side * 1.9 * S) + aCos * (1.2 * S),
+        4.6 * S * burnAmt, 6.0 * S * burnAmt, 5.2 * S * burnAmt,
+        1.0, 0.22 + burnPulse * 0.18, 0.03, 1, bEm * 0.92, armDirYaw
+      );
+    }
 
     // 4 sculpted fingers + knuckle joints + curved claws
     const fSin = Math.sin(forearmYaw);
@@ -132,13 +170,14 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
   }
 
-  function drawTohoLeg(renderer, kaiju, side, legStride, swingFrac, hipShiftX, hipShiftZ, hipDropY, walkYaw) {
+  function drawTohoLeg(renderer, kaiju, side, legStride, swingFrac, hipShiftX, hipShiftZ, hipDropY, walkYaw, burnAmt = 0, burnPulse = 0) {
     const legYaw = walkYaw;
     const sinY = Math.sin(legYaw);
     const cosY = Math.cos(legYaw);
     const rightX = cosY;
     const rightZ = -sinY;
     const baseY = kaiju.y;
+    const sMul = 1 - burnAmt * 0.28;
 
     // Smooth knee-bending swing lift (peaks mid-swing, plants flat at zero on heel strike)
     const swingArc = Math.sin(swingFrac * Math.PI * 0.5);
@@ -155,18 +194,33 @@ window.Kaiju3D = window.Kaiju3D || {};
     const thighX = hipX + sinY * ((legStride * 4.4 + swingArc * 0.8 + 0.8) * S);
     const thighY = baseY + 21.4 * SY + hipDropY * 0.65 + liftY * 0.32;
     const thighZ = hipZ + cosY * ((legStride * 4.4 + swingArc * 0.8 + 0.8) * S);
-    renderer.pushHiSphere(thighX, thighY, thighZ, 13.8 * S, 24.5 * SY, 19.8 * S, 0.17, 0.215, 0.19, 1, SKIN, outYaw, thighPitch, 0);
+    renderer.pushHiSphere(thighX, thighY, thighZ, 13.8 * S, 24.5 * SY, 19.8 * S, 0.17 * sMul, 0.215 * sMul, 0.19 * sMul, 1, SKIN, outYaw, thighPitch, 0);
+
+    // Iconic 1995 Burning Godzilla glowing molten thigh patches!
+    if (burnAmt > 0.05) {
+      const bEm = 0.78 + burnPulse * 0.20;
+      renderer.pushSphere(
+        thighX + rightX * (side * 4.6 * S) + sinY * (4.4 * S), thighY + 1.8 * SY, thighZ + rightZ * (side * 4.6 * S) + cosY * (4.4 * S),
+        7.8 * S * burnAmt, 14.5 * SY * burnAmt, 12.2 * S * burnAmt,
+        1.0, 0.26 + burnPulse * 0.22, 0.03, 1, bEm, outYaw, thighPitch, 0
+      );
+      renderer.pushSphere(
+        thighX + rightX * (side * 5.2 * S) + sinY * (5.2 * S), thighY + 2.2 * SY, thighZ + rightZ * (side * 5.2 * S) + cosY * (5.2 * S),
+        4.6 * S * burnAmt, 9.2 * SY * burnAmt, 7.6 * S * burnAmt,
+        1.0, 0.68 + burnPulse * 0.22, 0.14, 1, 0.96, outYaw, thighPitch, 0
+      );
+    }
 
     // Bending knee leading shin forward during swing & flexing softly at footplant weight settle
     const kneeX = hipX + sinY * ((legStride * 7.2 + swingArc * 2.2 + 3.8) * S);
     const kneeY = baseY + 13.4 * SY + hipDropY * 0.35 + liftY * 0.85;
     const kneeZ = hipZ + cosY * ((legStride * 7.2 + swingArc * 2.2 + 3.8) * S);
-    renderer.pushHiSphere(kneeX, kneeY, kneeZ, 11.6 * S, 14.5 * SY, 14.2 * S, 0.17, 0.215, 0.19, 1, SKIN, outYaw);
+    renderer.pushHiSphere(kneeX, kneeY, kneeZ, 11.6 * S, 14.5 * SY, 14.2 * S, 0.17 * sMul, 0.215 * sMul, 0.19 * sMul, 1, SKIN, outYaw);
 
     const calfX = hipX + sinY * ((legStride * 7.2 - swingArc * 0.9 + 3.2) * S);
     const calfY = baseY + 6.4 * SY + liftY * 0.92;
     const calfZ = hipZ + cosY * ((legStride * 7.2 - swingArc * 0.9 + 3.2) * S);
-    renderer.pushHiSphere(calfX, calfY, calfZ, 11.6 * S, 14.8 * SY, 14.2 * S, 0.17, 0.215, 0.19, 1, SKIN, outYaw, toePitch * 0.4, 0);
+    renderer.pushHiSphere(calfX, calfY, calfZ, 11.6 * S, 14.8 * SY, 14.2 * S, 0.17 * sMul, 0.215 * sMul, 0.19 * sMul, 1, SKIN, outYaw, toePitch * 0.4, 0);
 
     // Plantigrade Godzilla foot & forefoot arch (lifts/tilts cleanly on swing, stamps solidly at strike)
     const footX = hipX + sinY * ((legStride * 7.8 - swingArc * 0.6 + 4.2) * S);
@@ -198,9 +252,10 @@ window.Kaiju3D = window.Kaiju3D || {};
     id: 'godzilla',
     name: 'Godzilla',
     title: 'King of the Monsters',
-    description: 'High-polygon Toho colossus with sculpted hide osteoderms, 3-row coral dorsal plates, Atomic Breath, Tail Swipe, and Claw Slash.',
+    description: 'High-polygon Toho colossus with Spacebar Burning Godzilla Mode (supercharged wide Red Spiral Heat Ray), 3-row coral dorsal plates, Atomic Breath, Tail Swipe, and Claw Slash.',
     capabilities: {
       canFly: false,
+      canBurn: true,
       maxAltitude: 0,
       ascendSpeed: 0,
       flySpeedMultiplier: 1
@@ -251,7 +306,11 @@ window.Kaiju3D = window.Kaiju3D || {};
         beamRadius: 34,
         dps: 320,
         coreRgb: [0.94, 0.99, 1.0],
-        glowRgb: [0.18, 0.77, 1.0]
+        glowRgb: [0.18, 0.77, 1.0],
+        burningDpsMultiplier: 2.5,
+        burningWidthMultiplier: 1.9,
+        burningCoreRgb: [1.0, 0.94, 0.72],
+        burningGlowRgb: [1.0, 0.12, 0.04]
       },
       sweep: {
         kind: 'sweep',
@@ -303,6 +362,9 @@ window.Kaiju3D = window.Kaiju3D || {};
     },
 
     render3D(renderer, kaiju, time) {
+      const burnAmt = kaiju.burnBlend || 0;
+      const burnPulse = 0.5 + 0.5 * Math.sin(time * 7.5);
+      const sMul = 1 - burnAmt * 0.28;
       const roarAmt = kaiju.roarTimer > 0
         ? Math.sin((1 - kaiju.roarTimer / (kaiju.roarDuration || 1.4)) * Math.PI)
         : 0;
@@ -390,16 +452,16 @@ window.Kaiju3D = window.Kaiju3D || {};
         const segLenZ = Math.max(r * 2.1, 20.5 * S);
 
         if (i < 5) {
-          renderer.pushHiSphere(seg.x, seg.y, seg.z, r * 1.32, r * 1.26, segLenZ, 0.17, 0.215, 0.19, 1, SKIN, segYaw);
+          renderer.pushHiSphere(seg.x, seg.y, seg.z, r * 1.32, r * 1.26, segLenZ, 0.17 * sMul, 0.215 * sMul, 0.19 * sMul, 1, SKIN, segYaw);
         } else {
-          renderer.pushSphere(seg.x, seg.y, seg.z, r * 1.32, r * 1.26, segLenZ, 0.17, 0.215, 0.19, 1, SKIN, segYaw);
+          renderer.pushSphere(seg.x, seg.y, seg.z, r * 1.32, r * 1.26, segLenZ, 0.17 * sMul, 0.215 * sMul, 0.19 * sMul, 1, SKIN, segYaw);
         }
 
         if (i < tailLen - 1) {
           const tailOrder = (1 - t) * 0.50;
           const plateGlow = calcSpineGlow(tailOrder, beamRatio, beamFiring, roarAmt, time);
           const finSize = 15.5 * S * (1 - t * 0.72);
-          drawTohoFin(renderer, seg.x, seg.y + r * 0.44, seg.z, segYaw, -0.30, 0, finSize, plateGlow);
+          drawTohoFin(renderer, seg.x, seg.y + r * 0.44, seg.z, segYaw, -0.30, 0, finSize, plateGlow, burnAmt);
         }
       }
 
@@ -408,14 +470,14 @@ window.Kaiju3D = window.Kaiju3D || {};
       const rightSwingFrac = Math.pow(Math.max(0, -swingVel), 0.78) * walkInt;
       const hipShiftX = kRightX * lateralSway;
       const hipShiftZ = kRightZ * lateralSway;
-      drawTohoLeg(renderer, kaiju, -1, stride, leftSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22);
-      drawTohoLeg(renderer, kaiju, 1, -stride, rightSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22);
+      drawTohoLeg(renderer, kaiju, -1, stride, leftSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22, burnAmt, burnPulse);
+      drawTohoLeg(renderer, kaiju, 1, -stride, rightSwingFrac, hipShiftX, hipShiftZ, verticalHeave, visualYaw + walkTwist * 0.22, burnAmt, burnPulse);
 
       // 4. Movie-accurate Heisei pear torso (ribcage expands & rises gently on idle inhale)
-      renderer.pushHiSphere(bodyX - sinY * (2.0 * S), baseY + 21.5 * SY, bodyZ - cosY * (2.0 * S), 27.5 * S, 31.0 * SY, 32.5 * S, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.55);
-      renderer.pushHiSphere(bodyX - sinY * (0.4 * S), baseY + 28.5 * SY + breathRise * 0.35, bodyZ - cosY * (0.4 * S), 28.0 * S * (1 + breathIn * 0.024), 30.5 * SY, 31.5 * S * (1 + breathIn * 0.032), 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.80);
-      renderer.pushHiSphere(bodyX + sinY * (1.8 * S), baseY + 35.5 * SY + breathRise * 0.72, bodyZ + cosY * (1.8 * S), 25.0 * S * chestExpand, 29.0 * SY * (1 + breathIn * 0.02), 28.5 * S * chestExpand, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(bodyX + sinY * (4.8 * S) + rightX * (walkRoll * 14 * S), baseY + 44.5 * SY + breathRise, bodyZ + cosY * (4.8 * S) + rightZ * (walkRoll * 14 * S), 22.0 * S * chestExpand, 22.5 * SY * (1 + breathIn * 0.025), 24.0 * S * chestExpand, 0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
+      renderer.pushHiSphere(bodyX - sinY * (2.0 * S), baseY + 21.5 * SY, bodyZ - cosY * (2.0 * S), 27.5 * S, 31.0 * SY, 32.5 * S, 0.17 * sMul, 0.215 * sMul, 0.19 * sMul, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.55);
+      renderer.pushHiSphere(bodyX - sinY * (0.4 * S), baseY + 28.5 * SY + breathRise * 0.35, bodyZ - cosY * (0.4 * S), 28.0 * S * (1 + breathIn * 0.024), 30.5 * SY, 31.5 * S * (1 + breathIn * 0.032), 0.17 * sMul, 0.215 * sMul, 0.19 * sMul, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.80);
+      renderer.pushHiSphere(bodyX + sinY * (1.8 * S), baseY + 35.5 * SY + breathRise * 0.72, bodyZ + cosY * (1.8 * S), 25.0 * S * chestExpand, 29.0 * SY * (1 + breathIn * 0.02), 28.5 * S * chestExpand, 0.17 * sMul, 0.215 * sMul, 0.19 * sMul, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX + sinY * (4.8 * S) + rightX * (walkRoll * 14 * S), baseY + 44.5 * SY + breathRise, bodyZ + cosY * (4.8 * S) + rightZ * (walkRoll * 14 * S), 22.0 * S * chestExpand, 22.5 * SY * (1 + breathIn * 0.025), 24.0 * S * chestExpand, 0.17 * sMul, 0.215 * sMul, 0.19 * sMul, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
 
       const upperFwdShift = (beamBrace * 4.2 - beamGather * 2.0 + sprintInt * 4.6 + breathIn * 0.45) * S;
       const upperOffX = rightX * (walkRoll * 15 * S) + sinY * upperFwdShift;
@@ -429,14 +491,14 @@ window.Kaiju3D = window.Kaiju3D || {};
           baseY + 42.0 * SY + rollY,
           bodyZ + upperOffZ + rightZ * (side * (5.2 + breathIn * 0.35) * S) + cosY * ((8.8 + breathIn * 0.55) * S),
           11.2 * S * chestExpand, 10.2 * SY, 11.5 * S * chestExpand,
-          0.175, 0.22, 0.195, 1, SKIN, bodyYaw, walkPitch, walkRoll
+          0.175 * sMul, 0.22 * sMul, 0.195 * sMul, 1, SKIN, bodyYaw, walkPitch, walkRoll
         );
         renderer.pushHiSphere(
           bodyX + upperOffX + rightX * (side * 6.4 * S) + sinY * (5.2 * S),
           baseY + 48.2 * SY + rollY,
           bodyZ + upperOffZ + rightZ * (side * 6.4 * S) + cosY * (5.2 * S),
           12.0 * S, 11.8 * SY, 13.5 * S,
-          0.17, 0.215, 0.19, 1, SKIN, bodyYaw, walkPitch, walkRoll
+          0.17 * sMul, 0.215 * sMul, 0.19 * sMul, 1, SKIN, bodyYaw, walkPitch, walkRoll
         );
       }
 
@@ -449,13 +511,41 @@ window.Kaiju3D = window.Kaiju3D || {};
         renderer.pushSphere(
           bodyX + upperOffX * t + sinY * fwd, sy, bodyZ + upperOffZ * t + cosY * fwd,
           sw, 5.6 * SY, 9.8 * S,
-          0.19, 0.235, 0.205, 1, SKIN, bodyYaw, walkPitch, walkRoll
+          0.19 * sMul, 0.235 * sMul, 0.205 * sMul, 1, SKIN, bodyYaw, walkPitch, walkRoll
         );
       }
 
+      // 1995 BURNING GODZILLA MOLTEN NUCLEAR MELTDOWN PATCHES (Blazing chest furnace, torso flanks & belly glow!)
+      if (burnAmt > 0.05) {
+        const bEm = 0.84 + burnPulse * 0.16;
+        // Iconic glowing molten chest furnace across pectorals & sternum
+        for (const side of [-1, 1]) {
+          const px = bodyX + upperOffX + rightX * (side * 6.2 * S) + sinY * (10.4 * S);
+          const py = baseY + 41.2 * SY + side * walkRoll * 8 * SY + breathRise;
+          const pz = bodyZ + upperOffZ + rightZ * (side * 6.2 * S) + cosY * (10.4 * S);
+          renderer.pushSphere(px, py, pz, 10.6 * S * burnAmt, 9.4 * SY * burnAmt, 8.8 * S * burnAmt, 1.0, 0.22 + burnPulse * 0.20, 0.03, 1, bEm, bodyYaw, walkPitch, walkRoll);
+          renderer.pushSphere(px + sinY * (1.2 * S), py + 0.4 * SY, pz + cosY * (1.2 * S), 6.2 * S * burnAmt, 5.6 * SY * burnAmt, 5.4 * S * burnAmt, 1.0, 0.72 + burnPulse * 0.22, 0.16, 1, 1.0, bodyYaw, walkPitch, walkRoll);
+
+          // Blazing molten flank patches on lower ribs/abdomen
+          const fx = bodyX + upperOffX * 0.4 + rightX * (side * 10.4 * S) + sinY * (4.2 * S);
+          const fy = baseY + 28.5 * SY + breathRise * 0.4;
+          const fz = bodyZ + upperOffZ * 0.4 + rightZ * (side * 10.4 * S) + cosY * (4.2 * S);
+          renderer.pushSphere(fx, fy, fz, 8.8 * S * burnAmt, 12.2 * SY * burnAmt, 11.4 * S * burnAmt, 1.0, 0.20 + burnPulse * 0.18, 0.03, 1, bEm * 0.94, bodyYaw, walkPitch, walkRoll);
+        }
+        // Central glowing sternum/belly meltdown core + pulsing additive furnace heat aura
+        const cx = bodyX + upperOffX * 0.78 + sinY * (12.8 * S);
+        const cy = baseY + 36.2 * SY + breathRise * 0.75;
+        const cz = bodyZ + upperOffZ * 0.78 + cosY * (12.8 * S);
+        renderer.pushSphere(cx, cy, cz, 12.4 * S * burnAmt, 11.6 * SY * burnAmt, 8.2 * S * burnAmt, 1.0, 0.34 + burnPulse * 0.24, 0.04, 1, 0.96, bodyYaw, walkPitch, walkRoll);
+        renderer.pushSphere(cx + sinY * (1.0 * S), cy + 1.2 * SY, cz + cosY * (1.0 * S), 6.8 * S * burnAmt, 6.2 * SY * burnAmt, 5.2 * S * burnAmt, 1.0, 0.84, 0.30, 1, 1.0, bodyYaw, walkPitch, walkRoll);
+        if (renderer.pushGlowSphere) {
+          renderer.pushGlowSphere(cx + sinY * (2.5 * S), cy + 1.0 * SY, cz + cosY * (2.5 * S), 22 * S * burnAmt, 22 * SY * burnAmt, 16 * S * burnAmt, 1.0, 0.24, 0.04, (0.28 + burnPulse * 0.12) * burnAmt, 2.0, bodyYaw, walkPitch, walkRoll);
+        }
+      }
+
       // 5. Compact muscular Kaiju arms seated closely into the sloping upper chest
-      drawMuscularArm(renderer, bodyX + upperOffX - rightX * ((8.8 + breathIn * 0.3) * S) + sinY * (6.2 * S), baseY + 42.2 * SY + breathRise - walkRoll * 11 * SY, bodyZ + upperOffZ - rightZ * ((8.8 + breathIn * 0.3) * S) + cosY * (6.2 * S), bodyYaw, -1, leftPose);
-      drawMuscularArm(renderer, bodyX + upperOffX + rightX * ((8.8 + breathIn * 0.3) * S) + sinY * (6.2 * S), baseY + 42.2 * SY + breathRise + walkRoll * 11 * SY, bodyZ + upperOffZ + rightZ * ((8.8 + breathIn * 0.3) * S) + cosY * (6.2 * S), bodyYaw, 1, rightPose);
+      drawMuscularArm(renderer, bodyX + upperOffX - rightX * ((8.8 + breathIn * 0.3) * S) + sinY * (6.2 * S), baseY + 42.2 * SY + breathRise - walkRoll * 11 * SY, bodyZ + upperOffZ - rightZ * ((8.8 + breathIn * 0.3) * S) + cosY * (6.2 * S), bodyYaw, -1, leftPose, burnAmt, burnPulse);
+      drawMuscularArm(renderer, bodyX + upperOffX + rightX * ((8.8 + breathIn * 0.3) * S) + sinY * (6.2 * S), baseY + 42.2 * SY + breathRise + walkRoll * 11 * SY, bodyZ + upperOffZ + rightZ * ((8.8 + breathIn * 0.3) * S) + cosY * (6.2 * S), bodyYaw, 1, rightPose, burnAmt, burnPulse);
 
       // 6. Signature 3-row Toho coral dorsal plates moving cleanly along the sculpted back
       const spineLayout = [
@@ -475,12 +565,12 @@ window.Kaiju3D = window.Kaiju3D || {};
         const pz = bodyZ + upperOffZ * spineT + cosY * (sp.backZ * S);
         const py = baseY + sp.yOff * SY + breathRise * (0.25 + 0.75 * spineT);
 
-        drawTohoFin(renderer, px, py, pz, bodyYaw, -0.52 + walkPitch, walkRoll, sp.size * S, glow);
+        drawTohoFin(renderer, px, py, pz, bodyYaw, -0.52 + walkPitch, walkRoll, sp.size * S, glow, burnAmt);
 
         if (idx < 5) {
           const sideDist = (5.2 + (idx === 2 ? 1.4 : 0)) * S;
-          drawTohoFin(renderer, px - rightX * sideDist, py - 2.5 * SY - walkRoll * 5 * SY, pz - rightZ * sideDist, bodyYaw, -0.48 + walkPitch, 0.34 + walkRoll, sp.size * 0.66 * S, glow * 0.9);
-          drawTohoFin(renderer, px + rightX * sideDist, py - 2.5 * SY + walkRoll * 5 * SY, pz + rightZ * sideDist, bodyYaw, -0.48 + walkPitch, -0.34 + walkRoll, sp.size * 0.66 * S, glow * 0.9);
+          drawTohoFin(renderer, px - rightX * sideDist, py - 2.5 * SY - walkRoll * 5 * SY, pz - rightZ * sideDist, bodyYaw, -0.48 + walkPitch, 0.34 + walkRoll, sp.size * 0.66 * S, glow * 0.9, burnAmt);
+          drawTohoFin(renderer, px + rightX * sideDist, py - 2.5 * SY + walkRoll * 5 * SY, pz + rightZ * sideDist, bodyYaw, -0.48 + walkPitch, -0.34 + walkRoll, sp.size * 0.66 * S, glow * 0.9, burnAmt);
         }
       }
 
@@ -577,12 +667,12 @@ window.Kaiju3D = window.Kaiju3D || {};
         );
       }
 
-      // Close-set forward-facing muted amber eyes hooded inside heavy Heisei V-brow sockets
+      // Close-set forward-facing muted amber eyes hooded inside heavy Heisei V-brow sockets (glow fiery crimson-amber in Burning Mode!)
       const beamGlow = beamRatio > 0.005 ? mouthCharge : 0;
-      const eyeR = beamGlow > 0.12 ? 0.38 : 0.80;
-      const eyeG = beamGlow > 0.12 ? 0.86 : 0.48;
-      const eyeB = beamGlow > 0.12 ? 0.96 : 0.08;
-      const eyeEmissive = beamGlow > 0.12 ? 0.85 : 0.34;
+      const eyeR = burnAmt > 0.15 ? 1.0 : (beamGlow > 0.12 ? 0.38 : 0.80);
+      const eyeG = burnAmt > 0.15 ? (0.30 + burnPulse * 0.25) : (beamGlow > 0.12 ? 0.86 : 0.48);
+      const eyeB = burnAmt > 0.15 ? 0.04 : (beamGlow > 0.12 ? 0.96 : 0.08);
+      const eyeEmissive = burnAmt > 0.15 ? 0.94 : (beamGlow > 0.12 ? 0.85 : 0.34);
       const browUp = (2.92 + roarAmt * 0.35) * HS;
       const eyeUp = (1.88 + roarAmt * 0.25) * HS;
       const rimUp = (0.95 + roarAmt * 0.20) * HS;
@@ -661,7 +751,10 @@ window.Kaiju3D = window.Kaiju3D || {};
         headY + hFwdY * (6.8 * HS) + hUpY * (jawUp + 1.0 * HS),
         headZ + hFwdZ * (6.8 * HS) + hUpZ * (jawUp + 1.0 * HS),
         4.6 * HS, 1.6 * HS, 8.6 * HS,
-        beamGlow > 0.05 ? 0.35 : 0.32, beamGlow > 0.05 ? 0.88 : 0.12, beamGlow > 0.05 ? 1.0 : 0.14, 1, beamGlow * 0.85, headYaw, jawPitch, headRoll
+        beamGlow > 0.05 ? (burnAmt > 0.2 ? 1.0 : 0.35) : 0.32,
+        beamGlow > 0.05 ? (burnAmt > 0.2 ? 0.32 : 0.88) : 0.12,
+        beamGlow > 0.05 ? (burnAmt > 0.2 ? 0.06 : 1.0) : 0.14,
+        1, Math.max(beamGlow * 0.85, burnAmt * 0.42), headYaw, jawPitch, headRoll
       );
 
       // 8 Lower fangs rising clearly above the slender mandible rim inside the ajar mouth
@@ -693,12 +786,15 @@ window.Kaiju3D = window.Kaiju3D || {};
         kaiju.mouthPos.z = mouthZ;
       }
 
-      // Contained Cherenkov glow strictly inside the open jaws & throat (scaled with HS)
+      // Contained Cherenkov / Crimson Spiral glow strictly inside the open jaws & throat (scaled with HS)
       if (beamGlow > 0.05) {
         renderer.pushSphere(
           mouthX - hFwdX * (1.1 * HS), mouthY - hFwdY * (1.1 * HS), mouthZ - hFwdZ * (1.1 * HS),
-          (3.2 + beamGlow * 1.3) * HS, (2.1 + beamGlow * 1.0) * HS, (4.8 + beamGlow * 1.6) * HS,
-          0.28, 0.92, 1.0, 0.90 * beamGlow, 1.0, headYaw, headPitch
+          (3.2 + beamGlow * 1.3 + burnAmt * 0.9) * HS, (2.1 + beamGlow * 1.0 + burnAmt * 0.6) * HS, (4.8 + beamGlow * 1.6) * HS,
+          burnAmt > 0.2 ? 1.0 : 0.28,
+          burnAmt > 0.2 ? 0.26 : 0.92,
+          burnAmt > 0.2 ? 0.05 : 1.0,
+          0.92 * beamGlow, 1.0, headYaw, headPitch
         );
       }
     }

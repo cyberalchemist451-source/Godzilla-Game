@@ -114,6 +114,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     enPct: -1,
     enText: -1,
     altText: '',
+    titleText: '',
     victory: false,
     cards: {}
   };
@@ -207,28 +208,36 @@ window.Kaiju3D = window.Kaiju3D || {};
     kaiju = new KaijuRegistry.KaijuInstance3D(def, spawn.x, spawn.z);
 
     ui.kaijuTitle.textContent = `${def.name} — ${def.title}`;
+    hudCache.titleText = ui.kaijuTitle.textContent;
     ui.kaijuSelect.value = def.id;
     if (junior) junior.syncForKaiju(kaiju, city);
 
     const canFly = kaiju.canFly();
     const canBurrow = kaiju.canBurrow();
     const canTeleport = kaiju.canTeleport();
+    const canBurn = kaiju.canBurn();
+    const canBloom = kaiju.canBloom();
     const hasVertical = canFly || canBurrow;
-    const hasSpaceAction = hasVertical || canTeleport;
+    const hasSpaceAction = hasVertical || canTeleport || canBurn || canBloom;
     ui.altitudeStat.classList.toggle('hidden', !hasVertical);
     const altLabel = ui.altitudeStat.querySelector('.stat-label');
     if (altLabel) altLabel.textContent = canBurrow ? 'Depth' : 'Altitude';
     ui.flightHint.classList.toggle('hidden', !hasSpaceAction);
     if (hasSpaceAction) {
-      ui.flightHint.innerHTML = canTeleport
-        ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Teleport'
-        : canBurrow
-          ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Burrow / Surface'
-          : '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Fly / Land';
+      ui.flightHint.innerHTML = canBurn
+        ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Burning Mode'
+        : canBloom
+          ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Flower / Beast'
+          : canTeleport
+            ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Teleport'
+            : canBurrow
+              ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Burrow / Surface'
+              : '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Fly / Land';
     }
     if (ui.touchBtnFly) {
       ui.touchBtnFly.classList.toggle('hidden', !hasSpaceAction);
       ui.touchBtnFly.classList.remove('on-cooldown');
+      ui.touchBtnFly.classList.remove('active-toggle');
     }
 
     if (ui.touchLabelSweep && def.abilities.sweep) {
@@ -410,6 +419,31 @@ window.Kaiju3D = window.Kaiju3D || {};
         const tpCost = kaiju.def.capabilities?.teleportEnergyCost ?? 12;
         ui.touchBtnFly.textContent = tpCd > 0 ? `${tpCd.toFixed(1)}s` : 'WARP';
         ui.touchBtnFly.classList.toggle('on-cooldown', tpCd > 0 || Boolean(kaiju.activeTeleport) || kaiju.energy < tpCost);
+        ui.touchBtnFly.classList.remove('active-toggle');
+      }
+      if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
+    } else if (kaiju.canBurn()) {
+      const wantTitle = kaiju.isBurning ? 'Burning Godzilla — Nuclear Meltdown' : `${kaiju.def.name} — ${kaiju.def.title}`;
+      if (wantTitle !== hudCache.titleText) {
+        hudCache.titleText = wantTitle;
+        ui.kaijuTitle.textContent = wantTitle;
+      }
+      if (ui.touchBtnFly) {
+        ui.touchBtnFly.textContent = kaiju.isBurning ? 'NORMAL' : 'BURN';
+        ui.touchBtnFly.classList.toggle('active-toggle', Boolean(kaiju.isBurning));
+        ui.touchBtnFly.classList.remove('on-cooldown');
+      }
+      if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
+    } else if (kaiju.canBloom()) {
+      const wantTitle = kaiju.isBloomed ? 'Biollante — Rose Flower Form (Stationary)' : `${kaiju.def.name} — ${kaiju.def.title}`;
+      if (wantTitle !== hudCache.titleText) {
+        hudCache.titleText = wantTitle;
+        ui.kaijuTitle.textContent = wantTitle;
+      }
+      if (ui.touchBtnFly) {
+        ui.touchBtnFly.textContent = kaiju.isBloomed ? 'BEAST' : 'FLOWER';
+        ui.touchBtnFly.classList.toggle('active-toggle', Boolean(kaiju.isBloomed));
+        ui.touchBtnFly.classList.remove('on-cooldown');
       }
       if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
     } else if (ui.touchBtnDescend) {
@@ -563,7 +597,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     pressedCodes.add(code);
 
     if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (code === 'Space' && kaiju && (kaiju.canFly() || kaiju.canBurrow() || kaiju.canTeleport())) {
+      if (code === 'Space' && kaiju && kaiju.hasSpaceAbility()) {
         e.preventDefault();
         if (document.activeElement && typeof document.activeElement.blur === 'function') {
           document.activeElement.blur();
@@ -791,7 +825,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       e.preventDefault();
       e.stopPropagation();
       sfx.unlock();
-      if (kaiju && (kaiju.canFly() || kaiju.canBurrow() || kaiju.canTeleport())) {
+      if (kaiju && kaiju.hasSpaceAbility()) {
         frameInput.moveX = touchState.moveX;
         frameInput.moveY = touchState.moveY;
         updateAim3D();

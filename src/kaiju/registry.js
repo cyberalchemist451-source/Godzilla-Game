@@ -97,10 +97,23 @@ window.Kaiju3D.KaijuRegistry = (function () {
         y: (def.stats.mouthHeight ?? 100) + 18,
         z: this.mouthPos.z
       };
+      this.budPos = {
+        x: x,
+        y: (def.stats.height ?? 160) * 0.96,
+        z: z
+      };
       this.activeHornSlash = null;
       this.activeSilkShot = null;
       this.activeTeleport = null;
+      this.activeNuclearBlasts = [];
+      this.activeVineSprouts = [];
+      this.activeVineWhip = null;
       this.teleportCooldown = 0;
+      this.isBurning = false;
+      this.burnBlend = 0;
+      this.burnSteamTimer = 0;
+      this.isBloomed = false;
+      this.bloomBlend = 0;
       this.isFlying = false;
       this.isBurrowed = false;
       this.burrowDustTimer = 0;
@@ -144,6 +157,18 @@ window.Kaiju3D.KaijuRegistry = (function () {
       return Boolean(this.def.capabilities && this.def.capabilities.canTeleport);
     }
 
+    canBurn() {
+      return Boolean(this.def.capabilities && this.def.capabilities.canBurn);
+    }
+
+    canBloom() {
+      return Boolean(this.def.capabilities && this.def.capabilities.canBloom);
+    }
+
+    hasSpaceAbility() {
+      return this.canFly() || this.canBurrow() || this.canTeleport() || this.canBurn() || this.canBloom();
+    }
+
     isBurrowedNow() {
       return this.canBurrow() && (this.isBurrowed || this.y < -4);
     }
@@ -153,6 +178,8 @@ window.Kaiju3D.KaijuRegistry = (function () {
     }
 
     toggleFlight(world) {
+      if (this.canBurn()) return this.toggleBurn(world);
+      if (this.canBloom()) return this.toggleBloom(world);
       if (this.canTeleport()) return this.triggerTeleport(world);
       if (this.canBurrow()) return this.toggleBurrow(world);
       if (!this.canFly()) return false;
@@ -208,6 +235,98 @@ window.Kaiju3D.KaijuRegistry = (function () {
         }
       }
       return this.isBurrowed;
+    }
+
+    toggleBurn(world) {
+      if (!this.canBurn()) return false;
+      this.isBurning = !this.isBurning;
+      if (world && world.vfx) {
+        if (this.isBurning) {
+          world.vfx.spawnShockwave(this.x, 26, this.z, this.radius * 3.4, 1.0, 0.22, 0.04, 0.48);
+          world.vfx.spawnShockwave(this.x, 78, this.z, this.radius * 2.5, 1.0, 0.65, 0.14, 0.40);
+          world.vfx.addShake(8.2, 0.34);
+          for (let i = 0; i < 18; i++) {
+            const ang = (i / 18) * Math.PI * 2 + Math.random() * 0.25;
+            const spd = 75 + Math.random() * 145;
+            const isSteam = i % 3 === 0;
+            world.vfx.spawnParticle({
+              x: this.x + Math.cos(ang) * (24 + Math.random() * 24),
+              y: 28 + Math.random() * 98,
+              z: this.z + Math.sin(ang) * (24 + Math.random() * 24),
+              vx: Math.cos(ang) * spd,
+              vy: 85 + Math.random() * 120,
+              vz: Math.sin(ang) * spd,
+              gravity: -35,
+              size: isSteam ? 18 : 9 + Math.random() * 7,
+              endSize: isSteam ? 42 : 2,
+              r: isSteam ? 1.0 : 1.0,
+              g: isSteam ? 0.72 : (0.18 + Math.random() * 0.38),
+              b: isSteam ? 0.56 : 0.04,
+              a: isSteam ? 0.46 : 0.94,
+              emissive: isSteam ? 0.32 : 1.0,
+              life: isSteam ? 0.65 : 0.45 + Math.random() * 0.25,
+              drag: 0.94
+            });
+          }
+        } else {
+          world.vfx.spawnShockwave(this.x, 32, this.z, this.radius * 2.0, 0.75, 0.78, 0.85, 0.32);
+          world.vfx.addShake(3.0, 0.16);
+        }
+      }
+      if (world && world.sfx && typeof world.sfx.playBurningToggle === 'function') {
+        world.sfx.playBurningToggle(this.isBurning);
+      }
+      return this.isBurning;
+    }
+
+    toggleBloom(world) {
+      if (!this.canBloom()) return false;
+      this.isBloomed = !this.isBloomed;
+      // Stop any active beam cleanly when morphing between Beast Form and Flower Form
+      if (this.activeBeam) {
+        this.activeBeam = null;
+        this.beamFiring = false;
+        this.beamChargeRatio = 0;
+        if (world && world.sfx && typeof world.sfx.stopBeamAudio === 'function') {
+          world.sfx.stopBeamAudio(0.06);
+        }
+      }
+      if (this.isBloomed) {
+        this.vx = 0;
+        this.vz = 0;
+        this.isSprinting = false;
+      }
+      if (world && world.vfx) {
+        const gc = this.isBloomed ? [0.95, 0.22, 0.38] : [0.24, 0.86, 0.34];
+        world.vfx.spawnShockwave(this.x, 38, this.z, this.radius * 2.6, gc[0], gc[1], gc[2], 0.42);
+        world.vfx.addShake(4.8, 0.24);
+        for (let i = 0; i < 14; i++) {
+          const ang = (i / 14) * Math.PI * 2 + Math.random() * 0.3;
+          const isPetal = i % 2 === 0;
+          world.vfx.spawnParticle({
+            x: this.x + Math.cos(ang) * (28 + Math.random() * 32),
+            y: 30 + Math.random() * 90,
+            z: this.z + Math.sin(ang) * (28 + Math.random() * 32),
+            vx: Math.cos(ang) * (55 + Math.random() * 75),
+            vy: 55 + Math.random() * 90,
+            vz: Math.sin(ang) * (55 + Math.random() * 75),
+            gravity: 35,
+            size: 7 + Math.random() * 5,
+            endSize: 2,
+            r: isPetal ? 0.96 : 0.26,
+            g: isPetal ? 0.22 : 0.82,
+            b: isPetal ? 0.38 : 0.24,
+            a: 0.88,
+            emissive: isPetal ? 0.72 : 0.35,
+            life: 0.48 + Math.random() * 0.25,
+            drag: 0.94
+          });
+        }
+      }
+      if (world && world.sfx && typeof world.sfx.playBloomToggle === 'function') {
+        world.sfx.playBloomToggle(this.isBloomed);
+      }
+      return this.isBloomed;
     }
 
     triggerTeleport(world) {
@@ -399,6 +518,39 @@ window.Kaiju3D.KaijuRegistry = (function () {
           this.pendingMelee = null;
           window.Kaiju3D.Abilities.executeMeleeBash(this, pending, world);
         }
+      }
+      if (this.canBurn()) {
+        this.burnBlend = MathUtil.lerp(this.burnBlend, this.isBurning ? 1 : 0, Math.min(1, dt * 4.5));
+        if (this.isBurning && world && world.vfx) {
+          this.burnSteamTimer -= dt;
+          if (this.burnSteamTimer <= 0) {
+            this.burnSteamTimer = 0.085;
+            const ang = Math.random() * Math.PI * 2;
+            const rad = 14 + Math.random() * 34;
+            const isEmber = Math.random() < 0.48;
+            world.vfx.spawnParticle({
+              x: this.x + Math.cos(ang) * rad,
+              y: 36 + Math.random() * 88,
+              z: this.z + Math.sin(ang) * rad,
+              vx: (Math.random() - 0.5) * 32,
+              vy: isEmber ? (70 + Math.random() * 75) : (42 + Math.random() * 44),
+              vz: (Math.random() - 0.5) * 32,
+              gravity: -18,
+              size: isEmber ? (4.5 + Math.random() * 3.5) : (14 + Math.random() * 9),
+              endSize: isEmber ? 1.0 : 34,
+              r: 1.0,
+              g: isEmber ? (0.34 + Math.random() * 0.40) : 0.78,
+              b: isEmber ? 0.05 : 0.68,
+              a: isEmber ? 0.92 : 0.32,
+              emissive: isEmber ? 1.0 : 0.22,
+              life: isEmber ? 0.52 : 0.72,
+              drag: 0.96
+            });
+          }
+        }
+      }
+      if (this.canBloom()) {
+        this.bloomBlend = MathUtil.lerp(this.bloomBlend, this.isBloomed ? 1 : 0, Math.min(1, dt * 4.2));
       }
       if (this.teleportCooldown > 0) {
         this.teleportCooldown = Math.max(0, this.teleportCooldown - dt);
@@ -629,7 +781,8 @@ window.Kaiju3D.KaijuRegistry = (function () {
 
       const rawMag = Math.hypot(mx, mz);
       const warpLocked = Boolean(this.activeTeleport && !this.activeTeleport.warped);
-      const moving = !warpLocked && rawMag > 0.08;
+      const bloomLocked = Boolean(this.canBloom() && (this.isBloomed || this.bloomBlend > 0.35));
+      const moving = !warpLocked && !bloomLocked && rawMag > 0.08;
       const wantsSprint = moving && Boolean(input.sprint) && !this.activeBeam;
       this.isSprinting = wantsSprint;
       this.sprintIntensity = MathUtil.lerp(this.sprintIntensity, wantsSprint ? 1 : 0, Math.min(1, dt * 8));

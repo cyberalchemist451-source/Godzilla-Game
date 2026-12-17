@@ -19,25 +19,103 @@ window.Kaiju3D.Abilities = (function () {
       const fireDuration = isEscalating
         ? (ability.escalateFireDuration ?? 4.25)
         : (ability.fireDuration ?? 2.45);
+      const isBloomBeam = Boolean(kaiju.isBloomed && ability.bloomDps);
+      const chargeStyle = isBloomBeam ? 'laser' : (ability.beamStyle || 'atomic');
       kaiju.activeBeam = {
         slotKey,
         ability,
         elapsed: 0,
-        chargeDuration: ability.chargeDuration ?? 0.26,
+        chargeDuration: isBloomBeam ? 0.36 : (ability.chargeDuration ?? 0.26),
         fireDuration,
         isEscalating,
+        isBloomBeam,
         smokeEnd: isEscalating ? 0.65 : 0.16,
         laserStart: isEscalating ? 1.37 : 0.34,
         shinStage: 'charge',
         shinDownTilt: 0,
         tickTimer: 0,
+        nukeFired: false,
+        nukeCooldown: 0,
+        lastNukeX: 0,
+        lastNukeZ: 0,
         soundFired: false,
         sx: kaiju.x, sy: kaiju.y + 38, sz: kaiju.z,
         ex: world.aim.x, ey: world.aim.y, ez: world.aim.z
       };
       kaiju.beamTargetYaw = Math.atan2(world.aim.x - kaiju.x, world.aim.z - kaiju.z);
       vfx.addShake(3, 0.2);
-      if (world.sfx) world.sfx.playBeamCharge(kaiju.activeBeam.chargeDuration, ability.beamStyle || 'atomic');
+      if (world.sfx) world.sfx.playBeamCharge(kaiju.activeBeam.chargeDuration, chargeStyle);
+      return;
+    }
+
+    if (ability.kind === 'vineSprout') {
+      // Biollante Left Click: Sprout 4 snapping thorny flytrap vines straight out of the ground at cursor!
+      const maxRange = ability.range ?? 460;
+      const adx = world.aim.x - kaiju.x;
+      const adz = world.aim.z - kaiju.z;
+      const aDist = Math.hypot(adx, adz) || 1;
+      const clampDist = MathUtil.clamp(aDist, 98, maxRange);
+      const aimYaw = Math.atan2(adx, adz);
+      kaiju.yaw = MathUtil.turnTowards(kaiju.yaw, aimYaw, 1.8, 12, 0.12);
+      const pad = 42;
+      const tx = MathUtil.clamp(kaiju.x + (adx / aDist) * clampDist, pad, (city.width || 2400) - pad);
+      const tz = MathUtil.clamp(kaiju.z + (adz / aDist) * clampDist, pad, (city.depth || 2400) - 42);
+
+      const tendrils = [];
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + Math.random() * 0.6;
+        const offR = i === 0 ? 6 : (22 + Math.random() * 24);
+        tendrils.push({
+          ox: Math.cos(ang) * offR,
+          oz: Math.sin(ang) * offR,
+          az: ang + (Math.random() - 0.5) * 0.5,
+          height: 130 + Math.random() * 52,
+          lean: 36 + Math.random() * 34,
+          delay: i * 0.04,
+          phase: Math.random() * 6.28
+        });
+      }
+      if (!Array.isArray(kaiju.activeVineSprouts)) kaiju.activeVineSprouts = [];
+      if (kaiju.activeVineSprouts.length >= 6) kaiju.activeVineSprouts.shift();
+      kaiju.activeVineSprouts.push({
+        tx, tz,
+        elapsed: 0,
+        duration: ability.duration ?? 0.96,
+        impactRadius: ability.impactRadius ?? 118,
+        damage: ability.damage ?? 205,
+        hitDone: false,
+        tendrils
+      });
+      vfx.spawnShockwave(tx, 8, tz, (ability.impactRadius ?? 118) * 0.85, 0.24, 0.88, 0.28, 0.34);
+      vfx.spawnRubbleBurst(tx, 10, tz, 9, 0.34, 0.26, 0.16);
+      vfx.addShake(ability.shake ?? 6.4, 0.24);
+      if (world.sfx && typeof world.sfx.playVineAttack === 'function') {
+        world.sfx.playVineAttack('sprout');
+      } else if (world.sfx) {
+        world.sfx.playTailSwipe();
+      }
+      return;
+    }
+
+    if (ability.kind === 'vineWhip') {
+      // Biollante T: Lash 6 colossal thorny flytrap vines 360° around her body!
+      kaiju.activeVineWhip = {
+        elapsed: 0,
+        duration: ability.duration ?? 1.05,
+        range: ability.range ?? 295,
+        verticalReach: ability.verticalReach ?? 145,
+        damage: ability.damage ?? 210,
+        hit1Done: false,
+        hit2Done: false,
+        seed: Math.random() * 6.28
+      };
+      vfx.spawnShockwave(kaiju.x, 22, kaiju.z, (ability.range ?? 295) * 0.92, 0.24, 0.92, 0.32, 0.44);
+      vfx.addShake(ability.shake ?? 10.5, 0.36);
+      if (world.sfx && typeof world.sfx.playVineAttack === 'function') {
+        world.sfx.playVineAttack('whip');
+      } else if (world.sfx) {
+        world.sfx.playTailSwipe();
+      }
       return;
     }
 
@@ -901,6 +979,72 @@ window.Kaiju3D.Abilities = (function () {
         kaiju.activeSilkShot = null;
       }
     }
+
+    // Godzilla Minus One persistent 3D nuclear mushroom blasts
+    if (Array.isArray(kaiju.activeNuclearBlasts) && kaiju.activeNuclearBlasts.length > 0) {
+      for (let i = kaiju.activeNuclearBlasts.length - 1; i >= 0; i--) {
+        const nb = kaiju.activeNuclearBlasts[i];
+        nb.elapsed += dt;
+        if (nb.elapsed >= nb.duration) {
+          kaiju.activeNuclearBlasts.splice(i, 1);
+        }
+      }
+    }
+
+    // Biollante Left Click: Ground-Sprouting Vines damage & lifecycle
+    if (Array.isArray(kaiju.activeVineSprouts) && kaiju.activeVineSprouts.length > 0) {
+      for (let i = kaiju.activeVineSprouts.length - 1; i >= 0; i--) {
+        const vs = kaiju.activeVineSprouts[i];
+        vs.elapsed += dt;
+        if (!vs.hitDone && vs.elapsed >= 0.14) {
+          vs.hitDone = true;
+          world.city.damageInCone3D(vs.tx, 0, vs.tz, 0, Math.PI, vs.impactRadius, 185, vs.damage, world.vfx);
+          world.city.crushTreesCircle(vs.tx, 0, vs.tz, vs.impactRadius * 0.85, world.vfx);
+          if (world.military) world.military.destroyInRadius3D(vs.tx, 28, vs.tz, vs.impactRadius + 24, 165, world);
+          world.vfx.spawnShockwave(vs.tx, 14, vs.tz, vs.impactRadius * 1.15, 0.24, 0.90, 0.30, 0.36);
+          world.vfx.spawnScorch(vs.tx, vs.tz, 36, 0.12, 0.16, 0.08);
+          world.vfx.spawnRubbleBurst(vs.tx, 18, vs.tz, 12, 0.30, 0.24, 0.16);
+          for (let p = 0; p < 10; p++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 75 + Math.random() * 145;
+            world.vfx.spawnParticle({
+              x: vs.tx + Math.cos(ang) * 18, y: 24 + Math.random() * 55, z: vs.tz + Math.sin(ang) * 18,
+              vx: Math.cos(ang) * spd, vy: 70 + Math.random() * 120, vz: Math.sin(ang) * spd,
+              gravity: 210, size: 6 + Math.random() * 5, endSize: 2,
+              r: p % 3 === 0 ? 0.90 : 0.20, g: p % 3 === 0 ? 0.18 : 0.72, b: p % 3 === 0 ? 0.28 : 0.18,
+              a: 0.92, emissive: 0.25, life: 0.44 + Math.random() * 0.22
+            });
+          }
+        }
+        if (vs.elapsed >= vs.duration) {
+          kaiju.activeVineSprouts.splice(i, 1);
+        }
+      }
+    }
+
+    // Biollante T: 360° Whipping Vine Cyclone multi-lash damage & lifecycle
+    if (kaiju.activeVineWhip) {
+      const vw = kaiju.activeVineWhip;
+      vw.elapsed += dt;
+      if (!vw.hit1Done && vw.elapsed >= 0.16) {
+        vw.hit1Done = true;
+        world.city.damageInCone3D(kaiju.x, 0, kaiju.z, 0, Math.PI, vw.range, vw.verticalReach, vw.damage * 0.65, world.vfx);
+        world.city.crushTreesCircle(kaiju.x, 0, kaiju.z, vw.range * 0.85, world.vfx);
+        if (world.military) world.military.destroyInRadius3D(kaiju.x, 38, kaiju.z, vw.range + 24, vw.verticalReach, world);
+        world.vfx.spawnShockwave(kaiju.x, 32, kaiju.z, vw.range * 1.05, 0.26, 0.92, 0.30, 0.40);
+        world.vfx.addShake(9.5, 0.28);
+      }
+      if (!vw.hit2Done && vw.elapsed >= 0.52) {
+        vw.hit2Done = true;
+        world.city.damageInCone3D(kaiju.x, 0, kaiju.z, 0, Math.PI, vw.range, vw.verticalReach, vw.damage * 0.55, world.vfx);
+        if (world.military) world.military.destroyInRadius3D(kaiju.x, 38, kaiju.z, vw.range + 24, vw.verticalReach, world);
+        world.vfx.spawnShockwave(kaiju.x, 48, kaiju.z, vw.range * 1.12, 0.88, 0.20, 0.34, 0.38);
+        world.vfx.addShake(8.0, 0.24);
+      }
+      if (vw.elapsed >= vw.duration) {
+        kaiju.activeVineWhip = null;
+      }
+    }
   }
 
   function runAbility(kaiju, slotKey, ability, world, dt, input) {
@@ -932,13 +1076,23 @@ window.Kaiju3D.Abilities = (function () {
       const ratio = beam.elapsed / beam.chargeDuration;
       kaiju.beamChargeRatio = ratio;
       kaiju.beamFiring = false;
-      const gc = ability.glowRgb ?? [0.22, 0.85, 1.0];
+      const isBurningBeam = Boolean(kaiju.isBurning && ability.burningDpsMultiplier);
+      const isBloomBeam = Boolean(kaiju.isBloomed && ability.bloomDps);
+      const gc = isBurningBeam
+        ? (ability.burningGlowRgb ?? [1.0, 0.12, 0.04])
+        : isBloomBeam
+          ? (ability.bloomGlowRgb ?? [1.0, 0.18, 0.34])
+          : (ability.glowRgb ?? [0.22, 0.85, 1.0]);
 
-      // Spawn climbing electric Cherenkov sparks off the currently igniting dorsal plates (tail -> back -> neck)
+      // Spawn climbing sparks off the currently igniting dorsal plates (tail -> back -> neck)
       let sparkX = kaiju.x;
       let sparkY = kaiju.y + 65;
       let sparkZ = kaiju.z;
-      if (ratio < 0.50 && kaiju.tail && kaiju.tail.length > 0) {
+      if (isBloomBeam && kaiju.budPos) {
+        sparkX = kaiju.budPos.x;
+        sparkY = kaiju.budPos.y;
+        sparkZ = kaiju.budPos.z;
+      } else if (ratio < 0.50 && kaiju.tail && kaiju.tail.length > 0) {
         const tailIdx = Math.min(kaiju.tail.length - 1, Math.max(0, Math.floor((1 - ratio / 0.50) * (kaiju.tail.length - 1))));
         const seg = kaiju.tail[tailIdx];
         sparkX = seg.x;
@@ -961,15 +1115,47 @@ window.Kaiju3D.Abilities = (function () {
         vz: (Math.random() - 0.5) * 55,
         size: 6 + ratio * 6,
         endSize: 1.5,
-        r: 0.55, g: 0.96, b: 1.0,
+        r: Math.min(1, gc[0] + 0.25), g: Math.min(1, gc[1] + 0.18), b: Math.min(1, gc[2] + 0.15),
         emissive: 1,
         life: 0.28
       });
 
-      // Pull energy vortex particles into mouth(s) or forehead horn as charge crests
-      if (ratio > 0.65) {
+      // Godzilla Minus One dramatic vacuum-inhale vortex sucking air & ionized blue streaks into open jaws!
+      if (ability.beamStyle === 'minusOne') {
+        const mp = kaiju.mouthPos || { x: kaiju.x + Math.sin(kaiju.yaw) * 48, y: kaiju.y + 122, z: kaiju.z + Math.cos(kaiju.yaw) * 48 };
+        const fwdX = Math.sin(kaiju.yaw), fwdZ = Math.cos(kaiju.yaw);
+        const rgtX = fwdZ, rgtZ = -fwdX;
+        const count = ratio > 0.45 ? 3 : 2;
+        for (let inh = 0; inh < count; inh++) {
+          const dist = 85 + Math.random() * 155;
+          const spreadLat = (Math.random() - 0.5) * (95 + ratio * 55);
+          const spreadY = (Math.random() - 0.45) * 85;
+          const px = mp.x + fwdX * dist + rgtX * spreadLat;
+          const py = Math.max(8, mp.y + spreadY);
+          const pz = mp.z + fwdZ * dist + rgtZ * spreadLat;
+          const vx = (mp.x - px) * (2.6 + ratio * 1.4);
+          const vy = (mp.y - py) * (2.6 + ratio * 1.4);
+          const vz = (mp.z - pz) * (2.6 + ratio * 1.4);
+          const isBlue = inh === 0 || ratio > 0.62;
+          world.vfx.spawnParticle({
+            x: px, y: py, z: pz, vx, vy, vz,
+            size: isBlue ? (5 + ratio * 5) : (9 + ratio * 4),
+            endSize: 1.0,
+            r: isBlue ? 0.35 : 0.72, g: isBlue ? 0.92 : 0.80, b: isBlue ? 1.0 : 0.88,
+            a: isBlue ? 0.86 : 0.45,
+            emissive: isBlue ? 1.0 : 0.2,
+            life: 0.34,
+            drag: 0.99
+          });
+        }
+      }
+
+      // Pull energy vortex particles into mouth(s), forehead horn, or Biollante's Rose Bud as charge crests
+      if (ratio > 0.55) {
         const bCount = ability.beamCount || 1;
-        const primaryOrigin = (ability.originFromHorn && kaiju.hornPos) ? kaiju.hornPos : kaiju.mouthPos;
+        const primaryOrigin = isBloomBeam && kaiju.budPos
+          ? kaiju.budPos
+          : (ability.originFromHorn && kaiju.hornPos) ? kaiju.hornPos : kaiju.mouthPos;
         const origins = bCount > 1 && kaiju.mouthPositions ? kaiju.mouthPositions : [primaryOrigin];
         const nOrigins = bCount > 1 ? Math.min(bCount, origins.length) : 1;
         for (let m = 0; m < nOrigins; m++) {
@@ -978,15 +1164,15 @@ window.Kaiju3D.Abilities = (function () {
           const my = mp ? mp.y : kaiju.y + (kaiju.def.stats.mouthHeight ?? 100);
           const mz = mp ? mp.z : kaiju.z + Math.cos(kaiju.yaw) * (kaiju.radius * 0.9);
           const ang = Math.random() * Math.PI * 2;
-          const dist = 16 + Math.random() * 20;
+          const dist = 16 + Math.random() * 24;
           world.vfx.spawnParticle({
             x: mx + Math.cos(ang) * dist,
             y: my + (Math.random() - 0.5) * 14,
             z: mz + Math.sin(ang) * dist,
-            vx: -Math.cos(ang) * 85,
+            vx: -Math.cos(ang) * 92,
             vy: 0,
-            vz: -Math.sin(ang) * 85,
-            size: 5.0,
+            vz: -Math.sin(ang) * 92,
+            size: 5.5,
             endSize: 0.5,
             r: gc[0], g: gc[1], b: gc[2],
             emissive: 1,
@@ -1016,9 +1202,18 @@ window.Kaiju3D.Abilities = (function () {
       return;
     }
 
+    const isBurningBeam = Boolean(kaiju.isBurning && ability.burningDpsMultiplier);
+    const isBloomBeam = Boolean(kaiju.isBloomed && ability.bloomDps);
+    beam.isBurningBeam = isBurningBeam;
+    beam.isBloomBeam = isBloomBeam;
+
     if (!beam.soundFired) {
       beam.soundFired = true;
-      const fireStyle = beam.isEscalating ? 'shinEscalate' : (ability.beamStyle || 'atomic');
+      const fireStyle = beam.isEscalating
+        ? 'shinEscalate'
+        : isBloomBeam
+          ? 'laser'
+          : (ability.beamStyle === 'minusOne' ? 'atomic' : (ability.beamStyle || 'atomic'));
       if (world.sfx) {
         if (hasHoldFlag && typeof world.sfx.startBeamAudio === 'function') {
           world.sfx.startBeamAudio(fireStyle);
@@ -1050,8 +1245,10 @@ window.Kaiju3D.Abilities = (function () {
       }
     }
 
-    // Anchor beam origin directly inside open mouth (or forehead horn for Megalon's Horn Lightning)
-    const beamOrigin = (ability.originFromHorn && kaiju.hornPos) ? kaiju.hornPos : kaiju.mouthPos;
+    // Anchor beam origin directly inside open mouth, Biollante's Rose Bud apex, or Megalon's Horn
+    const beamOrigin = (isBloomBeam && kaiju.budPos)
+      ? kaiju.budPos
+      : (ability.originFromHorn && kaiju.hornPos) ? kaiju.hornPos : kaiju.mouthPos;
     const sx = beamOrigin ? beamOrigin.x : kaiju.x + Math.sin(kaiju.yaw) * (kaiju.radius * 0.9);
     const sy = beamOrigin ? beamOrigin.y : kaiju.y + (kaiju.def.stats.mouthHeight ?? 100);
     const sz = beamOrigin ? beamOrigin.z : kaiju.z + Math.cos(kaiju.yaw) * (kaiju.radius * 0.9);
@@ -1072,12 +1269,19 @@ window.Kaiju3D.Abilities = (function () {
     dy /= aimLen;
     dz /= aimLen;
 
-    const maxRange = ability.range ?? 620;
+    const maxRange = isBloomBeam ? (ability.bloomRange ?? 940) : (ability.range ?? 620);
     let dist = maxRange;
     if (dy < -0.02) {
       const groundT = (2 - sy) / dy;
       if (groundT > 20 && groundT < dist) {
         dist = groundT;
+      }
+    }
+    // For Minus One nuclear impact beam, stop right at the first building or ground impact point so the explosion lands right where it hits!
+    if (ability.nuclearImpact && world.city && typeof world.city.raycastBuildings === 'function') {
+      const hitT = world.city.raycastBuildings(sx, sy, sz, dx, dy, dz, dist);
+      if (hitT > 24 && hitT < dist) {
+        dist = hitT;
       }
     }
 
@@ -1088,10 +1292,57 @@ window.Kaiju3D.Abilities = (function () {
     beam.sx = sx; beam.sy = sy; beam.sz = sz;
     beam.ex = ex; beam.ey = ey; beam.ez = ez;
 
-    world.vfx.addShake(isShin && beam.shinStage === 'laser' ? 5.6 : 4.2, 0.08);
+    const effRadius = isBurningBeam
+      ? (ability.beamRadius ?? 34) * (ability.burningWidthMultiplier ?? 1.9)
+      : isBloomBeam
+        ? (ability.bloomBeamRadius ?? 38)
+        : (ability.beamRadius ?? 24);
+    const effDps = isBurningBeam
+      ? (ability.dps ?? 320) * (ability.burningDpsMultiplier ?? 2.5)
+      : isBloomBeam
+        ? (ability.bloomDps ?? 680)
+        : (ability.dps ?? 240);
 
-    const gc = ability.glowRgb ?? [0.18, 0.77, 1.0];
-    const cc = ability.coreRgb ?? [0.94, 0.99, 1.0];
+    world.vfx.addShake(isBurningBeam ? 6.8 : (isShin && beam.shinStage === 'laser') ? 5.6 : 4.2, 0.08);
+
+    const gc = isBurningBeam
+      ? (ability.burningGlowRgb ?? [1.0, 0.12, 0.04])
+      : isBloomBeam
+        ? (ability.bloomGlowRgb ?? [1.0, 0.18, 0.34])
+        : (ability.glowRgb ?? [0.18, 0.77, 1.0]);
+    const cc = isBurningBeam
+      ? (ability.burningCoreRgb ?? [1.0, 0.94, 0.72])
+      : isBloomBeam
+        ? (ability.bloomCoreRgb ?? [1.0, 0.96, 0.72])
+        : (ability.coreRgb ?? [0.94, 0.99, 1.0]);
+
+    // Godzilla Minus One: Colossal Thermonuclear Mushroom Cloud Explosion at Point of Impact!
+    if (ability.nuclearImpact) {
+      beam.nukeCooldown = Math.max(0, (beam.nukeCooldown || 0) - dt);
+      const movedFromLast = Math.hypot(ex - (beam.lastNukeX || 0), ez - (beam.lastNukeZ || 0));
+      if (!beam.nukeFired || (beam.nukeCooldown <= 0 && movedFromLast > 210)) {
+        beam.nukeFired = true;
+        beam.nukeCooldown = 1.05;
+        beam.lastNukeX = ex;
+        beam.lastNukeZ = ez;
+        const blastR = ability.impactExplosionRadius ?? 310;
+        const blastDmg = ability.impactExplosionDamage ?? 460;
+        world.city.damageInCone3D(ex, 0, ez, 0, Math.PI, blastR, 280, blastDmg, world.vfx);
+        world.city.crushTreesCircle(ex, 0, ez, blastR * 0.92, world.vfx);
+        if (world.military) world.military.destroyInRadius3D(ex, 60, ez, blastR + 45, 280, world);
+        if (!Array.isArray(kaiju.activeNuclearBlasts)) kaiju.activeNuclearBlasts = [];
+        if (kaiju.activeNuclearBlasts.length >= 4) kaiju.activeNuclearBlasts.shift();
+        kaiju.activeNuclearBlasts.push({ x: ex, y: Math.max(2, ey), z: ez, elapsed: 0, duration: 2.65, radius: blastR });
+        world.vfx.spawnExplosion(ex, Math.max(22, ey), ez, 2.0);
+        world.vfx.spawnShockwave(ex, 16, ez, blastR * 1.25, 0.45, 0.94, 1.0, 0.62);
+        world.vfx.spawnShockwave(ex, 52, ez, blastR * 1.05, 1.0, 0.56, 0.14, 0.72);
+        world.vfx.spawnScorch(ex, ez, 92, 0.08, 0.04, 0.02);
+        world.vfx.addShake(15.5, 0.58);
+        if (world.sfx && typeof world.sfx.playNuclearDetonation === 'function') {
+          world.sfx.playNuclearDetonation();
+        }
+      }
+    }
 
     if (isShin && beam.shinStage === 'smoke') {
       // Stage 1: Heavy belching black smoke clouds & scorching embers pouring down onto the street
@@ -1236,9 +1487,9 @@ window.Kaiju3D.Abilities = (function () {
           gravity: -45,
           size: (isHotCore ? 9 + Math.random() * 5 : 14 + Math.random() * 10) * (0.28 + 0.72 * mouthClear),
           endSize: (isHotCore ? 4 : 26) * (0.4 + 0.6 * mouthClear),
-          r: isHotCore ? cc[0] : gc[0] * 0.9,
-          g: isHotCore ? cc[1] : gc[1] * 0.92,
-          b: isHotCore ? cc[2] : 1.0,
+          r: isHotCore ? cc[0] : gc[0] * 0.95,
+          g: isHotCore ? cc[1] : gc[1] * 0.95,
+          b: isHotCore ? cc[2] : gc[2] * 0.95,
           a: isHotCore ? 0.92 : 0.62,
           emissive: 1.0,
           life: 0.24 + Math.random() * 0.22,
@@ -1250,7 +1501,7 @@ window.Kaiju3D.Abilities = (function () {
 
     // Impact fire eruption & ground scorch at beam end
     if (Math.random() < 0.85) {
-      if (ey < 22) world.vfx.spawnScorch(ex, ez, 18, 0.04, 0.04, 0.14);
+      if (ey < 22) world.vfx.spawnScorch(ex, ez, isBurningBeam ? 32 : 18, isBurningBeam ? 0.16 : 0.04, isBurningBeam ? 0.04 : 0.04, isBurningBeam ? 0.02 : 0.14);
       const isFireStage = isShin && (beam.shinStage === 'smoke' || beam.shinStage === 'fire');
       for (let k = 0; k < 2; k++) {
         world.vfx.spawnParticle({
@@ -1261,7 +1512,7 @@ window.Kaiju3D.Abilities = (function () {
           vy: 55 + Math.random() * 140,
           vz: (Math.random() - 0.5) * 180,
           gravity: 110,
-          size: 13 + Math.random() * 9,
+          size: (isBurningBeam ? 18 : 13) + Math.random() * 9,
           endSize: 2,
           r: isFireStage ? 1.0 : (k === 0 ? cc[0] : gc[0]),
           g: isFireStage ? 0.45 : (k === 0 ? cc[1] : gc[1]),
@@ -1276,18 +1527,18 @@ window.Kaiju3D.Abilities = (function () {
     beam.tickTimer -= dt;
     if (beam.tickTimer <= 0) {
       beam.tickTimer = 0.09;
-      const dmgPerTick = (ability.dps ?? 240) * 0.09;
+      const dmgPerTick = effDps * 0.09;
       if (isShin && beam.shinStage === 'fire' && beam.isEscalating) {
         // Radiating downward firestorm scorches buildings & vehicles in ALL directions around impact!
         world.city.damageInCone3D(ex, 16, ez, kaiju.yaw, Math.PI, 290, 125, dmgPerTick * 0.65, world.vfx);
         if (world.military) world.military.destroyInRadius3D(ex, 24, ez, 300, 130, world);
       } else {
-        world.city.damageInBeam3D(sx, sy, sz, ex, ey, ez, ability.beamRadius ?? 24, dmgPerTick, world.vfx);
+        world.city.damageInBeam3D(sx, sy, sz, ex, ey, ez, effRadius, dmgPerTick, world.vfx);
         if (world.junior) {
-          world.junior.applyBeamSegment(sx, sy, sz, ex, ey, ez, ability.beamRadius ?? 24, dmgPerTick, dx, dz, world);
+          world.junior.applyBeamSegment(sx, sy, sz, ex, ey, ez, effRadius, dmgPerTick, dx, dz, world);
         }
         if (world.military) {
-          world.military.destroyInBeam3D(sx, sy, sz, ex, ey, ez, (ability.beamRadius ?? 24) + 14, world);
+          world.military.destroyInBeam3D(sx, sy, sz, ex, ey, ez, effRadius + 14, world);
         }
       }
     }
@@ -1299,6 +1550,143 @@ window.Kaiju3D.Abilities = (function () {
     const pushSolidCyl = renderer.pushCylinder ? renderer.pushCylinder.bind(renderer) : pushGlowCyl;
     const pushSolidSph = renderer.pushSphere ? renderer.pushSphere.bind(renderer) : pushGlowSph;
     const pushSolidWedge = renderer.pushWedge ? renderer.pushWedge.bind(renderer) : null;
+
+    // Godzilla Minus One: Colossal 3D Thermonuclear Mushroom Cloud & Shockwave Dome at Impact!
+    if (Array.isArray(kaiju.activeNuclearBlasts) && kaiju.activeNuclearBlasts.length > 0) {
+      for (let i = 0; i < kaiju.activeNuclearBlasts.length; i++) {
+        const nb = kaiju.activeNuclearBlasts[i];
+        const p = Math.min(1, nb.elapsed / nb.duration);
+        const fade = p > 0.62 ? Math.max(0, 1 - (p - 0.62) / 0.38) : 1;
+        const rise = Math.pow(Math.min(1, p / 0.55), 0.62);
+
+        // 1) Blinding Cherenkov cyan-white nuclear flash sphere on detonation (0..0.38s)
+        if (nb.elapsed < 0.38) {
+          const fl = Math.max(0, 1 - nb.elapsed / 0.38);
+          const flR = 65 + (1 - fl) * (nb.radius * 0.85);
+          pushGlowSph(nb.x, nb.y + 38, nb.z, flR, flR * 0.92, flR, 0.72, 0.96, 1.0, 0.88 * fl, 2.0);
+        }
+
+        // 2) Expanding supersonic blast shockwave dome & rushing ground Mach ring
+        if (p < 0.46) {
+          const sw = p / 0.46;
+          const swFade = Math.max(0, 1 - sw);
+          const domeR = 45 + sw * (nb.radius * 1.18);
+          pushGlowSph(nb.x, 22, nb.z, domeR, domeR * 0.62, domeR, 1.0, 0.78, 0.42, 0.32 * swFade, 2.0);
+          pushGlowCyl(nb.x, 12, nb.z, 0, 0, 0, domeR * 1.12, 14 * swFade + 4, domeR * 1.12, 1.0, 0.62, 0.20, 0.56 * swFade, 2.0);
+        }
+
+        // 3) Towering incandescent mushroom stem + billowing nuclear fireball cap!
+        const stemH = 55 + rise * 235;
+        const stemR = (28 + rise * 30) * (0.75 + 0.25 * fade);
+        pushGlowCyl(nb.x, stemH * 0.5, nb.z, 0, 0, 0, stemR * 1.35, stemH, stemR * 1.35, 1.0, 0.30, 0.06, 0.52 * fade, 2.0);
+        pushGlowCyl(nb.x, stemH * 0.5, nb.z, 0, 0, 0, stemR * 0.68, stemH, stemR * 0.68, 1.0, 0.80, 0.36, 0.72 * fade, 2.0);
+
+        // Billowing mushroom cloud cap (hot fiery core + crimson rim + glowing dark-ash toroidal halo)
+        const capY = stemH + 14;
+        const capR = (58 + rise * 126) * (0.78 + 0.22 * fade);
+        pushSolidSph(nb.x, capY + capR * 0.22, nb.z, capR * 1.55, capR * 0.88, capR * 1.55, 0.24, 0.14, 0.11, fade * 0.82, 0.18 * fade);
+        pushGlowSph(nb.x, capY, nb.z, capR * 1.25, capR * 0.72, capR * 1.25, 1.0, 0.28, 0.05, 0.68 * fade, 2.0);
+        pushGlowSph(nb.x, capY - capR * 0.08, nb.z, capR * 0.78, capR * 0.48, capR * 0.78, 1.0, 0.82, 0.34, 0.84 * fade, 2.0);
+        // Mid-stem condensation collar ring (classic 2023 Ginza nuclear blast visual!)
+        pushGlowCyl(nb.x, stemH * 0.56, nb.z, 0, 0, 0, capR * 0.92, 12, capR * 0.92, 0.96, 0.88, 0.78, 0.36 * fade, 2.0);
+      }
+    }
+
+    // Biollante Left Click: Ground-Sprouting Thorny Flytrap Vines erupting from the pavement
+    if (Array.isArray(kaiju.activeVineSprouts) && kaiju.activeVineSprouts.length > 0) {
+      for (let i = 0; i < kaiju.activeVineSprouts.length; i++) {
+        const vs = kaiju.activeVineSprouts[i];
+        const retractStart = vs.duration - 0.26;
+        const fade = vs.elapsed > retractStart ? Math.max(0, 1 - (vs.elapsed - retractStart) / 0.26) : 1;
+        // Cracked soil & mossy root eruption collar on ground
+        pushSolidSph(vs.tx, 2.5, vs.tz, 42 * fade, 8.5 * fade, 42 * fade, 0.18, 0.14, 0.10, 1, 0);
+        for (let tIdx = 0; tIdx < vs.tendrils.length; tIdx++) {
+          const td = vs.tendrils[tIdx];
+          const age = vs.elapsed - td.delay;
+          if (age <= 0) continue;
+          const riseT = Math.min(1, age / 0.18);
+          const grow = riseT * riseT * (3 - 2 * riseT) * fade;
+          if (grow <= 0.03) continue;
+
+          const rx = vs.tx + td.ox;
+          const rz = vs.tz + td.oz;
+          const segs = 5;
+          let px = rx, py = 0, pz = rz;
+          let tipYaw = td.az;
+          for (let s = 1; s <= segs; s++) {
+            const u = s / segs;
+            const whip = Math.sin(time * 10.5 + td.phase - u * 2.6) * (16 * u) * grow;
+            const reach = td.lean * Math.pow(u, 1.25) * grow;
+            const nx = rx + Math.cos(td.az) * reach - Math.sin(td.az) * whip;
+            const ny = td.height * u * grow;
+            const nz = rz + Math.sin(td.az) * reach + Math.cos(td.az) * whip;
+            const sdx = nx - px, sdy = ny - py, sdz = nz - pz;
+            const sLen = Math.hypot(sdx, sdy, sdz) || 1;
+            const sYaw = Math.atan2(sdx, sdz);
+            const sPitch = Math.atan2(Math.hypot(sdx, sdz), sdy);
+            const thick = (9.5 - u * 4.2) * grow;
+            pushSolidCyl((px + nx) * 0.5, (py + ny) * 0.5, (pz + nz) * 0.5, sYaw, sPitch, 0,
+              thick, sLen * 1.12, thick, 0.12, 0.34, 0.12, 1, 0.06);
+            if (pushSolidWedge && s % 2 === 0) {
+              pushSolidWedge(nx, ny, nz, sYaw + 1.5, 0.85, 0, thick * 0.65, thick * 2.2, thick * 0.7, 0.72, 0.16, 0.24, 1, 0.12);
+            }
+            tipYaw = sYaw;
+            px = nx; py = ny; pz = nz;
+          }
+          // Snapping toothy Venus-flytrap vine mouth chomping at the tip!
+          const snap = 0.2 + 0.5 * (0.5 + 0.5 * Math.sin(time * 16 + td.phase));
+          pushSolidSph(px, py, pz, 11 * grow, 9 * grow, 14 * grow, 0.14, 0.36, 0.13, 1, 0.10);
+          if (pushSolidWedge) {
+            pushSolidWedge(px, py + 3 * grow, pz, tipYaw, 1.2 - snap * 0.5, 0, 9.5 * grow, 18 * grow, 5.5 * grow, 0.16, 0.42, 0.15, 1, 0.10);
+            pushSolidWedge(px, py - 2 * grow, pz, tipYaw, 1.9 + snap * 0.5, 0, 8.8 * grow, 17 * grow, 4.8 * grow, 0.88, 0.14, 0.26, 1, 0.35);
+          }
+          pushGlowSph(px, py, pz, 14 * grow, 14 * grow, 14 * grow, 0.28, 0.90, 0.32, 0.35 * grow, 2.0);
+        }
+      }
+    }
+
+    // Biollante T: 6 Colossal Thorny Vines Whipping 360° around her body!
+    if (kaiju.activeVineWhip) {
+      const vw = kaiju.activeVineWhip;
+      const u = Math.min(1, vw.elapsed / vw.duration);
+      const extend = u < 0.20 ? (u / 0.20) : (u > 0.74 ? Math.max(0, 1 - (u - 0.74) / 0.26) : 1);
+      const spinAng = u * Math.PI * 2.6 + vw.seed;
+      const vineCount = 6;
+      const segs = 6;
+      for (let v = 0; v < vineCount; v++) {
+        const baseAng = spinAng + (v / vineCount) * Math.PI * 2;
+        const vH = 38 + (v % 3) * 24;
+        let px = kaiju.x + Math.sin(baseAng) * 32;
+        let py = vH;
+        let pz = kaiju.z + Math.cos(baseAng) * 32;
+        let tipYaw = baseAng;
+        for (let s = 1; s <= segs; s++) {
+          const f = s / segs;
+          const lagAng = baseAng - f * 0.72 * (1 - u * 0.3) + Math.sin(time * 14 + v + f * 3) * 0.14;
+          const rad = 32 + f * (vw.range - 32) * extend;
+          const nx = kaiju.x + Math.sin(lagAng) * rad;
+          const ny = Math.max(12, vH + Math.sin(f * Math.PI + v) * 34);
+          const nz = kaiju.z + Math.cos(lagAng) * rad;
+          const sdx = nx - px, sdy = ny - py, sdz = nz - pz;
+          const sLen = Math.hypot(sdx, sdy, sdz) || 1;
+          const sYaw = Math.atan2(sdx, sdz);
+          const sPitch = Math.atan2(Math.hypot(sdx, sdz), sdy);
+          const thick = (10.5 - f * 4.8) * extend;
+          pushSolidCyl((px + nx) * 0.5, (py + ny) * 0.5, (pz + nz) * 0.5, sYaw, sPitch, 0,
+            thick, sLen * 1.12, thick, 0.13, 0.36, 0.13, 1, 0.08);
+          pushGlowCyl((px + nx) * 0.5, (py + ny) * 0.5, (pz + nz) * 0.5, sYaw, sPitch, 0,
+            thick * 1.55, sLen * 1.05, thick * 1.55, 0.24, 0.90, 0.30, 0.26 * extend, 2.0);
+          tipYaw = sYaw;
+          px = nx; py = ny; pz = nz;
+        }
+        // Snapping Venus-flytrap vine head slashing through buildings at outer tip
+        pushSolidSph(px, py, pz, 12 * extend, 10 * extend, 16 * extend, 0.14, 0.38, 0.14, 1, 0.12);
+        if (pushSolidWedge) {
+          pushSolidWedge(px, py + 3 * extend, pz, tipYaw, 1.15, 0, 10 * extend, 20 * extend, 6 * extend, 0.88, 0.16, 0.28, 1, 0.35);
+        }
+        pushGlowSph(px, py, pz, 16 * extend, 16 * extend, 16 * extend, 0.92, 0.22, 0.34, 0.45 * extend, 2.0);
+      }
+    }
 
     // Gigan Spacebar: Cyber-Warp Teleportation (Departure Vortex -> Quantum Streak -> Arrival Plasma Explosion)
     if (kaiju.activeTeleport) {
@@ -1652,8 +2040,73 @@ window.Kaiju3D.Abilities = (function () {
     if (!beam || !kaiju.beamFiring) return;
 
     const ability = beam.ability;
-    const gc = ability.glowRgb ?? [0.18, 0.77, 1.0];
-    const cc = ability.coreRgb ?? [0.94, 0.99, 1.0];
+    const isBurningBeam = Boolean(beam.isBurningBeam || (kaiju.isBurning && ability.burningDpsMultiplier));
+    const isBloomBeam = Boolean(beam.isBloomBeam || (kaiju.isBloomed && ability.bloomDps));
+    const gc = isBurningBeam
+      ? (ability.burningGlowRgb ?? [1.0, 0.12, 0.04])
+      : isBloomBeam
+        ? (ability.bloomGlowRgb ?? [1.0, 0.18, 0.34])
+        : (ability.glowRgb ?? [0.18, 0.77, 1.0]);
+    const cc = isBurningBeam
+      ? (ability.burningCoreRgb ?? [1.0, 0.94, 0.72])
+      : isBloomBeam
+        ? (ability.bloomCoreRgb ?? [1.0, 0.96, 0.72])
+        : (ability.coreRgb ?? [0.94, 0.99, 1.0]);
+
+    // Biollante Flower Form: Massive Solar-Crimson & Golden-Emerald Rose Bud Hyper-Laser!
+    if (ability.beamStyle === 'bioLaser' && isBloomBeam) {
+      const origin = kaiju.budPos || { x: beam.sx, y: beam.sy, z: beam.sz };
+      const dx = beam.ex - origin.x, dy = beam.ey - origin.y, dz = beam.ez - origin.z;
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1) return;
+      const bYaw = Math.atan2(dx, dz);
+      const bPitch = Math.atan2(Math.hypot(dx, dz), dy);
+      const pulse = 1 + Math.sin(time * 38) * 0.10;
+      const rad = (ability.bloomBeamRadius ?? 38) * pulse;
+      const mx = (origin.x + beam.ex) * 0.5, my = (origin.y + beam.ey) * 0.5, mz = (origin.z + beam.ez) * 0.5;
+      pushSolidCyl(mx, my, mz, bYaw, bPitch, 0, rad * 0.44, len, rad * 0.44, cc[0], cc[1], cc[2], 1.0, 1.0);
+      pushSolidSph(origin.x, origin.y, origin.z, rad * 0.62, rad * 0.62, rad * 0.62, cc[0], cc[1], cc[2], 1.0, 1.0);
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, rad * 0.96, len, rad * 0.96, gc[0], gc[1], gc[2], 0.68, 2.0);
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, rad * 1.55, len, rad * 1.55, 0.34, 0.96, 0.36, 0.34, 2.0);
+      // Swirling rose-petal energy focus rings racing down the Bud Hyper-Laser!
+      const ringCount = 7;
+      for (let r = 0; r < ringCount; r++) {
+        const ru = ((time * 3.6 + r / ringCount) % 1);
+        const rx = origin.x + dx * ru, ry = origin.y + dy * ru, rz = origin.z + dz * ru;
+        const rr = rad * (1.2 + Math.sin(ru * Math.PI) * 0.65);
+        pushGlowCyl(rx, ry, rz, bYaw, bPitch, 0, rr, 10, rr, r % 2 === 0 ? gc[0] : 0.98, r % 2 === 0 ? gc[1] : 0.84, r % 2 === 0 ? gc[2] : 0.32, 0.55 * Math.sin(ru * Math.PI), 2.0);
+      }
+      pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 2.8, rad * 2.8, rad * 2.8, gc[0], gc[1], gc[2], 0.68, 2.0);
+      pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 1.35, rad * 1.35, rad * 1.35, cc[0], cc[1], cc[2], 0.95, 2.0);
+      return;
+    }
+
+    // Godzilla Minus One: Razor-Focused Blinding Cherenkov Blue Heat Ray with Mach Shock Rings!
+    if (ability.beamStyle === 'minusOne') {
+      const origin = kaiju.mouthPos || { x: beam.sx, y: beam.sy, z: beam.sz };
+      const dx = beam.ex - origin.x, dy = beam.ey - origin.y, dz = beam.ez - origin.z;
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1) return;
+      const bYaw = Math.atan2(dx, dz);
+      const bPitch = Math.atan2(Math.hypot(dx, dz), dy);
+      const pulse = 1 + Math.sin(time * 52) * 0.12;
+      const rad = (ability.beamRadius ?? 24) * pulse;
+      const mx = (origin.x + beam.ex) * 0.5, my = (origin.y + beam.ey) * 0.5, mz = (origin.z + beam.ez) * 0.5;
+      pushSolidCyl(mx, my, mz, bYaw, bPitch, 0, rad * 0.46, len, rad * 0.46, cc[0], cc[1], cc[2], 1.0, 1.0);
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, rad * 1.02, len, rad * 1.02, gc[0], gc[1], gc[2], 0.72, 2.0);
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, rad * 1.72, len, rad * 1.72, 0.08, 0.52, 1.0, 0.36, 2.0);
+      // High-velocity Cherenkov compression rings pulsing down the Minus One beam
+      for (let r = 0; r < 8; r++) {
+        const ru = ((time * 4.8 + r / 8) % 1);
+        const rx = origin.x + dx * ru, ry = origin.y + dy * ru, rz = origin.z + dz * ru;
+        const rr = rad * (1.35 + ru * 0.85);
+        pushGlowCyl(rx, ry, rz, bYaw, bPitch, 0, rr, 9, rr, 0.48, 0.94, 1.0, 0.52 * Math.sin(ru * Math.PI), 2.0);
+      }
+      pushGlowSph(origin.x, origin.y, origin.z, rad * 0.58, rad * 0.58, rad * 0.58, cc[0], cc[1], cc[2], 0.98, 2.0);
+      pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 3.2, rad * 3.2, rad * 3.2, gc[0], gc[1], gc[2], 0.72, 2.0);
+      pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 1.5, rad * 1.5, rad * 1.5, cc[0], cc[1], cc[2], 0.96, 2.0);
+      return;
+    }
 
     if (ability.beamStyle === 'shinLaser') {
       const origin = kaiju.mouthPos || { x: beam.sx, y: beam.sy, z: beam.sz };
@@ -1844,7 +2297,7 @@ window.Kaiju3D.Abilities = (function () {
     const beamPitch = Math.atan2(horiz, dy);
 
     const pulse = 1 + Math.sin(time * 48) * 0.14;
-    const baseRad = (ability.beamRadius ?? 24) * pulse;
+    const baseRad = (isBurningBeam ? (ability.beamRadius ?? 34) * (ability.burningWidthMultiplier ?? 1.9) : (ability.beamRadius ?? 24)) * pulse;
 
     // Seamless volumetric plasma stream built from overlapping stretched flame ellipsoids (no hard cylinder end-caps or flat polygon rings)
     const segs = 18;
@@ -1865,9 +2318,9 @@ window.Kaiju3D.Abilities = (function () {
       const sy = beam.sy + dy * tm;
       const sz = beam.sz + dz * tm;
 
-      pushGlowSph(sx, sy, sz, baseRad * 1.95 * beamScale, capsuleLen * 1.15, baseRad * 1.95 * beamScale, gc[0] * 0.72, gc[1] * 0.95, 1.0, 0.24, 2.0, beamYaw, beamPitch, 0);
-      pushGlowSph(sx, sy, sz, baseRad * 1.05 * beamScale, capsuleLen * 1.08, baseRad * 1.05 * beamScale, gc[0], gc[1], gc[2], 0.44, 2.0, beamYaw, beamPitch, 0);
-      pushGlowSph(sx, sy, sz, baseRad * 0.44 * (0.24 + 0.76 * mouthTaper) * (0.88 + tm * 0.32), capsuleLen * 1.04, baseRad * 0.44 * (0.24 + 0.76 * mouthTaper) * (0.88 + tm * 0.32), cc[0], cc[1], cc[2], 0.80, 2.0, beamYaw, beamPitch, 0);
+      pushGlowSph(sx, sy, sz, baseRad * 1.95 * beamScale, capsuleLen * 1.15, baseRad * 1.95 * beamScale, gc[0] * 0.86, gc[1] * 0.88, gc[2], isBurningBeam ? 0.34 : 0.24, 2.0, beamYaw, beamPitch, 0);
+      pushGlowSph(sx, sy, sz, baseRad * 1.05 * beamScale, capsuleLen * 1.08, baseRad * 1.05 * beamScale, gc[0], gc[1], gc[2], isBurningBeam ? 0.58 : 0.44, 2.0, beamYaw, beamPitch, 0);
+      pushGlowSph(sx, sy, sz, baseRad * 0.44 * (0.24 + 0.76 * mouthTaper) * (0.88 + tm * 0.32), capsuleLen * 1.04, baseRad * 0.44 * (0.24 + 0.76 * mouthTaper) * (0.88 + tm * 0.32), cc[0], cc[1], cc[2], isBurningBeam ? 0.92 : 0.80, 2.0, beamYaw, beamPitch, 0);
     }
 
     // Churning volumetric nuclear flame billows racing & undulating along the beam outside the snout
@@ -1884,7 +2337,22 @@ window.Kaiju3D.Abilities = (function () {
       const ky = beam.sy + dy * kt + rise;
       const kz = beam.sz + dz * kt + rightZ * wobble;
       const kr = baseRad * nodeTaper * (0.78 + kt * 1.15);
-      pushGlowSph(kx, ky, kz, kr * 1.05, kr * 1.35, kr * 1.05, gc[0] * 0.85, gc[1] * 0.96, 1.0, 0.34, 2.0, beamYaw, beamPitch, 0);
+      pushGlowSph(kx, ky, kz, kr * 1.05, kr * 1.35, kr * 1.05, gc[0], gc[1] * 0.94, gc[2], 0.36, 2.0, beamYaw, beamPitch, 0);
+    }
+
+    // 1995 Burning Godzilla Red Spiral Heat Ray: blazing crimson-gold helical plasma rings corkscrewing along the massive red beam!
+    if (isBurningBeam) {
+      const ringCount = 9;
+      for (let r = 0; r < ringCount; r++) {
+        const ru = ((time * 4.2 + r / ringCount) % 1);
+        const rx = beam.sx + dx * ru;
+        const ry = beam.sy + dy * ru;
+        const rz = beam.sz + dz * ru;
+        const spiralRad = baseRad * (1.28 + ru * 0.65);
+        const env = Math.sin(ru * Math.PI);
+        pushGlowCyl(rx, ry, rz, beamYaw, beamPitch, 0, spiralRad, 14, spiralRad, 1.0, 0.56, 0.08, 0.54 * env, 2.0);
+        pushGlowCyl(rx, ry, rz, beamYaw, beamPitch, 0, spiralRad * 0.78, 8, spiralRad * 0.78, 1.0, 0.92, 0.52, 0.65 * env, 2.0);
+      }
     }
 
     // Contained inner-mouth plasma core (stays inside jaws) & billowing incandescent impact fireball
