@@ -108,22 +108,23 @@ window.Kaiju3D = window.Kaiju3D || {};
       },
       melee: {
         kind: 'melee',
+        meleeStyle: 'scytheSlash',
         key: 'Left Click',
         id: 'scythe-hook-slash',
         name: 'Twin Scythe Slash',
-        description: 'Alternate rapid wide-arc sweeps with massive curved chrome hook-scythe blades.',
+        description: 'Alternate massive wide-arc reaping sweeps with giant curved chrome hook-scythe blades.',
         cooldown: 0.65,
         energyCost: 9,
-        animDuration: 0.40,
-        windUpRatio: 0.30,
-        arcRadians: 1.48,
-        range: 210,
-        verticalReach: 125,
+        animDuration: 0.50,
+        windUpRatio: 0.28,
+        arcRadians: 1.98,
+        range: 225,
+        verticalReach: 132,
         damage: 175,
-        lungeSpeed: 120,
-        clawMarks: 3,
-        shake: 6.5,
-        glowRgb: [1.0, 0.18, 0.28]
+        lungeSpeed: 125,
+        clawMarks: 2,
+        shake: 6.8,
+        glowRgb: [1.0, 0.16, 0.28]
       },
       roar: {
         kind: 'roar',
@@ -157,11 +158,45 @@ window.Kaiju3D = window.Kaiju3D || {};
         ? (1 - kaiju.tailWhipTimer / (kaiju.def.abilities.sweep?.animDuration || 0.44)) * Math.PI * 2
         : 0;
 
+      // Wide continuous 3-phase reaping scythe arc envelope (coiled wide windup -> 140° cross-body reap -> weighty return)
+      let slashWind = 0;
+      let slashSweep = 0;
+      let slashActive = 0;
+      let torsoSlashTwist = 0;
+      let torsoSlashPitch = 0;
+      let torsoSlashRoll = 0;
+      const slashSide = kaiju.clawSide || 1;
+      if (kaiju.clawTimer > 0) {
+        const dur = kaiju.clawDuration || 0.50;
+        const p = Math.max(0, Math.min(1, 1 - kaiju.clawTimer / dur));
+        const smooth = (t) => t * t * (3 - 2 * t);
+        if (p < 0.28) {
+          const u = smooth(p / 0.28);
+          slashWind = u;
+          torsoSlashTwist = slashSide * 0.36 * u;
+          torsoSlashPitch = -0.10 * u;
+          torsoSlashRoll = slashSide * 0.08 * u;
+        } else if (p < 0.66) {
+          const k = smooth((p - 0.28) / 0.38);
+          slashWind = 1 - k;
+          slashSweep = k;
+          slashActive = Math.sin(k * Math.PI);
+          torsoSlashTwist = slashSide * (0.36 - 0.84 * k);
+          torsoSlashPitch = -0.10 * (1 - k) + 0.24 * slashActive;
+          torsoSlashRoll = slashSide * (0.08 - 0.20 * k);
+        } else {
+          const r = smooth((p - 0.66) / 0.34);
+          slashSweep = 1 - r;
+          torsoSlashTwist = slashSide * (-0.48 * (1 - r));
+          torsoSlashRoll = slashSide * (-0.12 * (1 - r));
+        }
+      }
+
       const lateralSway = -stride * 3.8 * S;
-      const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt) * S;
-      const walkRoll = stride * 0.055;
-      const walkPitch = 0.05 * walkInt + sprintInt * 0.26;
-      const bodyYaw = kaiju.yaw - stride * 0.08 + sweepSpin;
+      const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt - slashActive * 2.2) * S;
+      const walkRoll = stride * 0.055 + torsoSlashRoll;
+      const walkPitch = 0.05 * walkInt + sprintInt * 0.26 + torsoSlashPitch;
+      const bodyYaw = kaiju.yaw - stride * 0.08 + sweepSpin + torsoSlashTwist;
 
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
       const rightX = cosY, rightZ = -sinY;
@@ -347,11 +382,23 @@ window.Kaiju3D = window.Kaiju3D || {};
         let armExt = -side * stride * 0.25 * walkInt;
         let armRaise = roarAmt * 6.5;
         let swingYaw = side * (0.28 + roarAmt * 0.52);
-        if (kaiju.clawTimer > 0 && kaiju.clawSide === side) {
-          const p = Math.max(0, Math.min(1, 1 - kaiju.clawTimer / (kaiju.clawDuration || 0.40)));
-          armExt = p < 0.30 ? -0.85 * (p / 0.30) : 1.80 * Math.sin(((p - 0.30) / 0.70) * Math.PI);
-          armRaise += p < 0.30 ? 7.5 : -1.5;
-          swingYaw += side * (p < 0.30 ? 0.58 : -0.70 * Math.sin(((p - 0.30) / 0.70) * Math.PI));
+        let bladeWhip = 0;
+        let bladeFlare = 0;
+
+        if (kaiju.clawTimer > 0) {
+          if (side === slashSide) {
+            // Sweeping 140° wide reaping scythe arc: wide outside coil (+1.48) -> ripping cross-chest follow-through (-0.98)
+            swingYaw = side * (0.28 + slashWind * 1.20 - slashSweep * 1.26);
+            armExt = -0.58 * slashWind + 2.05 * slashActive + 0.35 * slashSweep * (1 - slashActive);
+            armRaise += 10.5 * slashWind - 5.2 * slashActive - 2.4 * slashSweep * (1 - slashActive);
+            bladeWhip = side * (0.36 * slashWind - 0.58 * slashSweep);
+            bladeFlare = slashActive;
+          } else {
+            // Off-hand scythe pulls wide back to counterbalance & clear the massive reaping sweep
+            swingYaw = side * (0.28 + (slashWind * 0.35 + slashSweep * 0.65));
+            armExt = -0.45 * (slashWind + slashActive * 0.7);
+            armRaise += 3.5 * slashActive;
+          }
         }
         const ay = bodyYaw + swingYaw;
         const aSin = Math.sin(ay), aCos = Math.cos(ay);
@@ -365,43 +412,53 @@ window.Kaiju3D = window.Kaiju3D || {};
         renderer.pushWedge(sx + rightX * (side * 3.2 * S), sy + 4.0 * SY, sz + rightZ * (side * 3.2 * S),
           ay - side * 0.22, -0.25, -side * 0.65, 4.6 * S, 11.2 * SY, 8.2 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.14);
 
-        const ex = sx + rightX * (side * 3.8 * S) + aSin * ((5.2 + armExt * 5.2) * S);
-        const ey = sy - (4.6 - armRaise * 0.42) * SY;
-        const ez = sz + rightZ * (side * 3.8 * S) + aCos * ((5.2 + armExt * 5.2) * S);
+        const ex = sx + rightX * (side * (3.8 + bladeFlare * 2.6) * S) + aSin * ((5.6 + armExt * 5.8) * S);
+        const ey = sy - (4.6 - armRaise * 0.48) * SY;
+        const ez = sz + rightZ * (side * (3.8 + bladeFlare * 2.6) * S) + aCos * ((5.6 + armExt * 5.8) * S);
         Wings.drawBone(renderer, sx, sy, sz, ex, ey, ez, 3.6 * S, BODY_R, BODY_G, BODY_B, SKIN);
 
-        const hxA = ex + aSin * ((9.8 + armExt * 9.8) * S);
-        const hyA = ey + (armRaise * 0.32 - 1.4) * SY;
-        const hzA = ez + aCos * ((9.8 + armExt * 9.8) * S);
+        const foreYaw = ay + bladeWhip * 0.45;
+        const fSin = Math.sin(foreYaw), fCos = Math.cos(foreYaw);
+        const fRightX = fCos, fRightZ = -fSin;
+
+        const hxA = ex + fSin * ((10.2 + armExt * 10.8) * S);
+        const hyA = ey + (armRaise * 0.36 - 1.4) * SY;
+        const hzA = ez + fCos * ((10.2 + armExt * 10.8) * S);
         Wings.drawBone(renderer, ex, ey, ez, hxA, hyA, hzA, 3.3 * S, BODY_R, BODY_G, BODY_B, SKIN);
 
         // Ornate gilded forearm cuff + crimson cybernetic ring anchoring the giant Hook-Scythe
-        renderer.pushCylinder(hxA - aSin * (1.8 * S), hyA, hzA - aCos * (1.8 * S), ay, Math.PI * 0.5, 0,
+        renderer.pushCylinder(hxA - fSin * (1.8 * S), hyA, hzA - fCos * (1.8 * S), foreYaw, Math.PI * 0.5, 0,
           5.6 * S, 6.2 * S, 5.6 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.12);
-        renderer.pushSphere(hxA, hyA, hzA, 4.4 * S, 4.4 * SY, 4.4 * S, DARK_R, DARK_G, DARK_B, 1, 0, ay);
+        renderer.pushSphere(hxA, hyA, hzA, 4.4 * S, 4.4 * SY, 4.4 * S, DARK_R, DARK_G, DARK_B, 1, 0, foreYaw);
 
-        // Massive 2-Segment Curved Chrome Hook-Scythe Blade (sweeps forward, then curves sharply downward & inward!)
-        const scMidX = hxA + aSin * (12.8 * S) - aRightX * (side * 1.4 * S);
-        const scMidY = hyA + 1.8 * SY;
-        const scMidZ = hzA + aCos * (12.8 * S) - aRightZ * (side * 1.4 * S);
-        const scTipX = scMidX + aSin * (11.5 * S) - aRightX * (side * 5.6 * S);
-        const scTipY = scMidY - 8.2 * SY;
-        const scTipZ = scMidZ + aCos * (11.5 * S) - aRightZ * (side * 5.6 * S);
+        // Massive 2-Segment Curved Chrome Hook-Scythe Blade whipping cleanly through the wide arc
+        const bladeYaw = foreYaw + bladeWhip * 0.55;
+        const bSin = Math.sin(bladeYaw), bCos = Math.cos(bladeYaw);
+        const bRightX = bCos, bRightZ = -bSin;
+        const scMidX = hxA + bSin * ((13.4 + bladeFlare * 2.2) * S) - bRightX * (side * 1.4 * S);
+        const scMidY = hyA + (1.8 - bladeFlare * 1.2) * SY;
+        const scMidZ = hzA + bCos * ((13.4 + bladeFlare * 2.2) * S) - bRightZ * (side * 1.4 * S);
+        const scTipX = scMidX + bSin * (12.4 * S) - bRightX * (side * (6.2 + bladeFlare * 2.4) * S);
+        const scTipY = scMidY - (8.0 - bladeFlare * 2.5) * SY;
+        const scTipZ = scMidZ + bCos * (12.4 * S) - bRightZ * (side * (6.2 + bladeFlare * 2.4) * S);
 
         // Broad heavy chrome inner scythe shank
-        Wings.drawBone(renderer, hxA, hyA, hzA, scMidX, scMidY, scMidZ, 2.35 * S, CHROME[0], CHROME[1], CHROME[2], 0.18);
+        Wings.drawBone(renderer, hxA, hyA, hzA, scMidX, scMidY, scMidZ, 2.4 * S, CHROME[0], CHROME[1], CHROME[2], 0.18 + bladeFlare * 0.35);
         // Razor hooked outer scythe tip curving inward & down like classic Gigan's giant sickles
         const hookDx = scTipX - scMidX, hookDy = scTipY - scMidY, hookDz = scTipZ - scMidZ;
         const hookLen = Math.hypot(hookDx, hookDy, hookDz) || 1;
         renderer.pushWedge(
           scMidX, scMidY, scMidZ,
           Math.atan2(hookDx, hookDz), Math.atan2(Math.hypot(hookDx, hookDz), hookDy), 0,
-          2.6 * S, hookLen * 1.18, 4.8 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.22
+          2.6 * S, hookLen * 1.18, 5.0 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.22 + bladeFlare * 0.45
         );
-        // Glowing crimson inner cutting edge along scythe crook
-        Wings.drawBone(renderer, hxA + aSin * (2.5 * S), hyA - 1.2 * SY, hzA + aCos * (2.5 * S),
-          scMidX - aRightX * (side * 0.8 * S), scMidY - 1.4 * SY, scMidZ - aRightZ * (side * 0.8 * S),
-          0.95 * S, CRIMSON[0], CRIMSON[1], CRIMSON[2], 0.45 + opticFocus * 0.4);
+        // Glowing crimson inner cutting edge along scythe crook (blazes hot during reaping slash!)
+        Wings.drawBone(renderer, hxA + bSin * (2.5 * S), hyA - 1.2 * SY, hzA + bCos * (2.5 * S),
+          scMidX - bRightX * (side * 0.8 * S), scMidY - 1.4 * SY, scMidZ - bRightZ * (side * 0.8 * S),
+          (0.95 + bladeFlare * 0.65) * S, CRIMSON[0], CRIMSON[1], CRIMSON[2], 0.45 + opticFocus * 0.4 + bladeFlare * 0.55);
+        if (bladeFlare > 0.15 && renderer.pushGlowSphere) {
+          renderer.pushGlowSphere(scTipX, scTipY, scTipZ, 7.5 * S * bladeFlare, 7.5 * S * bladeFlare, 7.5 * S * bladeFlare, CRIMSON[0], 0.22, 0.30, 0.58 * bladeFlare, 2.0);
+        }
       }
 
       // =========================================================================

@@ -622,7 +622,7 @@ window.Kaiju3D.Abilities = (function () {
       ? world.military.destroyInCone3D(kaiju.x, kaiju.y + 82, kaiju.z, aimYaw, halfArc, range + 25, 120, world)
       : 0;
 
-    if (hits > 0 || juniorHit || militaryHits > 0 || ability.meleeStyle === 'laserHorn') {
+    if (hits > 0 || juniorHit || militaryHits > 0 || ability.meleeStyle === 'laserHorn' || ability.meleeStyle === 'scytheSlash') {
       if (ability.meleeStyle === 'laserHorn') {
         const gc = ability.glowRgb ?? [1.0, 0.78, 0.18];
         kaiju.activeHornSlash = {
@@ -651,6 +651,22 @@ window.Kaiju3D.Abilities = (function () {
         } else if (world.sfx) {
           world.sfx.playClawSlash(hits > 0);
         }
+      } else if (ability.meleeStyle === 'scytheSlash') {
+        const gc = ability.glowRgb ?? [1.0, 0.16, 0.28];
+        const connected = hits > 0 || juniorHit || militaryHits > 0;
+        vfx.addShake((ability.shake ?? 6.8) * (connected ? 1.18 : 0.55), 0.24);
+        vfx.spawnSlashArc({
+          x: kaiju.x + fwdX * 14,
+          y: kaiju.y + (kaiju.def.stats.meleeHeight ?? 92),
+          z: kaiju.z + fwdZ * 14,
+          yaw: aimYaw - (kaiju.clawSide || 1) * 0.12,
+          arcSpread: halfArc * 2.25,
+          radius: range * 0.88,
+          clawCount: 2,
+          r: gc[0], g: gc[1], b: gc[2],
+          life: 0.30
+        });
+        if (world.sfx) world.sfx.playClawSlash(connected);
       } else {
         vfx.addShake((ability.shake ?? 6.5) * 1.15, 0.25);
         if (world.sfx) world.sfx.playClawSlash(true);
