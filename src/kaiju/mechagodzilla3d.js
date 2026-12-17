@@ -1,24 +1,42 @@
 window.Kaiju3D = window.Kaiju3D || {};
 
 /**
- * Mechagodzilla (Kiryu / Heisei Heavy Artillery Unit)
- * Flat-panelled silver-titanium & gunmetal mech with glowing crimson optic visor,
- * articulated hydraulic arms, metallic dorsal fins, twin shoulder rocket pods,
- * and hinged chest Plasma Mega-Buster cannon.
+ * Mechagodzilla — MFS-3 Type-3 Kiryu (2002/2003)
+ * Sleek, contoured silver-titanium anti-Kaiju cyborg built over the 1954 Godzilla skeleton.
+ * Eliminates boxy brick volumes in favor of sculpted anatomical armor plating, gunmetal
+ * hydraulic endoskeleton, cobalt-navy MFS-3 shoulder weapons backpack & forearm Twin Masers,
+ * swept chrome dorsal blades, golden cybernetic eyes with crimson tear-tracks, and a
+ * 3-petal hinged Absolute Zero / Chest Plasma Cannon.
  */
 (function () {
   const S = 1.88;
   const V = 1.24;
   const SY = S * V;
-  const ARMOR_L = [0.68, 0.74, 0.80];
-  const ARMOR_D = [0.24, 0.28, 0.34];
-  const JOINT_C = [0.16, 0.19, 0.23];
+  const SIDE_PAIR = [-1, 1];
+
+  const TITANIUM = [0.73, 0.77, 0.83];
+  const CHROME   = [0.86, 0.90, 0.95];
+  const GUNMETAL = [0.22, 0.25, 0.31];
+  const JOINT    = [0.14, 0.17, 0.22];
+  const KIRYU_BL = [0.16, 0.28, 0.54]; // Iconic MFS-3 Type-3 cobalt-navy unit armor
+  const CRIMSON  = [0.88, 0.14, 0.18]; // Iconic crimson cybernetic tear-tracks beneath eyes
+
+  // Pre-allocated Kiryu dorsal blade layout (3-row metallic Godzilla spine array)
+  const KIRYU_SPINE = [
+    { backZ: -12.8, yOff: 24.5, size: 15.5, side: 0.52 },
+    { backZ: -11.4, yOff: 30.0, size: 21.0, side: 0.58 },
+    { backZ: -9.8,  yOff: 35.8, size: 24.5, side: 0.62 },
+    { backZ: -7.8,  yOff: 41.4, size: 21.5, side: 0.58 },
+    { backZ: -5.4,  yOff: 46.5, size: 17.0, side: 0.50 },
+    { backZ: -2.2,  yOff: 51.0, size: 12.8, side: 0 },
+    { backZ:  1.0,  yOff: 55.2, size: 9.6,  side: 0 }
+  ];
 
   window.Kaiju3D.KaijuRegistry.register({
     id: 'mechagodzilla',
     name: 'Mechagodzilla',
-    title: 'Titanium Cybernetic Titan',
-    description: 'Armored silver-titanium anti-Kaiju mech equipped with a hinged chest Plasma Mega-Buster, Titanium Gauntlets, and All-Weapons Missile Barrage.',
+    title: 'Type-3 Kiryu Cybernetic Titan',
+    description: 'Sleek MFS-3 Kiryu silver-titanium cyborg equipped with a 3-petal Chest Plasma / Absolute Zero Cannon, Cobalt Shoulder Missile Pods, Forearm Twin Masers, and Retractable Wrist Blades.',
     capabilities: {
       canFly: false,
       maxAltitude: 0,
@@ -52,8 +70,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       cameraTargetY: 56
     },
     theme: {
-      primaryColor: '#64748b',
-      accentColor: '#fb923c'
+      primaryColor: '#475569',
+      accentColor: '#38bdf8'
     },
     abilities: {
       beam: {
@@ -63,7 +81,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         key: 'B',
         id: 'plasma-mega-buster',
         name: 'Chest Plasma Cannon',
-        description: 'Open the armored chest hatches and fire a high-energy gold-amber Plasma Mega-Buster.',
+        description: 'Open Kiryu’s 3-petal armored chest hatches and fire a devastating Plasma / Absolute Zero beam.',
         cooldown: 1.0,
         energyCost: 12,
         energyDrain: 14,
@@ -72,15 +90,15 @@ window.Kaiju3D = window.Kaiju3D || {};
         range: 860,
         beamRadius: 21,
         dps: 345,
-        coreRgb: [1.0, 0.98, 0.86],
-        glowRgb: [1.0, 0.52, 0.10]
+        coreRgb: [1.0, 0.98, 0.88],
+        glowRgb: [1.0, 0.56, 0.14]
       },
       sweep: {
         kind: 'weaponsSalvo',
         key: 'T',
         id: 'all-weapons-salvo',
         name: 'All-Weapons Salvo',
-        description: 'Fire twin visor optic lasers, shoulder pod missile volleys, and rotary plasma cannon bursts simultaneously across surrounding targets.',
+        description: 'Fire twin optic lasers, Kiryu cobalt shoulder-pod missile volleys, and Twin Wrist Maser bursts simultaneously.',
         cooldown: 2.6,
         energyCost: 22,
         duration: 0.95,
@@ -94,8 +112,8 @@ window.Kaiju3D = window.Kaiju3D || {};
         kind: 'melee',
         key: 'Left Click',
         id: 'titanium-gauntlet',
-        name: 'Piston Smash',
-        description: 'Drive hydraulic titanium fists straight into structures on alternating arms.',
+        name: 'Maser Blade Smash',
+        description: 'Extend Kiryu’s energized wrist blade and drive hydraulic titanium gauntlets straight into targets.',
         cooldown: 0.72,
         energyCost: 10,
         animDuration: 0.42,
@@ -107,14 +125,14 @@ window.Kaiju3D = window.Kaiju3D || {};
         lungeSpeed: 100,
         clawMarks: 3,
         shake: 6.8,
-        glowRgb: [1.0, 0.68, 0.18]
+        glowRgb: [0.42, 0.88, 1.0]
       },
       roar: {
         kind: 'roar',
         key: 'R',
         id: 'targeting-siren',
         name: 'Targeting Override',
-        description: 'Blast cybernetic siren horns, flare crimson optics, and vent jet thrusters.',
+        description: 'Open steel jaws, flare berserk crimson-gold optics, and vent Kiryu’s backpack jet thrusters.',
         cooldown: 2.6,
         energyCost: 0,
         animDuration: 1.85,
@@ -123,15 +141,21 @@ window.Kaiju3D = window.Kaiju3D || {};
     },
 
     render3D(renderer, kaiju, time) {
+      const Wings = window.Kaiju3D.Wings;
       const roarAmt = kaiju.roarTimer > 0
         ? Math.sin((1 - kaiju.roarTimer / (kaiju.roarDuration || 1.4)) * Math.PI)
         : 0;
       const beamRatio = kaiju.beamChargeRatio || 0;
       const beamFiring = Boolean(kaiju.beamFiring);
+      const beamRecovering = Boolean(kaiju.beamReleaseTimer > 0 && !kaiju.activeBeam);
       const salvoAmt = kaiju.activeWeaponsSalvo
         ? Math.sin(Math.min(1, kaiju.activeWeaponsSalvo.elapsed / kaiju.activeWeaponsSalvo.duration) * Math.PI)
         : 0;
-      const hatchOpen = (beamFiring || salvoAmt > 0.15) ? 1.0 : Math.min(1, beamRatio * 1.4);
+      const hatchOpen = (beamFiring || salvoAmt > 0.15)
+        ? 1.0
+        : beamRecovering
+          ? beamRatio
+          : Math.min(1, beamRatio * 1.45);
 
       const walkInt = kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0);
       const rawStride = Math.sin(kaiju.walkPhase);
@@ -140,10 +164,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       const sprintInt = kaiju.sprintIntensity || 0;
 
       const lateralSway = -stride * 3.6 * S * (1 - hatchOpen * 0.5);
-      const verticalHeave = ((Math.abs(rawStride) * 1.8) * walkInt - hatchOpen * 1.5) * S;
-      const walkRoll = stride * 0.042;
-      const walkPitch = 0.02 * walkInt + sprintInt * 0.15;
-      const walkTwist = -stride * 0.065;
+      const verticalHeave = ((Math.abs(rawStride) * 1.8) * walkInt - hatchOpen * 1.4) * S;
+      const walkRoll = stride * 0.044;
+      const walkPitch = 0.03 * walkInt + sprintInt * 0.18 + hatchOpen * 0.06;
+      const walkTwist = -stride * 0.068;
 
       const bodyYaw = kaiju.yaw + walkTwist;
       const kSin = Math.sin(kaiju.yaw), kCos = Math.cos(kaiju.yaw);
@@ -157,161 +181,406 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 56 * S, 0.3, 56 * S, 0.03, 0.04, 0.06, 0.46, 0);
 
-      // 1. Articulated segmented steel tail anchored cleanly into armored pelvis
-      window.Kaiju3D.Wings.drawTailChain(renderer, kaiju, {
-        anchorX: bodyX - sinY * (7.5 * S),
+      // =========================================================================
+      // 1. SLEEK SEGMENTED KIRYU TAIL (Overlapping tapered titanium rings + steel dorsal blades)
+      // =========================================================================
+      Wings.drawTailChain(renderer, kaiju, {
+        anchorX: bodyX - sinY * (7.2 * S),
         anchorY: baseY + 23.0 * SY,
-        anchorZ: bodyZ - cosY * (7.5 * S),
+        anchorZ: bodyZ - cosY * (7.2 * S),
         heaveY: verticalHeave,
-        baseR: 7.2 * S,
-        tipR: 2.4 * S,
-        r: ARMOR_D[0], g: ARMOR_D[1], b: ARMOR_D[2],
+        baseR: 7.4 * S,
+        tipR: 1.8 * S,
+        r: JOINT[0], g: JOINT[1], b: JOINT[2],
         emissive: 0,
-        onSegment: (nx, ny, nz, sYaw, rad, i) => {
-          renderer.pushBox(nx, ny, nz, rad * 2.1, rad * 1.7, 15.5 * S,
-            i % 2 === 0 ? ARMOR_L[0] : ARMOR_D[0], i % 2 === 0 ? ARMOR_L[1] : ARMOR_D[1], i % 2 === 0 ? ARMOR_L[2] : ARMOR_D[2], 1, 0, sYaw);
+        onSegment: (nx, ny, nz, sYaw, rad, i, t, len) => {
+          // Contoured silver-titanium outer armor collar around dark mechanical tail joint
+          const col = i % 2 === 0 ? TITANIUM : GUNMETAL;
+          renderer.pushSphere(nx, ny + rad * 0.06, nz, rad * 2.15, rad * 1.78, Math.max(rad * 2.1, 14.5 * S * (1 - t * 0.55)),
+            col[0], col[1], col[2], 1, 0, sYaw);
+          if (i < len - 1) {
+            const finSz = (12.8 - t * 8.2) * S;
+            renderer.pushTohoFin(nx, ny + rad * 0.72, nz, sYaw, -0.34, 0, finSz * 0.16, finSz, finSz * 0.62,
+              CHROME[0], CHROME[1], CHROME[2], 1, 0.06);
+          } else {
+            // Pointed metallic Kiryu tail tip blade
+            renderer.pushWedge(nx - Math.sin(sYaw) * (3.5 * S), ny, nz - Math.cos(sYaw) * (3.5 * S),
+              sYaw + Math.PI, 1.48, 0, 3.2 * S, 11.5 * S, 3.8 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.08);
+          }
         }
       });
 
-      // 2. Angular piston legs & heavy steel boots
-      for (const side of [-1, 1]) {
+      // =========================================================================
+      // 2. ATHLETIC CONTOURED CYBERNETIC LEGS (Sculpted thighs, knee chevrons & 3-toed steel feet)
+      // =========================================================================
+      for (const side of SIDE_PAIR) {
         const lStride = side === -1 ? stride : -stride;
         const swingFrac = Math.pow(Math.max(0, side === -1 ? swingVel : -swingVel), 0.78) * walkInt;
-        const liftY = swingFrac * 6.2 * S;
-        const hipX = bodyX + rightX * (side * 12.0 * S);
-        const hipZ = bodyZ + rightZ * (side * 12.0 * S);
+        const liftY = swingFrac * 6.4 * S;
+        const hipX = bodyX + rightX * (side * 11.6 * S) - sinY * (1.0 * S);
+        const hipZ = bodyZ + rightZ * (side * 11.6 * S) - cosY * (1.0 * S);
+        const outYaw = bodyYaw + side * 0.08;
 
-        renderer.pushCylinder(hipX, baseY + 28 * SY, hipZ, bodyYaw, 0, Math.PI * 0.5, 6.2 * S, 10 * S, 6.2 * S, JOINT_C[0], JOINT_C[1], JOINT_C[2], 1, 0);
-        renderer.pushBox(hipX + sinY * (lStride * 4.5 * S), baseY + 21.5 * SY + liftY * 0.35, hipZ + cosY * (lStride * 4.5 * S),
-          14.5 * S, 19.0 * SY, 16.5 * S, ARMOR_L[0], ARMOR_L[1], ARMOR_L[2], 1, 0, bodyYaw, -lStride * 0.24, 0);
-        renderer.pushCylinder(hipX + sinY * (lStride * 6.2 + 2.5) * S, baseY + 13.5 * SY + liftY * 0.7, hipZ + cosY * (lStride * 6.2 + 2.5) * S,
-          bodyYaw, 0, 0, 6.4 * S, 8 * S, 6.4 * S, JOINT_C[0], JOINT_C[1], JOINT_C[2], 1, 0);
-        renderer.pushBox(hipX + sinY * (lStride * 6.8 + 3.2) * S, baseY + 8.5 * SY + liftY * 0.85, hipZ + cosY * (lStride * 6.8 + 3.2) * S,
-          13.0 * S, 13.0 * SY, 14.5 * S, ARMOR_D[0], ARMOR_D[1], ARMOR_D[2], 1, 0, bodyYaw);
-        renderer.pushBox(hipX + sinY * (lStride * 7.2 + 5.2) * S, baseY + 2.6 * SY + liftY, hipZ + cosY * (lStride * 7.2 + 5.2) * S,
-          14.2 * S, 5.2 * SY, 20.5 * S, ARMOR_L[0], ARMOR_L[1], ARMOR_L[2], 1, 0, bodyYaw);
+        // Dark gunmetal mechanical hip axle
+        renderer.pushCylinder(hipX - rightX * (side * 2.2 * S), baseY + 25.0 * SY, hipZ - rightZ * (side * 2.2 * S),
+          bodyYaw, 0, Math.PI * 0.5, 5.6 * S, 8.5 * S, 5.6 * S, JOINT[0], JOINT[1], JOINT[2], 1, 0);
+
+        // Sculpted athletic Kiryu thigh armor (organic Godzilla contour clad in titanium)
+        const thighX = hipX + sinY * (lStride * 4.4 * S);
+        const thighY = baseY + 21.6 * SY + liftY * 0.35;
+        const thighZ = hipZ + cosY * (lStride * 4.4 * S);
+        renderer.pushHiSphere(thighX, thighY, thighZ, 13.8 * S, 22.8 * SY, 18.8 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, outYaw, -lStride * 0.25, 0);
+        // Sleek swept outer thigh armor fairing & cobalt-navy thruster trim
+        renderer.pushWedge(
+          thighX + rightX * (side * 5.8 * S) - sinY * (1.5 * S), thighY + 1.4 * SY, thighZ + rightZ * (side * 5.8 * S) - cosY * (1.5 * S),
+          outYaw, -0.18 - lStride * 0.2, -side * 0.32, 5.6 * S, 15.5 * SY, 11.8 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 1, 0
+        );
+
+        // Articulated dark mechanical knee joint + sharp silver knee armor shield
+        const kneeX = hipX + sinY * ((lStride * 6.5 + 3.4) * S);
+        const kneeY = baseY + 13.2 * SY + liftY * 0.78;
+        const kneeZ = hipZ + cosY * ((lStride * 6.5 + 3.4) * S);
+        renderer.pushCylinder(kneeX, kneeY, kneeZ, outYaw, 0, Math.PI * 0.5, 5.8 * S, 8.6 * S, 5.8 * S, JOINT[0], JOINT[1], JOINT[2], 1, 0);
+        renderer.pushWedge(kneeX + sinY * (4.4 * S), kneeY + 1.0 * SY, kneeZ + cosY * (4.4 * S),
+          outYaw, 0.55, 0, 7.2 * S, 8.4 * SY, 6.2 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.05);
+
+        // Tapered armored shin greave & rear hydraulic calf piston
+        const footX = hipX + sinY * ((lStride * 7.4 + 4.4) * S);
+        const footY = baseY + 2.6 * SY + liftY;
+        const footZ = hipZ + cosY * ((lStride * 7.4 + 4.4) * S);
+        Wings.drawBone(renderer, kneeX, kneeY, kneeZ, footX, footY + 1.8 * SY, footZ, 4.4 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 0);
+        // Contoured front silver shin armor + rear piston rod
+        renderer.pushSphere(
+          (kneeX + footX) * 0.5 + sinY * (1.6 * S), (kneeY + footY) * 0.5 + 0.8 * SY, (kneeZ + footZ) * 0.5 + cosY * (1.6 * S),
+          10.6 * S, 13.4 * SY, 12.2 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, outYaw
+        );
+        Wings.drawBone(renderer, kneeX - sinY * (3.6 * S), kneeY - 1.0 * SY, kneeZ - cosY * (3.6 * S),
+          footX - sinY * (4.0 * S), footY + 1.6 * SY, footZ - cosY * (4.0 * S), 1.65 * S, CHROME[0], CHROME[1], CHROME[2], 0.08);
+
+        // Predatory sculpted 3-toed Kiryu mechanical foot (zero rectangular shoe-box!)
+        renderer.pushSphere(footX, footY + 0.5 * SY, footZ, 12.0 * S, 7.6 * SY, 15.8 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 1, 0, outYaw);
+        renderer.pushSphere(footX + sinY * (2.6 * S), footY + 1.6 * SY, footZ + cosY * (2.6 * S), 10.8 * S, 5.2 * SY, 11.4 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, outYaw);
+        for (let toe = -1; toe <= 1; toe++) {
+          const tYaw = outYaw + toe * 0.24;
+          const tx = footX + Math.sin(tYaw) * (6.6 * S) + rightX * (toe * 1.4 * S);
+          const tz = footZ + Math.cos(tYaw) * (6.6 * S) + rightZ * (toe * 1.4 * S);
+          renderer.pushSphere(tx, footY - 0.3 * SY, tz, 3.6 * S, 3.4 * SY, 6.0 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, tYaw);
+          renderer.pushClaw(tx + Math.sin(tYaw) * (2.6 * S), footY - 0.8 * SY, tz + Math.cos(tYaw) * (2.6 * S),
+            tYaw, 1.54, 0, 1.65 * S, 4.4 * S, 1.65 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.06);
+        }
       }
 
-      // 3. Armored angular pelvis, torso & hinged chest Mega-Buster doors
-      const upperFwd = sprintInt * 4.0 * S;
-      const uOffX = rightX * (walkRoll * 10 * S) + sinY * upperFwd;
-      const uOffZ = rightZ * (walkRoll * 10 * S) + cosY * upperFwd;
+      // =========================================================================
+      // 3. SCULPTED V-TAPERED KIRYU TORSO, HYDRAULIC WAIST & 3-PETAL CHEST CANNON
+      // =========================================================================
+      const upperFwd = (sprintInt * 4.4 + hatchOpen * 1.5) * S;
+      const uOffX = rightX * (walkRoll * 11 * S) + sinY * upperFwd;
+      const uOffZ = rightZ * (walkRoll * 11 * S) + cosY * upperFwd;
 
-      renderer.pushBox(bodyX, baseY + 24.5 * SY, bodyZ, 28 * S, 15 * SY, 22 * S, ARMOR_D[0], ARMOR_D[1], ARMOR_D[2], 1, 0, bodyYaw, walkPitch, walkRoll);
-      renderer.pushBox(bodyX + uOffX, baseY + 38.5 * SY, bodyZ + uOffZ, 33 * S, 19 * SY, 25 * S, ARMOR_L[0], ARMOR_L[1], ARMOR_L[2], 1, 0, bodyYaw, walkPitch, walkRoll);
-
-      // Shoulder missile/laser weapon pods & jetpack thrusters seated directly onto torso frame
-      if (!kaiju.podPositions) kaiju.podPositions = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
-      for (const side of [-1, 1]) {
-        const px = bodyX + uOffX + rightX * (side * 14.5 * S) - sinY * (1.2 * S);
-        const py = baseY + 45.8 * SY;
-        const pz = bodyZ + uOffZ + rightZ * (side * 14.5 * S) - cosY * (1.2 * S);
-        kaiju.podPositions[side < 0 ? 0 : 1].x = px;
-        kaiju.podPositions[side < 0 ? 0 : 1].y = py + 3.0 * SY;
-        kaiju.podPositions[side < 0 ? 0 : 1].z = pz;
-        renderer.pushBox(px, py, pz,
-          9.5 * S, 7.2 * SY, 14.5 * S, ARMOR_D[0], ARMOR_D[1], ARMOR_D[2], 1, 0, bodyYaw, walkPitch, walkRoll);
-        const jetEm = Math.max(sprintInt * 0.9, roarAmt * 0.85, 0.2);
-        renderer.pushCylinder(bodyX + uOffX + rightX * (side * 7.2 * S) - sinY * (12.2 * S), baseY + 40.0 * SY, bodyZ + uOffZ + rightZ * (side * 7.2 * S) - cosY * (12.2 * S),
-          bodyYaw, 0.45, 0, 4.8 * S, 10.5 * S, 4.8 * S, 0.28, 0.30, 0.36, 1, 0);
-        renderer.pushSphere(bodyX + uOffX + rightX * (side * 7.2 * S) - sinY * (14.2 * S), baseY + 35.8 * SY, bodyZ + uOffZ + rightZ * (side * 7.2 * S) - cosY * (14.2 * S),
-          3.4 * S, 3.4 * S, 3.4 * S, 1.0, 0.56, 0.14, 1, jetEm);
+      // Sculpted silver pelvic codpiece & dark gunmetal articulated hydraulic waist
+      renderer.pushHiSphere(bodyX - sinY * (1.2 * S), baseY + 21.8 * SY, bodyZ - cosY * (1.2 * S),
+        22.0 * S, 17.5 * SY, 23.5 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, bodyYaw, walkPitch, walkRoll * 0.5);
+      renderer.pushHiSphere(bodyX + uOffX * 0.4, baseY + 29.5 * SY, bodyZ + uOffZ * 0.4,
+        18.2 * S, 15.5 * SY, 19.6 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 1, 0, bodyYaw, walkPitch, walkRoll * 0.75);
+      // Segmented abdominal armor ribs & twin chrome waist pistons
+      for (let ab = 0; ab < 3; ab++) {
+        const abY = baseY + (25.5 + ab * 4.2) * SY;
+        renderer.pushSphere(bodyX + uOffX * (0.25 + ab * 0.2) + sinY * (9.6 * S), abY, bodyZ + uOffZ * (0.25 + ab * 0.2) + cosY * (9.6 * S),
+          (12.2 + ab * 1.2) * S, 3.2 * SY, 6.2 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, bodyYaw, walkPitch, walkRoll);
       }
 
-      // Hinged armored chest plasma hatches sliding outward when Plasma Mega-Buster fires!
-      const hatchSplit = hatchOpen * 6.5 * S;
-      for (const side of [-1, 1]) {
-        renderer.pushBox(
-          bodyX + uOffX + rightX * (side * (5.6 * S + hatchSplit)) + sinY * (13.2 * S),
-          baseY + 39.2 * SY,
-          bodyZ + uOffZ + rightZ * (side * (5.6 * S + hatchSplit)) + cosY * (13.2 * S),
-          10.2 * S, 10.6 * SY, 3.2 * S,
-          ARMOR_L[0] * 1.06, ARMOR_L[1] * 1.06, ARMOR_L[2] * 1.06, 1, 0,
-          bodyYaw - side * hatchOpen * 0.65, walkPitch, walkRoll
+      // Broad, sleek contoured V-tapered Kiryu titanium ribcage (replaces giant rectangle box!)
+      renderer.pushHiSphere(bodyX + uOffX + sinY * (1.8 * S), baseY + 40.0 * SY, bodyZ + uOffZ + cosY * (1.8 * S),
+        27.8 * S, 21.5 * SY, 25.5 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, bodyYaw, walkPitch, walkRoll);
+      // Angled silver pectoral carapace cowls framing the chest cannon aperture
+      for (const side of SIDE_PAIR) {
+        renderer.pushWedge(
+          bodyX + uOffX + rightX * (side * 9.8 * S) + sinY * (8.8 * S),
+          baseY + 43.2 * SY + side * walkRoll * 5 * SY,
+          bodyZ + uOffZ + rightZ * (side * 9.8 * S) + cosY * (8.8 * S),
+          bodyYaw - side * 0.28, 0.26 + walkPitch, -side * 0.24,
+          11.2 * S, 12.0 * SY, 9.8 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.04
         );
       }
-      // Glowing gold-orange chest Plasma Reactor core inside aperture
-      const chestX = bodyX + uOffX + sinY * (13.2 * S);
-      const chestY = baseY + 39.2 * SY;
-      const chestZ = bodyZ + uOffZ + cosY * (13.2 * S);
-      renderer.pushCylinder(chestX, chestY, chestZ, bodyYaw, Math.PI * 0.5, 0, 5.2 * S, 4.0 * S, 5.2 * S,
-        1.0, 0.58 + hatchOpen * 0.35, 0.16, 1, 0.35 + hatchOpen * 0.65);
 
-      // Titanium dorsal fin array
-      for (let d = 0; d < 8; d++) {
-        const dt = d / 7;
-        renderer.pushTohoFin(bodyX + uOffX * dt - sinY * (14.0 * S), baseY + (26 + dt * 26) * SY, bodyZ + uOffZ * dt - cosY * (14.0 * S),
-          bodyYaw, -0.30, 0, 1.8 * S, (9.5 + Math.sin(dt * Math.PI) * 8.5) * S, 5.5 * S, ARMOR_L[0], ARMOR_L[1], ARMOR_L[2], 1, 0);
+      // Iconic Kiryu 3-Petal Hinged Absolute Zero / Chest Plasma Cannon Doors!
+      const chestX = bodyX + uOffX + sinY * (13.4 * S);
+      const chestY = baseY + 39.8 * SY;
+      const chestZ = bodyZ + uOffZ + cosY * (13.4 * S);
+      // Dark gunmetal recessed chest cannon collar + glowing reactor lens
+      renderer.pushCylinder(chestX - sinY * (0.8 * S), chestY, chestZ - cosY * (0.8 * S), bodyYaw, Math.PI * 0.5, 0,
+        9.4 * S, 4.2 * S, 9.4 * S, JOINT[0], JOINT[1], JOINT[2], 1, 0);
+      renderer.pushCylinder(chestX, chestY, chestZ, bodyYaw, Math.PI * 0.5, 0,
+        5.8 * S, 4.4 * S, 5.8 * S, 1.0, 0.62 + hatchOpen * 0.34, 0.18 + hatchOpen * 0.22, 1, 0.38 + hatchOpen * 0.62);
+
+      // Upper-left & upper-right beveled chest petals swinging outward + lower center petal dropping down
+      const petalSpread = hatchOpen * 5.8 * S;
+      for (const side of SIDE_PAIR) {
+        renderer.pushWedge(
+          chestX + rightX * (side * (3.6 * S + petalSpread)) + sinY * (1.2 * S),
+          chestY + (1.2 + hatchOpen * 2.2) * SY,
+          chestZ + rightZ * (side * (3.6 * S + petalSpread)) + cosY * (1.2 * S),
+          bodyYaw - side * (0.18 + hatchOpen * 0.72), 0.14 + walkPitch, -side * (0.35 + hatchOpen * 0.45),
+          8.6 * S, 9.2 * SY, 4.2 * S, TITANIUM[0] * 1.04, TITANIUM[1] * 1.04, TITANIUM[2] * 1.04, 1, 0
+        );
+      }
+      renderer.pushWedge(
+        chestX + sinY * (1.0 * S),
+        chestY - (3.8 + hatchOpen * 3.8) * SY,
+        chestZ + cosY * (1.0 * S),
+        bodyYaw, Math.PI - 0.25 - hatchOpen * 0.75 + walkPitch, 0,
+        9.2 * S, 6.8 * SY, 3.8 * S, KIRYU_BL[0], KIRYU_BL[1], KIRYU_BL[2], 1, 0.06
+      );
+
+      // Iconic Kiryu MFS-3 Cobalt-Blue & Gunmetal Shoulder Weapons Backpack & Twin Thrusters
+      if (!kaiju.podPositions) kaiju.podPositions = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
+      const jetEm = Math.max(sprintInt * 0.95, roarAmt * 0.85, 0.22);
+      for (const side of SIDE_PAIR) {
+        const px = bodyX + uOffX + rightX * (side * 14.2 * S) - sinY * (2.6 * S);
+        const py = baseY + 47.4 * SY + side * walkRoll * 6 * SY;
+        const pz = bodyZ + uOffZ + rightZ * (side * 14.2 * S) - cosY * (2.6 * S);
+        kaiju.podPositions[side < 0 ? 0 : 1].x = px + sinY * (7.5 * S);
+        kaiju.podPositions[side < 0 ? 0 : 1].y = py + 1.5 * SY;
+        kaiju.podPositions[side < 0 ? 0 : 1].z = pz + cosY * (7.5 * S);
+
+        // Sleek sculpted cobalt-blue MFS-3 over-shoulder missile/cannon housing (cylindrical + angled wedge fairing)
+        renderer.pushCylinder(px, py, pz, bodyYaw, Math.PI * 0.5 + walkPitch, 0,
+          7.6 * S, 15.2 * S, 7.0 * SY, KIRYU_BL[0], KIRYU_BL[1], KIRYU_BL[2], 1, 0.04);
+        renderer.pushWedge(px - sinY * (2.2 * S), py + 3.2 * SY, pz - cosY * (2.2 * S),
+          bodyYaw, -0.35 + walkPitch, -side * 0.14, 7.2 * S, 6.5 * SY, 14.0 * S, KIRYU_BL[0] * 1.15, KIRYU_BL[1] * 1.15, KIRYU_BL[2] * 1.15, 1, 0.05);
+        // Forward rocket launcher tubes & chrome barrel tips
+        renderer.pushCylinder(px + sinY * (7.6 * S), py + 0.6 * SY, pz + cosY * (7.6 * S), bodyYaw, Math.PI * 0.5 + walkPitch, 0,
+          3.4 * S, 5.2 * S, 3.4 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 1, 0);
+        renderer.pushCylinder(px + sinY * (9.5 * S), py + 0.6 * SY, pz + cosY * (9.5 * S), bodyYaw, Math.PI * 0.5 + walkPitch, 0,
+          2.2 * S, 2.2 * S, 2.2 * S, 1.0, 0.52, 0.16, 1, 0.2 + salvoAmt * 0.8);
+
+        // Twin angled cobalt-framed backpack thruster bells with cyan-amber plasma exhaust
+        const bx = bodyX + uOffX + rightX * (side * 8.2 * S) - sinY * (11.8 * S);
+        const by = baseY + 40.5 * SY;
+        const bz = bodyZ + uOffZ + rightZ * (side * 8.2 * S) - cosY * (11.8 * S);
+        renderer.pushCylinder(bx, by, bz, bodyYaw, 0.46, 0, 5.2 * S, 11.2 * S, 5.2 * S, KIRYU_BL[0], KIRYU_BL[1], KIRYU_BL[2], 1, 0.04);
+        renderer.pushSphere(bx - sinY * (2.4 * S), by - 4.4 * SY, bz - cosY * (2.4 * S),
+          3.5 * S, 3.5 * S, 3.5 * S, 0.36, 0.86, 1.0, 1, jetEm);
       }
 
-      // 4. Hydraulic titanium arms with alternating claw/piston smash
+      // 3-Row Swept Angular Silver-Chrome Kiryu Dorsal Fin Array
+      for (let d = 0; d < KIRYU_SPINE.length; d++) {
+        const sp = KIRYU_SPINE[d];
+        const dt = d / (KIRYU_SPINE.length - 1);
+        const fx = bodyX + uOffX * dt + sinY * (sp.backZ * S);
+        const fy = baseY + sp.yOff * SY;
+        const fz = bodyZ + uOffZ * dt + cosY * (sp.backZ * S);
+        const finEm = Math.max(0.05, beamRatio * 0.45);
+        renderer.pushTohoFin(fx, fy, fz, bodyYaw, -0.46 + walkPitch, walkRoll * 0.5,
+          sp.size * 0.18 * S, sp.size * S, sp.size * 0.66 * S, CHROME[0], CHROME[1], CHROME[2], 1, finEm);
+        if (sp.side > 0) {
+          for (const side of SIDE_PAIR) {
+            renderer.pushTohoFin(
+              fx + rightX * (side * 4.4 * S) + sinY * (1.2 * S), fy - 1.8 * SY, fz + rightZ * (side * 4.4 * S) + cosY * (1.2 * S),
+              bodyYaw + side * 0.12, -0.44 + walkPitch, -side * 0.32,
+              sp.size * sp.side * 0.17 * S, sp.size * sp.side * S, sp.size * sp.side * 0.60 * S,
+              TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, finEm * 0.8
+            );
+          }
+        }
+      }
+
+      // =========================================================================
+      // 4. CONTOURED HYDRAULIC ARMS, COBALT WRIST TWIN-MASERS & WRIST BLADE
+      // =========================================================================
       if (!kaiju.handPositions) kaiju.handPositions = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
-      for (const side of [-1, 1]) {
+      for (const side of SIDE_PAIR) {
         let armExt = -side * stride * 0.25 * walkInt;
         let armRaise = roarAmt * 7.5 + hatchOpen * 5.0;
-        let armSwing = side * (roarAmt * 0.4 + hatchOpen * 0.55);
+        let armSwing = side * (roarAmt * 0.42 + hatchOpen * 0.58);
+        let bladeOut = 0;
         if (kaiju.clawTimer > 0 && kaiju.clawSide === side) {
           const p = Math.max(0, Math.min(1, 1 - kaiju.clawTimer / (kaiju.clawDuration || 0.42)));
-          armExt = p < 0.34 ? -0.8 * (p / 0.34) : 1.75 * Math.sin(((p - 0.34) / 0.66) * Math.PI);
+          armExt = p < 0.34 ? -0.8 * (p / 0.34) : 1.78 * Math.sin(((p - 0.34) / 0.66) * Math.PI);
           armRaise += p < 0.34 ? 8.0 : 2.0;
           armSwing = -side * 0.22;
+          bladeOut = Math.sin(p * Math.PI);
         }
         const ay = bodyYaw + armSwing;
         const aSin = Math.sin(ay), aCos = Math.cos(ay);
-        const sx = bodyX + uOffX + rightX * (side * 15.6 * S) + sinY * (2.5 * S);
-        const sy = baseY + 42.5 * SY;
-        const sz = bodyZ + uOffZ + rightZ * (side * 15.6 * S) + cosY * (2.5 * S);
-        renderer.pushSphere(sx, sy, sz, 7.6 * S, 7.6 * SY, 7.6 * S, ARMOR_L[0], ARMOR_L[1], ARMOR_L[2], 1, 0, ay);
-        const ex = sx + rightX * (side * 2.8 * S) + aSin * ((5.5 + armExt * 5.5) * S);
-        const ey = sy - (6.0 - armRaise * 0.45) * SY;
-        const ez = sz + rightZ * (side * 2.8 * S) + aCos * ((5.5 + armExt * 5.5) * S);
-        renderer.pushCylinder((sx + ex) * 0.5, (sy + ey) * 0.5, (sz + ez) * 0.5, ay, 0.25, 0, 5.4 * S, 12.5 * S, 5.4 * S, ARMOR_D[0], ARMOR_D[1], ARMOR_D[2], 1, 0);
-        const hx = ex + aSin * ((10.5 + armExt * 12.0) * S);
-        const hy = ey + armRaise * 0.35 * SY;
-        const hz = ez + aCos * ((10.5 + armExt * 12.0) * S);
-        kaiju.handPositions[side < 0 ? 0 : 1].x = hx;
-        kaiju.handPositions[side < 0 ? 0 : 1].y = hy;
-        kaiju.handPositions[side < 0 ? 0 : 1].z = hz;
-        renderer.pushBox((ex + hx) * 0.5, (ey + hy) * 0.5, (ez + hz) * 0.5, 7.2 * S, 6.8 * SY, 14.5 * S, ARMOR_L[0], ARMOR_L[1], ARMOR_L[2], 1, 0, ay);
-        for (let f = -1; f <= 1; f += 1) {
-          renderer.pushClaw(hx + aCos * (f * 1.8 * S) + aSin * (2.5 * S), hy, hz - aSin * (f * 1.8 * S) + aCos * (2.5 * S),
-            ay, 1.5, 0, 1.15 * S, 3.8 * S, 1.15 * S, 0.92, 0.94, 0.98, 1, 0.15);
+        const aRightX = aCos, aRightZ = -aSin;
+
+        const sx = bodyX + uOffX + rightX * (side * 14.8 * S) + sinY * (2.8 * S);
+        const sy = baseY + 42.2 * SY + side * walkRoll * 6 * SY;
+        const sz = bodyZ + uOffZ + rightZ * (side * 14.8 * S) + cosY * (2.8 * S);
+        // Sculpted layered titanium shoulder pauldron + swept shoulder armor fin
+        renderer.pushHiSphere(sx, sy, sz, 8.8 * S, 8.4 * SY, 9.6 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, ay);
+        renderer.pushWedge(sx + rightX * (side * 2.8 * S), sy + 2.8 * SY, sz + rightZ * (side * 2.8 * S),
+          ay, -0.15, -side * 0.55, 6.2 * S, 8.5 * SY, 9.8 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.04);
+
+        const ex = sx + rightX * (side * 2.6 * S) + aSin * ((5.4 + armExt * 5.2) * S);
+        const ey = sy - (6.4 - armRaise * 0.45) * SY;
+        const ez = sz + rightZ * (side * 2.6 * S) + aCos * ((5.4 + armExt * 5.2) * S);
+        Wings.drawBone(renderer, sx, sy, sz, ex, ey, ez, 3.0 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 0);
+        renderer.pushSphere((sx + ex) * 0.5, (sy + ey) * 0.5, (sz + ez) * 0.5, 6.6 * S, 7.6 * SY, 6.8 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, ay);
+        renderer.pushSphere(ex, ey, ez, 5.4 * S, 5.2 * SY, 5.4 * S, JOINT[0], JOINT[1], JOINT[2], 1, 0, ay);
+
+        const hxA = ex + aSin * ((11.2 + armExt * 11.8) * S);
+        const hyA = ey + (armRaise * 0.35 - 0.8) * SY;
+        const hzA = ez + aCos * ((11.2 + armExt * 11.8) * S);
+        kaiju.handPositions[side < 0 ? 0 : 1].x = hxA;
+        kaiju.handPositions[side < 0 ? 0 : 1].y = hyA;
+        kaiju.handPositions[side < 0 ? 0 : 1].z = hzA;
+
+        // Tapered contoured forearm vambrace (cylindrical/sculpted, zero boxy slab!)
+        Wings.drawBone(renderer, ex, ey, ez, hxA, hyA, hzA, 3.6 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 0);
+        renderer.pushSphere((ex + hxA) * 0.5, (ey + hyA) * 0.5, (ez + hzA) * 0.5, 6.4 * S, 6.2 * SY, 12.2 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, ay);
+        // Cobalt-navy Kiryu Twin Wrist Maser Cannon housing mounted along outer forearm
+        const mMidX = (ex + hxA) * 0.5 + aRightX * (side * 3.0 * S);
+        const mMidY = (ey + hyA) * 0.5 + 1.2 * SY;
+        const mMidZ = (ez + hzA) * 0.5 + aRightZ * (side * 3.0 * S);
+        renderer.pushCylinder(mMidX, mMidY, mMidZ, ay, Math.PI * 0.5, 0, 3.2 * S, 10.6 * S, 3.0 * S, KIRYU_BL[0], KIRYU_BL[1], KIRYU_BL[2], 1, 0.05);
+        renderer.pushCylinder(mMidX + aSin * (5.6 * S), mMidY, mMidZ + aCos * (5.6 * S), ay, Math.PI * 0.5, 0, 1.8 * S, 3.6 * S, 1.8 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.1 + salvoAmt * 0.7);
+
+        // Retractable glowing energy Wrist Blade (Kiryu Type-3 Maser Blade!) flashing out on melee smash
+        if (bladeOut > 0.08) {
+          renderer.pushWedge(
+            hxA + aRightX * (side * 2.8 * S) + aSin * (3.0 * S), hyA + 0.6 * SY, hzA + aRightZ * (side * 2.8 * S) + aCos * (3.0 * S),
+            ay, Math.PI * 0.5, 0, 1.4 * S, (16.5 * bladeOut) * S, 3.2 * S, 0.56, 0.94, 1.0, 1, 0.95
+          );
+        }
+
+        // Articulated 4-fingered cybernetic hand claws
+        renderer.pushSphere(hxA, hyA, hzA, 5.2 * S, 4.6 * SY, 5.8 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 1, 0, ay);
+        for (let f = -1.5; f <= 1.5; f += 1) {
+          renderer.pushClaw(hxA + aRightX * (f * 1.45 * S) + aSin * (2.6 * S), hyA, hzA + aRightZ * (f * 1.45 * S) + aCos * (2.6 * S),
+            ay + f * 0.12, 1.52, 0, 0.98 * S, 3.8 * S, 0.98 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.12);
         }
       }
 
-      // 5. Angular steel skull, Kiryu crown horns, glowing crimson/gold optic visor
+      // =========================================================================
+      // 5. SLEEK SCULPTED KIRYU HEAD (Zero Stacked Cubes! Swept Horns, Golden Eyes & Crimson Tear-Tracks)
+      // =========================================================================
       const hPitch = -roarAmt * 0.28 + walkPitch * 0.25;
-      const nx = bodyX + uOffX + sinY * (5.2 * S);
-      const ny = baseY + 51.0 * SY;
-      const nz = bodyZ + uOffZ + cosY * (5.2 * S);
-      renderer.pushCylinder(nx, ny, nz, bodyYaw, 0.2, 0, 9.2 * S, 12.5 * SY, 9.2 * S, JOINT_C[0], JOINT_C[1], JOINT_C[2], 1, 0);
+      let nx = bodyX + uOffX + sinY * (3.6 * S);
+      let ny = baseY + 46.8 * SY;
+      let nz = bodyZ + uOffZ + cosY * (3.6 * S);
+      // 4 overlapping articulated dark mechanical neck rings with silver throat armor plates
+      for (let n = 0; n < 4; n++) {
+        const nt = n / 3;
+        nx += sinY * (1.8 * S);
+        ny += 2.65 * SY;
+        nz += cosY * (1.8 * S);
+        const nr = (12.8 - nt * 3.4) * S;
+        renderer.pushSphere(nx, ny, nz, nr, 5.6 * SY, nr * 1.05, JOINT[0], JOINT[1], JOINT[2], 1, 0, bodyYaw);
+        renderer.pushSphere(nx + sinY * (nr * 0.36), ny, nz + cosY * (nr * 0.36), nr * 0.82, 3.6 * SY, nr * 0.62, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, bodyYaw);
+      }
 
       const HS = S * 0.80;
-      const hx = nx + sinY * (4.5 * HS), hy = ny + 5.8 * HS, hz = nz + cosY * (4.5 * HS);
-      renderer.pushBox(hx, hy, hz, 12.5 * HS, 9.2 * HS, 15.8 * HS, ARMOR_L[0], ARMOR_L[1], ARMOR_L[2], 1, 0, bodyYaw, hPitch, 0);
-      renderer.pushBox(hx + sinY * (7.2 * HS), hy + 0.5 * HS, hz + cosY * (7.2 * HS), 9.4 * HS, 5.2 * HS, 10.8 * HS, ARMOR_L[0], ARMOR_L[1], ARMOR_L[2], 1, 0, bodyYaw, hPitch, 0);
-      renderer.pushWedge(hx, hy + 3.8 * HS, hz, bodyYaw, hPitch, 0, 2.2 * HS, 6.2 * HS, 9.2 * HS, ARMOR_L[0], ARMOR_L[1], ARMOR_L[2], 1, 0);
-      for (const side of [-1, 1]) {
-        renderer.pushClaw(hx + rightX * (side * 4.5 * HS) - sinY * (2.5 * HS), hy + 3.5 * HS, hz + rightZ * (side * 4.5 * HS) - cosY * (2.5 * HS),
-          bodyYaw, -0.35, -side * 0.25, 1.1 * HS, 6.2 * HS, 1.1 * HS, 0.85, 0.88, 0.94, 1, 0);
+      const hpCos = Math.cos(hPitch), hpSin = Math.sin(hPitch);
+      const hFwdX = sinY * hpCos, hFwdY = -hpSin, hFwdZ = cosY * hpCos;
+      const hUpX = sinY * hpSin, hUpY = hpCos, hUpZ = cosY * hpSin;
+      const hx = nx + hFwdX * (4.2 * HS), hy = ny + 3.4 * HS + hFwdY * (4.2 * HS), hz = nz + hFwdZ * (4.2 * HS);
+
+      // Sleek sculpted dinosaur-mech cranium & pointed beveled Kiryu muzzle
+      renderer.pushHiSphere(hx, hy, hz, 11.4 * HS, 8.2 * HS, 15.2 * HS, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, bodyYaw, hPitch, 0);
+      renderer.pushHiSphere(
+        hx + hFwdX * (8.4 * HS) - hUpX * (0.4 * HS),
+        hy + hFwdY * (8.4 * HS) - hUpY * (0.4 * HS),
+        hz + hFwdZ * (8.4 * HS) - hUpZ * (0.4 * HS),
+        7.6 * HS, 4.6 * HS, 12.2 * HS, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, bodyYaw, hPitch, 0
+      );
+      // Angular swept chrome head crest & nasal bridge fin
+      renderer.pushWedge(
+        hx + hFwdX * (1.2 * HS) + hUpX * (3.6 * HS),
+        hy + hFwdY * (1.2 * HS) + hUpY * (3.6 * HS),
+        hz + hFwdZ * (1.2 * HS) + hUpZ * (3.6 * HS),
+        bodyYaw, -0.32 + hPitch, 0, 2.4 * HS, 6.8 * HS, 11.0 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.06
+      );
+      renderer.pushWedge(
+        hx + hFwdX * (8.6 * HS) + hUpX * (1.4 * HS),
+        hy + hFwdY * (8.6 * HS) + hUpY * (1.4 * HS),
+        hz + hFwdZ * (8.6 * HS) + hUpZ * (1.4 * HS),
+        bodyYaw, 0.45 + hPitch, 0, 3.0 * HS, 4.2 * HS, 8.2 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.05
+      );
+
+      // Swept Kiryu temple horn-antennas, overhanging armored brow hoods, golden eyes & signature crimson tear-tracks
+      const berserk = Math.min(1, roarAmt * 0.9 + salvoAmt * 0.85);
+      const eyeR = 1.0;
+      const eyeG = 0.84 - berserk * 0.62;
+      const eyeB = 0.14 - berserk * 0.06;
+      const eyeEm = Math.min(1, 0.78 + berserk * 0.22 + beamRatio * 0.22);
+
+      for (const side of SIDE_PAIR) {
+        // Swept-back metallic Kiryu ear-crest blade fins
+        renderer.pushWedge(
+          hx + rightX * (side * 5.0 * HS) - hFwdX * (2.6 * HS) + hUpX * (2.6 * HS),
+          hy - hFwdY * (2.6 * HS) + hUpY * (2.6 * HS),
+          hz + rightZ * (side * 5.0 * HS) - hFwdZ * (2.6 * HS) + hUpZ * (2.6 * HS),
+          bodyYaw - side * 0.20, -0.78 + hPitch, -side * 0.34,
+          1.8 * HS, 10.2 * HS, 4.6 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.06
+        );
+        // Sculpted fierce overhanging titanium brow hood
+        renderer.pushSphere(
+          hx + hFwdX * (5.6 * HS) + rightX * (side * 3.4 * HS) + hUpX * (2.4 * HS),
+          hy + hFwdY * (5.6 * HS) + hUpY * (2.4 * HS),
+          hz + hFwdZ * (5.6 * HS) + rightZ * (side * 3.4 * HS) + hUpZ * (2.4 * HS),
+          3.4 * HS, 1.35 * HS, 5.2 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.04,
+          bodyYaw - side * 0.22, 0.14 + hPitch, side * 0.32
+        );
+        // Recessed glowing Kiryu amber-gold cybernetic optic eye (turns berserk crimson on roar/salvo!)
+        renderer.pushSphere(
+          hx + hFwdX * (6.4 * HS) + rightX * (side * 3.4 * HS) + hUpX * (1.45 * HS),
+          hy + hFwdY * (6.4 * HS) + hUpY * (1.45 * HS),
+          hz + hFwdZ * (6.4 * HS) + rightZ * (side * 3.4 * HS) + hUpZ * (1.45 * HS),
+          2.2 * HS, 1.25 * HS, 2.6 * HS, eyeR, eyeG, eyeB, 1, eyeEm, bodyYaw - side * 0.16, hPitch, 0
+        );
+        // Iconic 2002/2003 Kiryu vertical crimson tear-track accent beneath each eye!
+        renderer.pushSphere(
+          hx + hFwdX * (5.8 * HS) + rightX * (side * 4.0 * HS) + hUpX * (-0.35 * HS),
+          hy + hFwdY * (5.8 * HS) + hUpY * (-0.35 * HS),
+          hz + hFwdZ * (5.8 * HS) + rightZ * (side * 4.0 * HS) + hUpZ * (-0.35 * HS),
+          1.2 * HS, 2.6 * HS, 1.6 * HS, CRIMSON[0], CRIMSON[1], CRIMSON[2], 1, 0.35, bodyYaw - side * 0.14, hPitch, 0
+        );
+        // Gleaming steel upper teeth along sculpted muzzle
+        for (let t = 0; t < 3; t++) {
+          const td = (4.6 + t * 2.6) * HS;
+          const tw = (3.4 - t * 0.6) * HS;
+          renderer.pushClaw(
+            hx + hFwdX * td + rightX * (side * tw) - hUpX * (2.0 * HS),
+            hy + hFwdY * td - hUpY * (2.0 * HS),
+            hz + hFwdZ * td + rightZ * (side * tw) - hUpZ * (2.0 * HS),
+            bodyYaw, Math.PI + hPitch, 0, 0.58 * HS, 1.6 * HS, 0.58 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.1
+          );
+        }
       }
-      // Glowing crimson-gold visor strip
-      const eyeEm = Math.min(1, 0.72 + roarAmt * 0.3 + beamRatio * 0.3 + salvoAmt * 0.35);
-      const vx = hx + sinY * (8.2 * HS), vy = hy + 2.2 * HS, vz = hz + cosY * (8.2 * HS);
+
+      // Record visor origin cleanly between eyes for All-Weapons Salvo (T) twin optic lasers
+      const vx = hx + hFwdX * (7.2 * HS) + hUpX * (1.45 * HS);
+      const vy = hy + hFwdY * (7.2 * HS) + hUpY * (1.45 * HS);
+      const vz = hz + hFwdZ * (7.2 * HS) + hUpZ * (1.45 * HS);
       if (!kaiju.visorPos) kaiju.visorPos = { x: vx, y: vy, z: vz };
       kaiju.visorPos.x = vx; kaiju.visorPos.y = vy; kaiju.visorPos.z = vz;
-      renderer.pushBox(vx, vy, vz,
-        9.8 * HS, 2.1 * HS, 3.6 * HS, 1.0, 0.24 + hatchOpen * 0.5, 0.12, 1, eyeEm, bodyYaw, hPitch, 0);
-      // Hinged steel lower jaw seated solidly into skull cheeks
-      const jawDrop = (0.14 + roarAmt * 0.55 + hatchOpen * 0.35) * 4.0 * HS;
-      renderer.pushBox(hx + sinY * (5.6 * HS), hy - 2.6 * HS - jawDrop * 0.5, hz + cosY * (5.6 * HS),
-        9.2 * HS, 4.2 * HS, 13.8 * HS, ARMOR_D[0], ARMOR_D[1], ARMOR_D[2], 1, 0, bodyYaw, hPitch + jawDrop * 0.06, 0);
 
-      // Anchor Chest Plasma Cannon beam cleanly at opened chest aperture
+      // Sculpted articulated mechanical lower jaw + inner glowing Oral Maser Cannon port
+      const jawOpen = 0.16 + roarAmt * 0.72 + hatchOpen * 0.36;
+      const jawPitch = hPitch + jawOpen * 0.45;
+      const jawUp = (-2.6 - jawOpen * 2.4) * HS;
+      renderer.pushHiSphere(
+        hx + hFwdX * (5.6 * HS) + hUpX * jawUp,
+        hy + hFwdY * (5.6 * HS) + hUpY * jawUp,
+        hz + hFwdZ * (5.6 * HS) + hUpZ * jawUp,
+        7.4 * HS, 3.0 * HS, 13.6 * HS, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 1, 0, bodyYaw, jawPitch, 0
+      );
+      if (roarAmt > 0.1 || salvoAmt > 0.1) {
+        renderer.pushSphere(
+          hx + hFwdX * (7.2 * HS) + hUpX * (jawUp + 1.2 * HS),
+          hy + hFwdY * (7.2 * HS) + hUpY * (jawUp + 1.2 * HS),
+          hz + hFwdZ * (7.2 * HS) + hUpZ * (jawUp + 1.2 * HS),
+          2.6 * HS, 2.0 * HS, 3.6 * HS, 1.0, 0.82, 0.24, 1, 0.9, bodyYaw, hPitch, 0
+        );
+      }
+
+      // Anchor Chest Plasma Cannon beam cleanly at opened 3-petal chest aperture
       if (kaiju.mouthPos) {
-        kaiju.mouthPos.x = chestX + sinY * (2.5 * S);
+        kaiju.mouthPos.x = chestX + sinY * (2.6 * S);
         kaiju.mouthPos.y = chestY;
-        kaiju.mouthPos.z = chestZ + cosY * (2.5 * S);
+        kaiju.mouthPos.z = chestZ + cosY * (2.6 * S);
       }
     }
   });

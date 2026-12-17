@@ -950,10 +950,11 @@ window.Kaiju3D.Abilities = (function () {
         life: 0.28
       });
 
-      // Pull energy vortex particles into mouth(s) as charge crests
+      // Pull energy vortex particles into mouth(s) or forehead horn as charge crests
       if (ratio > 0.65) {
         const bCount = ability.beamCount || 1;
-        const origins = bCount > 1 && kaiju.mouthPositions ? kaiju.mouthPositions : [kaiju.mouthPos];
+        const primaryOrigin = (ability.originFromHorn && kaiju.hornPos) ? kaiju.hornPos : kaiju.mouthPos;
+        const origins = bCount > 1 && kaiju.mouthPositions ? kaiju.mouthPositions : [primaryOrigin];
         const nOrigins = bCount > 1 ? Math.min(bCount, origins.length) : 1;
         for (let m = 0; m < nOrigins; m++) {
           const mp = origins[m];
@@ -1033,10 +1034,11 @@ window.Kaiju3D.Abilities = (function () {
       }
     }
 
-    // Anchor beam origin directly inside open mouth
-    const sx = kaiju.mouthPos ? kaiju.mouthPos.x : kaiju.x + Math.sin(kaiju.yaw) * (kaiju.radius * 0.9);
-    const sy = kaiju.mouthPos ? kaiju.mouthPos.y : kaiju.y + (kaiju.def.stats.mouthHeight ?? 100);
-    const sz = kaiju.mouthPos ? kaiju.mouthPos.z : kaiju.z + Math.cos(kaiju.yaw) * (kaiju.radius * 0.9);
+    // Anchor beam origin directly inside open mouth (or forehead horn for Megalon's Horn Lightning)
+    const beamOrigin = (ability.originFromHorn && kaiju.hornPos) ? kaiju.hornPos : kaiju.mouthPos;
+    const sx = beamOrigin ? beamOrigin.x : kaiju.x + Math.sin(kaiju.yaw) * (kaiju.radius * 0.9);
+    const sy = beamOrigin ? beamOrigin.y : kaiju.y + (kaiju.def.stats.mouthHeight ?? 100);
+    const sz = beamOrigin ? beamOrigin.z : kaiju.z + Math.cos(kaiju.yaw) * (kaiju.radius * 0.9);
 
     // Blend aim downward toward pavement during 10s escalating downward smoke/firestorm
     const downTilt = beam.shinDownTilt || 0;
@@ -1637,8 +1639,8 @@ window.Kaiju3D.Abilities = (function () {
       return;
     }
 
-    if (ability.beamStyle === 'lightning' && (kaiju.mouthPos || kaiju.mouthPositions)) {
-      // Razor-sharp straight zigzagging Tesla/Corona arcs converging from 1 or 3 origins
+    if (ability.beamStyle === 'lightning' && (kaiju.mouthPos || kaiju.mouthPositions || kaiju.hornPos)) {
+      // Razor-sharp straight zigzagging Tesla/Corona/Horn Lightning arcs converging from 1 or 3 origins
       const count = ability.beamCount || 3;
       const boltTick = Math.floor(time * 28);
       const boltHash = (seed) => {
@@ -1647,11 +1649,12 @@ window.Kaiju3D.Abilities = (function () {
       };
       const baseRad = ability.beamRadius ?? 20;
       const segs = 14;
+      const primaryOrigin = (ability.originFromHorn && kaiju.hornPos) ? kaiju.hornPos : kaiju.mouthPos;
 
       for (let h = 0; h < count; h++) {
         const origin = (count > 1 && kaiju.mouthPositions && kaiju.mouthPositions[h])
           ? kaiju.mouthPositions[h]
-          : (kaiju.mouthPos || { x: beam.sx, y: beam.sy, z: beam.sz });
+          : (primaryOrigin || { x: beam.sx, y: beam.sy, z: beam.sz });
         const dx = beam.ex - origin.x;
         const dy = beam.ey - origin.y;
         const dz = beam.ez - origin.z;

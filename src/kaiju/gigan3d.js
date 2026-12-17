@@ -1,22 +1,39 @@
 window.Kaiju3D = window.Kaiju3D || {};
 
 /**
- * Gigan — Cybernetic alien scythe-blade assassin with a gleaming crimson cyclops optic
- * firing Cluster Laser Vision (instead of mouth breath), spinning golden chest buzzsaw,
- * curved silver-red scythe blades, and swept dorsal blade sails.
+ * Gigan — Movie-faithful alien cyborg assassin combining classic 1972 emerald-teal & gilded
+ * scale armor with razor-sharp cybernetic detail: wrap-around recessed crimson Cyclops visor
+ * under an armored V-brow hood, prominent chrome forehead antenna horn, hooked metallic beak
+ * flanked by twin curved cheek mandibles, contoured golden chest housing with a 10-tooth
+ * spinning vertical buzzsaw, triple swept ribbed dorsal wing-sails, spiked shoulder pauldrons,
+ * and massive 2-segment curved chrome hook-scythe blades.
  */
 (function () {
   const S = 1.84;
   const V = 1.24;
   const SY = S * V;
-  const BODY_R = 0.08, BODY_G = 0.17, BODY_B = 0.24;
-  const GOLD_R = 0.84, GOLD_G = 0.64, GOLD_B = 0.16;
+  const SKIN = -1.0;
+  const SIDE_PAIR = [-1, 1];
+
+  const BODY_R = 0.07, BODY_G = 0.22, BODY_B = 0.23;   // Iridescent dark emerald-teal alien hide
+  const DARK_R = 0.05, DARK_G = 0.11, DARK_B = 0.14;   // Armored gunmetal-teal trim & visor housing
+  const GOLD_R = 0.88, GOLD_G = 0.66, GOLD_B = 0.16;   // Classic Gigan gilded scale & chest plates
+  const SAIL_R = 0.82, SAIL_G = 0.56, SAIL_B = 0.14;   // Ribbed golden dorsal wing-sail membranes
+  const CHROME = [0.85, 0.89, 0.95];                   // Razor chrome-silver scythes, mandibles & saw
+  const CRIMSON = [0.98, 0.10, 0.18];                  // Glowing ruby Cyclops optic & plasma trim
+
+  // Triple dorsal sail configurations [latSign, spreadYaw, heightMul, sweepBack]
+  const SAIL_CFGS = [
+    { side: -1, yawOff: -0.46, hMul: 0.90, latBase: 5.4, backOff: 7.4 },
+    { side:  0, yawOff:  0.00, hMul: 1.08, latBase: 0.0, backOff: 8.6 },
+    { side:  1, yawOff:  0.46, hMul: 0.90, latBase: 5.4, backOff: 7.4 }
+  ];
 
   window.Kaiju3D.KaijuRegistry.register({
     id: 'gigan',
     name: 'Gigan',
     title: 'Cybernetic Scythe Stalker',
-    description: 'Sleek alien cyborg kaiju armed with crimson Cyclops Laser Vision (instead of breath), twin curved hook-scythe arms, and a spinning chest buzzsaw.',
+    description: 'Movie-faithful alien cyborg kaiju armed with recessed crimson Cyclops Laser Vision, twin cheek mandibles, triple ribbed dorsal wing-sails, a 10-tooth chest buzzsaw, and curved chrome hook-scythes.',
     capabilities: {
       canFly: false,
       maxAltitude: 0,
@@ -61,7 +78,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         key: 'B',
         id: 'cluster-laser-vision',
         name: 'Cyclops Laser Vision',
-        description: 'Fire a razor-sharp crimson optic laser directly from Gigan’s glowing cybernetic visor eye.',
+        description: 'Fire a razor-sharp crimson optic laser directly from Gigan’s armored Cyclops visor eye.',
         cooldown: 1.0,
         energyCost: 12,
         energyDrain: 12,
@@ -70,15 +87,15 @@ window.Kaiju3D = window.Kaiju3D || {};
         range: 900,
         beamRadius: 15,
         dps: 350,
-        coreRgb: [0.72, 0.04, 0.05],
-        glowRgb: [0.80, 0.01, 0.04]
+        coreRgb: [0.88, 0.14, 0.16],
+        glowRgb: [0.95, 0.04, 0.10]
       },
       sweep: {
         kind: 'sweep',
         key: 'T',
         id: 'buzzsaw-cyclone',
         name: 'Buzzsaw Cyclone',
-        description: 'Spin the serrated chest buzzsaw and scythes 360° to shred buildings around you.',
+        description: 'Spin the serrated chest buzzsaw and curved hook-scythes 360° to shred buildings around you.',
         cooldown: 1.65,
         energyCost: 18,
         animDuration: 0.44,
@@ -94,7 +111,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         key: 'Left Click',
         id: 'scythe-hook-slash',
         name: 'Twin Scythe Slash',
-        description: 'Alternate rapid wide-arc sweeps with massive hooked titanium scythe blades.',
+        description: 'Alternate rapid wide-arc sweeps with massive curved chrome hook-scythe blades.',
         cooldown: 0.65,
         energyCost: 9,
         animDuration: 0.40,
@@ -113,7 +130,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         key: 'R',
         id: 'cyborg-warble',
         name: 'Cyberscythe Signal',
-        description: 'Rev the chest buzzsaw and release a shrieking metallic alien warble.',
+        description: 'Rev the chest buzzsaw, flare the crimson Cyclops eye, and loose a shrieking metallic alien warble.',
         cooldown: 2.5,
         energyCost: 0,
         animDuration: 1.75,
@@ -122,12 +139,14 @@ window.Kaiju3D = window.Kaiju3D || {};
     },
 
     render3D(renderer, kaiju, time) {
+      const Wings = window.Kaiju3D.Wings;
       const roarAmt = kaiju.roarTimer > 0
         ? Math.sin((1 - kaiju.roarTimer / (kaiju.roarDuration || 1.4)) * Math.PI)
         : 0;
       const beamRatio = kaiju.beamChargeRatio || 0;
       const beamFiring = Boolean(kaiju.beamFiring);
-      const opticFocus = beamFiring ? 1.0 : Math.min(1, beamRatio * 1.6);
+      const beamRecovering = Boolean(kaiju.beamReleaseTimer > 0 && !kaiju.activeBeam);
+      const opticFocus = beamFiring ? 1.0 : beamRecovering ? beamRatio : Math.min(1, beamRatio * 1.6);
 
       const walkInt = kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0);
       const rawStride = Math.sin(kaiju.walkPhase);
@@ -141,7 +160,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const lateralSway = -stride * 3.8 * S;
       const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt) * S;
       const walkRoll = stride * 0.055;
-      const walkPitch = 0.04 * walkInt + sprintInt * 0.24;
+      const walkPitch = 0.05 * walkInt + sprintInt * 0.26;
       const bodyYaw = kaiju.yaw - stride * 0.08 + sweepSpin;
 
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
@@ -152,125 +171,351 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 52 * S, 0.3, 52 * S, 0.03, 0.04, 0.06, 0.45, 0);
 
-      // 1. Sleek metallic scaly tail bridged cleanly into pelvis
-      const Wings = window.Kaiju3D.Wings;
+      // =========================================================================
+      // 1. SLEEK EMERALD-TEAL SCALED TAIL WITH GOLDEN DORSAL SPIKES & HOOKED BLADE TIP
+      // =========================================================================
       Wings.drawTailChain(renderer, kaiju, {
-        anchorX: bodyX - sinY * (7.5 * S),
-        anchorY: baseY + 24.0 * SY,
-        anchorZ: bodyZ - cosY * (7.5 * S),
+        anchorX: bodyX - sinY * (7.2 * S),
+        anchorY: baseY + 23.5 * SY,
+        anchorZ: bodyZ - cosY * (7.2 * S),
         heaveY: verticalHeave,
-        baseR: 7.0 * S,
-        tipR: 2.2 * S,
+        baseR: 7.2 * S,
+        tipR: 2.0 * S,
         r: BODY_R, g: BODY_G, b: BODY_B,
-        emissive: -1,
+        emissive: SKIN,
         onSegment: (nx, ny, nz, sYaw, rad, i, t, len) => {
+          // Small gilded cyborg dorsal spikes running down Gigan's tail
+          if (i >= 1 && i < len - 1 && i % 2 === 1) {
+            renderer.pushWedge(nx, ny + rad * 0.72, nz, sYaw, -0.45, 0,
+              rad * 0.45, rad * 1.45, rad * 0.95, GOLD_R, GOLD_G, GOLD_B, 1, 0.08);
+          }
           if (i === len - 1) {
-            renderer.pushClaw(nx, ny, nz, sYaw + Math.PI, 1.4, 0, 2.5 * S, 10.5 * S, 2.5 * S, 0.85, 0.86, 0.92, 1, 0.15);
+            // Iconic chrome-steel tail mace-hook tip
+            renderer.pushSphere(nx, ny, nz, 4.4 * S, 4.2 * S, 5.4 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.08, sYaw);
+            renderer.pushClaw(nx, ny + 0.5 * S, nz, sYaw + Math.PI, 1.38, 0, 2.4 * S, 11.8 * S, 2.6 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.16);
           }
         }
       });
 
-      // 2. Angular armored cyborg legs connected via solid shins to dual-hook talons
-      for (const side of [-1, 1]) {
+      // =========================================================================
+      // 2. PREDATORY ARMORED CYBORG LEGS (Golden thigh fins, knee spurs & dual chrome talons)
+      // =========================================================================
+      for (const side of SIDE_PAIR) {
         const lStride = side === -1 ? stride : -stride;
         const swingFrac = Math.pow(Math.max(0, side === -1 ? swingVel : -swingVel), 0.78) * walkInt;
         const liftY = swingFrac * 6.5 * S;
-        const hipX = bodyX + rightX * (side * 9.8 * S);
-        const hipZ = bodyZ + rightZ * (side * 9.8 * S);
-        const thighX = hipX + sinY * (lStride * 4.5 * S), thighY = baseY + 21.5 * SY + liftY * 0.35, thighZ = hipZ + cosY * (lStride * 4.5 * S);
-        renderer.pushHiSphere(thighX, thighY, thighZ, 12.2 * S, 22.0 * SY, 16.5 * S, BODY_R, BODY_G, BODY_B, 1, -1, bodyYaw, -lStride * 0.25, 0);
-        const footX = hipX + sinY * (lStride * 7.2 + 4.0) * S, footY = baseY + 2.8 * SY + liftY, footZ = hipZ + cosY * (lStride * 7.2 + 4.0) * S;
-        Wings.drawBone(renderer, thighX, thighY, thighZ, footX, footY, footZ, 4.0 * S, BODY_R, BODY_G, BODY_B, -1);
-        renderer.pushSphere(footX, footY, footZ, 10.5 * S, 6.8 * SY, 14.2 * S, BODY_R, BODY_G, BODY_B, 1, -1, bodyYaw);
-        for (const tSide of [-1, 1]) {
-          renderer.pushClaw(footX + rightX * (tSide * 2.8 * S) + sinY * (5.2 * S), footY - 0.8 * SY, footZ + rightZ * (tSide * 2.8 * S) + cosY * (5.2 * S),
-            bodyYaw + tSide * 0.16, 1.54, 0, 1.75 * S, 5.2 * S, 1.75 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0);
+        const hipX = bodyX + rightX * (side * 10.2 * S);
+        const hipZ = bodyZ + rightZ * (side * 10.2 * S);
+        const outYaw = bodyYaw + side * 0.08;
+
+        const thighX = hipX + sinY * (lStride * 4.5 * S);
+        const thighY = baseY + 21.6 * SY + liftY * 0.35;
+        const thighZ = hipZ + cosY * (lStride * 4.5 * S);
+        renderer.pushHiSphere(thighX, thighY, thighZ, 12.6 * S, 22.5 * SY, 17.0 * S, BODY_R, BODY_G, BODY_B, 1, SKIN, outYaw, -lStride * 0.25, 0);
+        // Classic gilded lateral thigh armor fin
+        renderer.pushWedge(
+          thighX + rightX * (side * 5.2 * S) - sinY * (1.2 * S), thighY + 1.8 * SY, thighZ + rightZ * (side * 5.2 * S) - cosY * (1.2 * S),
+          outYaw, -0.22 - lStride * 0.2, -side * 0.38, 4.4 * S, 14.2 * SY, 9.2 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.08
+        );
+
+        const footX = hipX + sinY * ((lStride * 7.2 + 4.2) * S);
+        const footY = baseY + 2.8 * SY + liftY;
+        const footZ = hipZ + cosY * ((lStride * 7.2 + 4.2) * S);
+        Wings.drawBone(renderer, thighX, thighY, thighZ, footX, footY + 1.5 * SY, footZ, 4.2 * S, BODY_R, BODY_G, BODY_B, SKIN);
+
+        // Armored golden knee-guard spur & cybernetic shin trim
+        const kneeX = (thighX + footX) * 0.5 + sinY * (3.6 * S);
+        const kneeY = (thighY + footY) * 0.5 + 1.8 * SY;
+        const kneeZ = (thighZ + footZ) * 0.5 + cosY * (3.6 * S);
+        renderer.pushWedge(kneeX, kneeY, kneeZ, outYaw, 0.58, 0, 4.8 * S, 7.6 * SY, 5.4 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.10);
+        renderer.pushSphere(footX, footY, footZ, 10.6 * S, 6.8 * SY, 14.5 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, outYaw);
+
+        // Twin wicked curved metallic front hook-talons + rear heel spur (signature Gigan feet!)
+        for (const tSide of SIDE_PAIR) {
+          renderer.pushClaw(
+            footX + rightX * (tSide * 3.0 * S) + sinY * (5.4 * S), footY - 0.8 * SY, footZ + rightZ * (tSide * 3.0 * S) + cosY * (5.4 * S),
+            outYaw + tSide * 0.18, 1.54, 0, 1.85 * S, 6.4 * S, 1.85 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.12
+          );
         }
+        renderer.pushClaw(
+          footX - sinY * (6.2 * S), footY - 0.5 * SY, footZ - cosY * (6.2 * S),
+          outYaw + Math.PI, 1.48, 0, 1.45 * S, 5.0 * S, 1.45 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.10
+        );
       }
 
-      // 3. Lean predatory armored torso & iconic SPINNING chest buzzsaw
+      // =========================================================================
+      // 3. PREDATORY CYBORG TORSO, GILDED SCALE BELT & RECESSED 10-TOOTH CHEST BUZZSAW
+      // =========================================================================
       const uFwd = sprintInt * 4.5 * S;
       const uOffX = rightX * (walkRoll * 10 * S) + sinY * uFwd;
       const uOffZ = rightZ * (walkRoll * 10 * S) + cosY * uFwd;
-      renderer.pushHiSphere(bodyX, baseY + 23.0 * SY, bodyZ, 17.5 * S, 22.5 * SY, 21.0 * S, BODY_R, BODY_G, BODY_B, 1, -1, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(bodyX + uOffX, baseY + 38.5 * SY, bodyZ + uOffZ, 20.0 * S, 19.5 * SY, 22.5 * S, BODY_R, BODY_G, BODY_B, 1, -1, bodyYaw, walkPitch, walkRoll);
 
-      // Golden armor chest casing seated flush into sternum + spinning serrated buzzsaw rotor
-      const sawX = bodyX + uOffX + sinY * (10.2 * S);
-      const sawY = baseY + 35.5 * SY;
-      const sawZ = bodyZ + uOffZ + cosY * (10.2 * S);
-      renderer.pushBox(sawX - sinY * (1.2 * S), sawY, sawZ - cosY * (1.2 * S), 11.2 * S, 17.5 * SY, 4.5 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.15, bodyYaw, walkPitch, walkRoll);
-      const sawSpin = time * (10 + roarAmt * 18 + (kaiju.tailWhipTimer > 0 ? 28 : 0));
-      for (let b = 0; b < 6; b++) {
-        const ang = sawSpin + (b * Math.PI) / 3;
-        renderer.pushClaw(sawX + sinY * (0.8 * S), sawY + Math.cos(ang) * 3.8 * S, sawZ + cosY * (0.8 * S),
-          bodyYaw, ang, 0, 1.4 * S, 7.5 * S, 1.4 * S, 0.88, 0.92, 0.96, 1, 0.35);
+      renderer.pushHiSphere(bodyX, baseY + 23.0 * SY, bodyZ, 18.2 * S, 22.8 * SY, 21.5 * S, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX + uOffX, baseY + 38.8 * SY, bodyZ + uOffZ, 21.2 * S, 20.0 * SY, 23.2 * S, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+
+      // Ornate gilded golden armor framing the recessed vertical chest buzzsaw slot (NO flat box!)
+      const sawX = bodyX + uOffX + sinY * (10.6 * S);
+      const sawY = baseY + 34.8 * SY;
+      const sawZ = bodyZ + uOffZ + cosY * (10.6 * S);
+
+      // Dark recessed steel buzzsaw bay housing
+      renderer.pushCylinder(sawX - sinY * (1.2 * S), sawY, sawZ - cosY * (1.2 * S), bodyYaw, 0, 0,
+        4.4 * S, 18.8 * SY, 5.2 * S, DARK_R, DARK_G, DARK_B, 1, 0);
+      // Twin sculpted curved golden chest armor ribs & abdominal cyber-scales flanking the saw slot
+      for (const side of SIDE_PAIR) {
+        renderer.pushHiSphere(
+          sawX + rightX * (side * 5.0 * S) - sinY * (1.8 * S), sawY + 2.2 * SY, sawZ + rightZ * (side * 5.0 * S) - cosY * (1.8 * S),
+          6.2 * S, 15.8 * SY, 7.6 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.12, bodyYaw - side * 0.22, walkPitch, walkRoll
+        );
+        // Sculpted golden armored abdominal rib louvers flanking lower saw
+        for (let r = 0; r < 3; r++) {
+          renderer.pushSphere(
+            bodyX + uOffX * (0.3 + r * 0.22) + rightX * (side * (6.2 + r * 0.8) * S) + sinY * (8.2 * S),
+            baseY + (22.5 + r * 4.4) * SY,
+            bodyZ + uOffZ * (0.3 + r * 0.22) + rightZ * (side * (6.2 + r * 0.8) * S) + cosY * (8.2 * S),
+            5.2 * S, 2.4 * SY, 5.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.08, bodyYaw - side * 0.35, walkPitch, walkRoll
+          );
+        }
+      }
+      // Glowing crimson cyber-collar vents right above the buzzsaw slot
+      renderer.pushSphere(sawX - sinY * (0.4 * S), sawY + 10.0 * SY, sawZ - cosY * (0.4 * S),
+        8.6 * S, 2.4 * SY, 4.4 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.12, bodyYaw, walkPitch, walkRoll);
+
+      // True 10-Tooth Spinning Vertical Chrome-Steel Chest Buzzsaw Disc!
+      const sawSpin = time * (11 + roarAmt * 20 + (kaiju.tailWhipTimer > 0 ? 32 : 0));
+      const sawEm = 0.22 + (kaiju.tailWhipTimer > 0 ? 0.55 : 0) + roarAmt * 0.25;
+      renderer.pushCylinder(sawX + sinY * (0.6 * S), sawY, sawZ + cosY * (0.6 * S), bodyYaw, 0, Math.PI * 0.5,
+        11.2 * S, 1.5 * S, 11.2 * S, CHROME[0], CHROME[1], CHROME[2], 1, sawEm * 0.6);
+      for (let b = 0; b < 10; b++) {
+        const ang = sawSpin + (b * Math.PI * 2) / 10;
+        const cA = Math.cos(ang), sA = Math.sin(ang);
+        renderer.pushClaw(
+          sawX + sinY * (0.6 * S + sA * 4.4 * S),
+          sawY + cA * 4.8 * S,
+          sawZ + cosY * (0.6 * S + sA * 4.4 * S),
+          bodyYaw, ang, 0,
+          1.25 * S, 5.8 * S, 1.45 * S,
+          CHROME[0], CHROME[1], CHROME[2], 1, sawEm
+        );
       }
 
-      // 4. Swept triple back cyber-sail fins rooted inside upper back (-8.2*S)
-      for (const side of [-1, 0, 1]) {
-        const fYaw = bodyYaw + side * 0.38;
-        renderer.pushWedge(bodyX + uOffX - sinY * (8.2 * S) + rightX * (side * 5.2 * S), baseY + 41.0 * SY, bodyZ + uOffZ - cosY * (8.2 * S) + rightZ * (side * 5.2 * S),
-          fYaw, -0.58, side * 0.25, 2.2 * S, 24.0 * SY, 14.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.15);
+      // =========================================================================
+      // 4. ICONIC TRIPLE SWEPT-BACK RIBBED GOLDEN DORSAL WING-SAILS
+      // =========================================================================
+      const sailFlare = roarAmt * 0.22 + sprintInt * 0.12;
+      for (let sIdx = 0; sIdx < SAIL_CFGS.length; sIdx++) {
+        const sc = SAIL_CFGS[sIdx];
+        const sYaw = bodyYaw + sc.yawOff * (1 + sailFlare);
+        const sSin = Math.sin(sYaw), sCos = Math.cos(sYaw);
+        const baseX = bodyX + uOffX - sinY * (sc.backOff * S) + rightX * (sc.side * sc.latBase * S);
+        const baseYTop = baseY + 44.5 * SY;
+        const baseYBot = baseY + 25.5 * SY;
+        const baseZ = bodyZ + uOffZ - cosY * (sc.backOff * S) + rightZ * (sc.side * sc.latBase * S);
+
+        const lenUpper = 29.0 * S * sc.hMul;
+        const lenMid = 26.5 * S * sc.hMul;
+        const lenLow = 19.0 * S * sc.hMul;
+
+        // Sweeping upper arched sail tip, mid scalloped rib tip, and lower trailing tip
+        const t0X = baseX - sSin * (lenUpper * 0.82) + rightX * (sc.side * 9.5 * S);
+        const t0Y = baseYTop + lenUpper * 0.56 * V;
+        const t0Z = baseZ - sCos * (lenUpper * 0.82) + rightZ * (sc.side * 9.5 * S);
+
+        const t1X = baseX - sSin * (lenMid * 0.94) + rightX * (sc.side * 10.5 * S);
+        const t1Y = baseYTop + lenMid * 0.14 * V;
+        const t1Z = baseZ - sCos * (lenMid * 0.94) + rightZ * (sc.side * 10.5 * S);
+
+        const t2X = baseX - sSin * (lenLow * 0.85) + rightX * (sc.side * 6.5 * S);
+        const t2Y = baseYBot + 3.5 * SY;
+        const t2Z = baseZ - sCos * (lenLow * 0.85) + rightZ * (sc.side * 6.5 * S);
+
+        // Ribbed translucent-golden wing-sail membranes
+        Wings.drawMembrane(renderer, baseX, baseYTop, baseZ, t0X, t0Y, t0Z, t1X, t1Y, t1Z, 1.15 * S, SAIL_R, SAIL_G, SAIL_B, 0.14 + roarAmt * 0.2);
+        Wings.drawMembrane(renderer, baseX, baseYTop, baseZ, t1X, t1Y, t1Z, t2X, t2Y, t2Z, 1.10 * S, SAIL_R * 0.92, SAIL_G * 0.92, SAIL_B * 0.92, 0.12 + roarAmt * 0.18);
+        Wings.drawMembrane(renderer, baseX, baseYTop, baseZ, t2X, t2Y, t2Z, baseX, baseYBot, baseZ, 1.05 * S, SAIL_R * 0.84, SAIL_G * 0.84, SAIL_B * 0.84, 0.10);
+
+        // Swept dark-teal leading sail spar & golden radiating fin ribs
+        Wings.drawBone(renderer, baseX, baseYTop, baseZ, t0X, t0Y, t0Z, 1.25 * S, DARK_R, DARK_G, DARK_B, 0);
+        Wings.drawBone(renderer, baseX, baseYTop - 3.5 * SY, baseZ, t1X, t1Y, t1Z, 0.85 * S, GOLD_R, GOLD_G, GOLD_B, 0.10);
+        Wings.drawBone(renderer, baseX, baseYBot + 4.0 * SY, baseZ, t2X, t2Y, t2Z, 0.78 * S, GOLD_R, GOLD_G, GOLD_B, 0.10);
       }
 
-      // 5. Twin Giant Hooked Scythe Blade Forearms rooted inside shoulders (side * 9.5*S)
-      for (const side of [-1, 1]) {
+      // =========================================================================
+      // 5. SPIKED GOLDEN SHOULDERS & MASSIVE 2-SEGMENT CURVED CHROME HOOK-SCYTHE ARMS
+      // =========================================================================
+      for (const side of SIDE_PAIR) {
         let armExt = -side * stride * 0.25 * walkInt;
-        let swingYaw = side * (0.28 + roarAmt * 0.5);
+        let armRaise = roarAmt * 6.5;
+        let swingYaw = side * (0.28 + roarAmt * 0.52);
         if (kaiju.clawTimer > 0 && kaiju.clawSide === side) {
           const p = Math.max(0, Math.min(1, 1 - kaiju.clawTimer / (kaiju.clawDuration || 0.40)));
-          armExt = p < 0.30 ? -0.8 * (p / 0.30) : 1.75 * Math.sin(((p - 0.30) / 0.70) * Math.PI);
-          swingYaw += side * (p < 0.30 ? 0.55 : -0.65 * Math.sin(((p - 0.30) / 0.70) * Math.PI));
+          armExt = p < 0.30 ? -0.85 * (p / 0.30) : 1.80 * Math.sin(((p - 0.30) / 0.70) * Math.PI);
+          armRaise += p < 0.30 ? 7.5 : -1.5;
+          swingYaw += side * (p < 0.30 ? 0.58 : -0.70 * Math.sin(((p - 0.30) / 0.70) * Math.PI));
         }
         const ay = bodyYaw + swingYaw;
         const aSin = Math.sin(ay), aCos = Math.cos(ay);
-        const sx = bodyX + uOffX + rightX * (side * 9.5 * S) + sinY * (2.5 * S);
-        const sy = baseY + 42.5 * SY;
-        const sz = bodyZ + uOffZ + rightZ * (side * 9.5 * S) + cosY * (2.5 * S);
-        renderer.pushSphere(sx, sy, sz, 7.6 * S, 7.6 * SY, 7.6 * S, BODY_R, BODY_G, BODY_B, 1, -1, ay);
-        const ex = sx + rightX * (side * 4.0 * S) + aSin * ((5.0 + armExt * 5.0) * S);
-        const ey = sy - 4.2 * SY;
-        const ez = sz + rightZ * (side * 4.0 * S) + aCos * ((5.0 + armExt * 5.0) * S);
-        Wings.drawBone(renderer, sx, sy, sz, ex, ey, ez, 3.6 * S, BODY_R, BODY_G, BODY_B, -1);
-        const hx = ex + aSin * ((9.5 + armExt * 9.5) * S);
-        const hy = ey - 1.5 * SY;
-        const hz = ez + aCos * ((9.5 + armExt * 9.5) * S);
-        Wings.drawBone(renderer, ex, ey, ez, hx, hy, hz, 3.2 * S, BODY_R, BODY_G, BODY_B, -1);
-        renderer.pushSphere(hx, hy, hz, 4.6 * S, 4.6 * SY, 4.6 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0, ay);
-        renderer.pushClaw(hx - aSin * (1.2 * S), hy, hz - aCos * (1.2 * S), ay, 1.38, -side * 0.12, 2.8 * S, 24.0 * S, 2.8 * S, 0.90, 0.92, 0.96, 1, 0.25);
-        renderer.pushClaw(hx + aSin * (2.2 * S), hy - 1.0 * S, hz + aCos * (2.2 * S), ay, 1.55, 0, 1.6 * S, 14.0 * S, 1.6 * S, 0.95, 0.18, 0.26, 1, 0.45);
+        const aRightX = aCos, aRightZ = -aSin;
+
+        const sx = bodyX + uOffX + rightX * (side * 10.6 * S) + sinY * (2.6 * S);
+        const sy = baseY + 42.8 * SY + side * walkRoll * 5 * SY;
+        const sz = bodyZ + uOffZ + rightZ * (side * 10.6 * S) + cosY * (2.6 * S);
+        // Sculpted golden shoulder pauldron + signature Gigan spiked shoulder crests!
+        renderer.pushHiSphere(sx, sy, sz, 8.2 * S, 7.8 * SY, 8.6 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.10, ay);
+        renderer.pushWedge(sx + rightX * (side * 3.2 * S), sy + 4.0 * SY, sz + rightZ * (side * 3.2 * S),
+          ay - side * 0.22, -0.25, -side * 0.65, 4.6 * S, 11.2 * SY, 8.2 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.14);
+
+        const ex = sx + rightX * (side * 3.8 * S) + aSin * ((5.2 + armExt * 5.2) * S);
+        const ey = sy - (4.6 - armRaise * 0.42) * SY;
+        const ez = sz + rightZ * (side * 3.8 * S) + aCos * ((5.2 + armExt * 5.2) * S);
+        Wings.drawBone(renderer, sx, sy, sz, ex, ey, ez, 3.6 * S, BODY_R, BODY_G, BODY_B, SKIN);
+
+        const hxA = ex + aSin * ((9.8 + armExt * 9.8) * S);
+        const hyA = ey + (armRaise * 0.32 - 1.4) * SY;
+        const hzA = ez + aCos * ((9.8 + armExt * 9.8) * S);
+        Wings.drawBone(renderer, ex, ey, ez, hxA, hyA, hzA, 3.3 * S, BODY_R, BODY_G, BODY_B, SKIN);
+
+        // Ornate gilded forearm cuff + crimson cybernetic ring anchoring the giant Hook-Scythe
+        renderer.pushCylinder(hxA - aSin * (1.8 * S), hyA, hzA - aCos * (1.8 * S), ay, Math.PI * 0.5, 0,
+          5.6 * S, 6.2 * S, 5.6 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0.12);
+        renderer.pushSphere(hxA, hyA, hzA, 4.4 * S, 4.4 * SY, 4.4 * S, DARK_R, DARK_G, DARK_B, 1, 0, ay);
+
+        // Massive 2-Segment Curved Chrome Hook-Scythe Blade (sweeps forward, then curves sharply downward & inward!)
+        const scMidX = hxA + aSin * (12.8 * S) - aRightX * (side * 1.4 * S);
+        const scMidY = hyA + 1.8 * SY;
+        const scMidZ = hzA + aCos * (12.8 * S) - aRightZ * (side * 1.4 * S);
+        const scTipX = scMidX + aSin * (11.5 * S) - aRightX * (side * 5.6 * S);
+        const scTipY = scMidY - 8.2 * SY;
+        const scTipZ = scMidZ + aCos * (11.5 * S) - aRightZ * (side * 5.6 * S);
+
+        // Broad heavy chrome inner scythe shank
+        Wings.drawBone(renderer, hxA, hyA, hzA, scMidX, scMidY, scMidZ, 2.35 * S, CHROME[0], CHROME[1], CHROME[2], 0.18);
+        // Razor hooked outer scythe tip curving inward & down like classic Gigan's giant sickles
+        const hookDx = scTipX - scMidX, hookDy = scTipY - scMidY, hookDz = scTipZ - scMidZ;
+        const hookLen = Math.hypot(hookDx, hookDy, hookDz) || 1;
+        renderer.pushWedge(
+          scMidX, scMidY, scMidZ,
+          Math.atan2(hookDx, hookDz), Math.atan2(Math.hypot(hookDx, hookDz), hookDy), 0,
+          2.6 * S, hookLen * 1.18, 4.8 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.22
+        );
+        // Glowing crimson inner cutting edge along scythe crook
+        Wings.drawBone(renderer, hxA + aSin * (2.5 * S), hyA - 1.2 * SY, hzA + aCos * (2.5 * S),
+          scMidX - aRightX * (side * 0.8 * S), scMidY - 1.4 * SY, scMidZ - aRightZ * (side * 0.8 * S),
+          0.95 * S, CRIMSON[0], CRIMSON[1], CRIMSON[2], 0.45 + opticFocus * 0.4);
       }
 
-      // 6. Muscular cyborg neck collar bridging torso cleanly into armored Cyclops skull!
-      const hPitch = -roarAmt * 0.32 + walkPitch * 0.25;
-      const chestTopX = bodyX + uOffX + sinY * (2.5 * S), chestTopY = baseY + 45.5 * SY, chestTopZ = bodyZ + uOffZ + cosY * (2.5 * S);
-      const hx = bodyX + uOffX + sinY * (6.2 * S), hy = baseY + 54.0 * SY, hz = bodyZ + uOffZ + cosY * (6.2 * S);
-      Wings.drawBone(renderer, chestTopX, chestTopY, chestTopZ, hx, hy - 2.0 * SY, hz, 6.0 * S, BODY_R, BODY_G, BODY_B, -1);
+      // =========================================================================
+      // 6. MOVIE-FAITHFUL GIGAN HEAD (Golden-Scaled Neck, Recessed Crimson Cyclops Visor
+      //    under V-Brow Hood, Chrome Forehead Horn, Hooked Beak & Twin Cheek Mandibles!)
+      // =========================================================================
+      const hPitch = -roarAmt * 0.32 + walkPitch * 0.28;
+      let nx = bodyX + uOffX + sinY * (2.6 * S);
+      let ny = baseY + 45.2 * SY;
+      let nz = bodyZ + uOffZ + cosY * (2.6 * S);
+      for (let n = 0; n < 5; n++) {
+        const nt = n / 4;
+        nx += sinY * (1.2 * S);
+        ny += 2.25 * SY;
+        nz += cosY * (1.2 * S);
+        const nr = (11.6 - nt * 3.8) * S;
+        renderer.pushSphere(nx, ny, nz, nr, 4.8 * SY, nr * 1.06, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw);
+        // Classic gilded Gigan throat & collar scale rings
+        renderer.pushSphere(nx + sinY * (nr * 0.38), ny - 0.3 * SY, nz + cosY * (nr * 0.38),
+          nr * 0.72, 2.3 * SY, nr * 0.56, GOLD_R, GOLD_G, GOLD_B, 1, 0.10, bodyYaw);
+      }
 
       const HS = S * 0.80;
       const hpCos = Math.cos(hPitch), hpSin = Math.sin(hPitch);
       const hFwdX = sinY * hpCos, hFwdY = -hpSin, hFwdZ = cosY * hpCos;
       const hUpX = sinY * hpSin, hUpY = hpCos, hUpZ = cosY * hpSin;
+      const hx = nx + hFwdX * (3.2 * HS), hy = ny + 2.8 * HS + hFwdY * (3.2 * HS), hz = nz + hFwdZ * (3.2 * HS);
 
-      renderer.pushHiSphere(hx, hy, hz, 9.6 * HS, 8.4 * HS, 13.8 * HS, BODY_R, BODY_G, BODY_B, 1, -1, bodyYaw, hPitch, 0);
-      // Curved golden bird-like beak seated cleanly inside face (5.2*HS) + forehead crest (2.5*HS)
-      renderer.pushWedge(hx + hFwdX * (5.2 * HS) - hUpX * (1.2 * HS), hy + hFwdY * (5.2 * HS) - hUpY * (1.2 * HS), hz + hFwdZ * (5.2 * HS) - hUpZ * (1.2 * HS),
-        bodyYaw, hPitch + Math.PI * 0.5, 0, 5.2 * HS, 11.2 * HS, 4.6 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.15);
-      renderer.pushClaw(hx + hUpX * (2.6 * HS), hy + hUpY * (2.6 * HS), hz + hUpZ * (2.6 * HS),
-        bodyYaw, -0.45 + hPitch, 0, 2.2 * HS, 11.0 * HS, 2.2 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.2);
+      // Predatory cyborg cranium + gilded helmet crown + backward-swept occipital crest
+      renderer.pushHiSphere(hx, hy, hz, 9.8 * HS, 8.2 * HS, 14.4 * HS, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, hPitch, 0);
+      renderer.pushSphere(
+        hx - hFwdX * (0.6 * HS) + hUpX * (3.0 * HS),
+        hy - hFwdY * (0.6 * HS) + hUpY * (3.0 * HS),
+        hz - hFwdZ * (0.6 * HS) + hUpZ * (3.0 * HS),
+        8.6 * HS, 3.6 * HS, 12.2 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.10, bodyYaw, hPitch, 0
+      );
+      // Swept-back golden crest fin behind skull
+      renderer.pushWedge(
+        hx - hFwdX * (3.6 * HS) + hUpX * (2.6 * HS),
+        hy - hFwdY * (3.6 * HS) + hUpY * (2.6 * HS),
+        hz - hFwdZ * (3.6 * HS) + hUpZ * (2.6 * HS),
+        bodyYaw, -0.78 + hPitch, 0, 3.4 * HS, 11.8 * HS, 7.6 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.12
+      );
 
-      // Single bright crimson-red Cyclops Visor Eye embedded cleanly in brow
-      const visorX = hx + hFwdX * (6.2 * HS) + hUpX * (1.8 * HS);
-      const visorY = hy + hFwdY * (6.2 * HS) + hUpY * (1.8 * HS);
-      const visorZ = hz + hFwdZ * (6.2 * HS) + hUpZ * (1.8 * HS);
-      renderer.pushSphere(visorX, visorY, visorZ, 4.8 * HS, 2.2 * HS, 3.2 * HS, 1.0, 0.12 + opticFocus * 0.55, 0.18 + opticFocus * 0.55, 1, 0.78 + opticFocus * 0.22, bodyYaw, hPitch, 0);
+      // Prominent Chrome-Silver Forward-Swept Forehead Antenna Horn right above the Cyclops Visor!
+      renderer.pushClaw(
+        hx + hFwdX * (4.2 * HS) + hUpX * (4.2 * HS),
+        hy + hFwdY * (4.2 * HS) + hUpY * (4.2 * HS),
+        hz + hFwdZ * (4.2 * HS) + hUpZ * (4.2 * HS),
+        bodyYaw, 0.42 + hPitch, 0, 1.9 * HS, 12.6 * HS, 2.2 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.18
+      );
 
-      // Anchor Gigan's beam strictly inside his glowing crimson Cyclops Visor Eye (laser vision, no mouth breath!)
+      // Iconic Wrap-Around Crimson Cyclops Visor recessed beneath a fierce V-shaped dark/gold brow hood
+      const visorX = hx + hFwdX * (5.8 * HS) + hUpX * (1.75 * HS);
+      const visorY = hy + hFwdY * (5.8 * HS) + hUpY * (1.75 * HS);
+      const visorZ = hz + hFwdZ * (5.8 * HS) + hUpZ * (1.75 * HS);
+      // Dark armored visor frame housing & V-angled overhanging helmet brow
+      renderer.pushSphere(visorX - hFwdX * (0.4 * HS), visorY - hFwdY * (0.4 * HS), visorZ - hFwdZ * (0.4 * HS),
+        7.8 * HS, 3.0 * HS, 5.2 * HS, DARK_R, DARK_G, DARK_B, 1, 0, bodyYaw, hPitch, 0);
+      for (const side of SIDE_PAIR) {
+        renderer.pushSphere(
+          visorX + rightX * (side * 2.4 * HS) + hUpX * (1.45 * HS) + hFwdX * (0.3 * HS),
+          visorY + hUpY * (1.45 * HS) + hFwdY * (0.3 * HS),
+          visorZ + rightZ * (side * 2.4 * HS) + hUpZ * (1.45 * HS) + hFwdZ * (0.3 * HS),
+          4.4 * HS, 1.35 * HS, 4.6 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.10,
+          bodyYaw - side * 0.24, 0.16 + hPitch, side * 0.34
+        );
+      }
+      // Glowing wrap-around ruby Cyclops visor strip + intense bright crimson center optic scanner
+      renderer.pushSphere(visorX + hFwdX * (0.4 * HS), visorY + hFwdY * (0.4 * HS), visorZ + hFwdZ * (0.4 * HS),
+        7.2 * HS, 1.75 * HS, 4.4 * HS, CRIMSON[0], 0.06 + opticFocus * 0.35, 0.10 + opticFocus * 0.25, 1, 0.78 + opticFocus * 0.22, bodyYaw, hPitch, 0);
+      renderer.pushSphere(visorX + hFwdX * (2.2 * HS), visorY + hFwdY * (2.2 * HS), visorZ + hFwdZ * (2.2 * HS),
+        2.5 * HS, 1.45 * HS, 1.6 * HS, 1.0, 0.55 + opticFocus * 0.42, 0.48 + opticFocus * 0.45, 1, 0.96, bodyYaw, hPitch, 0);
+
+      // Iconic Hooked Metallic Raptor Upper Beak + Articulated Lower Beak + Twin Flanking Chrome Cheek Mandibles!
+      renderer.pushWedge(
+        hx + hFwdX * (6.2 * HS) - hUpX * (0.8 * HS),
+        hy + hFwdY * (6.2 * HS) - hUpY * (0.8 * HS),
+        hz + hFwdZ * (6.2 * HS) - hUpZ * (0.8 * HS),
+        bodyYaw, hPitch + 1.68, 0, 5.2 * HS, 9.8 * HS, 4.4 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.12
+      );
+      // Hooked downward raptor beak tip
+      renderer.pushClaw(
+        hx + hFwdX * (12.8 * HS) - hUpX * (1.6 * HS),
+        hy + hFwdY * (12.8 * HS) - hUpY * (1.6 * HS),
+        hz + hFwdZ * (12.8 * HS) - hUpZ * (1.6 * HS),
+        bodyYaw, hPitch + 2.35, 0, 1.8 * HS, 4.6 * HS, 2.0 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.12
+      );
+      // Articulated hinged metallic lower beak opening on roar
+      const beakOpen = 0.12 + roarAmt * 0.65;
+      renderer.pushWedge(
+        hx + hFwdX * (5.8 * HS) - hUpX * ((2.6 + beakOpen * 2.2) * HS),
+        hy + hFwdY * (5.8 * HS) - hUpY * ((2.6 + beakOpen * 2.2) * HS),
+        hz + hFwdZ * (5.8 * HS) - hUpZ * ((2.6 + beakOpen * 2.2) * HS),
+        bodyYaw, hPitch + 1.54 + beakOpen * 0.45, 0, 4.4 * HS, 8.6 * HS, 3.0 * HS, DARK_R, DARK_G, DARK_B, 1, 0.04
+      );
+      // Signature Twin Curved Metallic Chrome Cheek Mandibles (Pincers) flanking Gigan's beak!
+      for (const side of SIDE_PAIR) {
+        const mBaseX = hx + rightX * (side * 4.4 * HS) + hFwdX * (4.0 * HS) - hUpX * (2.0 * HS);
+        const mBaseY = hy + hFwdY * (4.0 * HS) - hUpY * (2.0 * HS);
+        const mBaseZ = hz + rightZ * (side * 4.4 * HS) + hFwdZ * (4.0 * HS) - hUpZ * (2.0 * HS);
+        renderer.pushSphere(mBaseX, mBaseY, mBaseZ, 2.2 * HS, 2.2 * HS, 2.6 * HS, GOLD_R, GOLD_G, GOLD_B, 1, 0.10, bodyYaw, hPitch, 0);
+        renderer.pushClaw(
+          mBaseX + hFwdX * (1.2 * HS), mBaseY + hFwdY * (1.2 * HS), mBaseZ + hFwdZ * (1.2 * HS),
+          bodyYaw - side * (0.28 - roarAmt * 0.22), 1.62 + hPitch + roarAmt * 0.18, side * 0.28,
+          1.35 * HS, 7.6 * HS, 1.35 * HS, CHROME[0], CHROME[1], CHROME[2], 1, 0.16
+        );
+      }
+
+      // Anchor Gigan's Cyclops Laser Vision strictly inside his glowing crimson visor optic!
       if (kaiju.mouthPos) {
-        kaiju.mouthPos.x = visorX + hFwdX * (1.4 * HS);
-        kaiju.mouthPos.y = visorY + hFwdY * (1.4 * HS);
-        kaiju.mouthPos.z = visorZ + hFwdZ * (1.4 * HS);
+        kaiju.mouthPos.x = visorX + hFwdX * (2.4 * HS);
+        kaiju.mouthPos.y = visorY + hFwdY * (2.4 * HS);
+        kaiju.mouthPos.z = visorZ + hFwdZ * (2.4 * HS);
       }
     }
   });

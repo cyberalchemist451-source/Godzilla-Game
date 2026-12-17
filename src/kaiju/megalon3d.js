@@ -24,7 +24,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     id: 'megalon',
     name: 'Megalon',
     title: 'Seatopian Drill Colossus',
-    description: 'Armored subterranean beetle kaiju that dives underground with Spacebar to tunnel under buildings, unleashes Napalm Horn Streams, and shatters blocks with spinning Twin Drills.',
+    description: 'Armored subterranean beetle kaiju that dives underground with Spacebar to tunnel under buildings, unleashes crackling Star-Horn Lightning, and shatters blocks with spinning Twin Drills.',
     capabilities: {
       canFly: false,
       canBurrow: true,
@@ -66,22 +66,24 @@ window.Kaiju3D = window.Kaiju3D || {};
     abilities: {
       beam: {
         kind: 'beam',
-        beamStyle: 'atomic',
+        beamStyle: 'lightning',
+        originFromHorn: true,
         beamCount: 1,
         key: 'B',
-        id: 'napalm-horn-stream',
-        name: 'Napalm Bomb & Horn Blast',
-        description: 'Hold B to channel superheated Seatopian napalm fire and horn lightning toward the cursor.',
-        cooldown: 1.1,
-        energyCost: 0,
-        energyPerSec: 18,
-        chargeTime: 0.65,
-        duration: 4.5,
-        range: 640,
-        width: 24,
-        dps: 225,
+        id: 'horn-lightning',
+        name: 'Horn Lightning',
+        description: 'Channel crackling Seatopian golden lightning directly from Megalon’s twin-pronged forehead horn toward the cursor.',
+        cooldown: 1.0,
+        energyCost: 12,
+        energyDrain: 14,
+        chargeDuration: 0.48,
+        fireDuration: 2.65,
+        range: 840,
+        beamRadius: 22,
+        dps: 335,
         shake: 4.8,
-        glowRgb: [1.0, 0.56, 0.12]
+        coreRgb: [1.0, 0.99, 0.88],
+        glowRgb: [1.0, 0.82, 0.16]
       },
       sweep: {
         kind: 'seismicQuake',
@@ -447,10 +449,18 @@ window.Kaiju3D = window.Kaiju3D || {};
       const hTipX = midX + sinY * h2Sin * (h2Len * 0.82);
       const hTipY = midY + h2Cos * (h2Len * 0.82);
       const hTipZ = midZ + cosY * h2Sin * (h2Len * 0.82);
+      let leftProngX = hTipX, leftProngY = hTipY, leftProngZ = hTipZ;
+      let rightProngX = hTipX, rightProngY = hTipY, rightProngZ = hTipZ;
       for (const side of SIDE_PAIR) {
         const fx = hFwdX * 0.18 + hUpX * 0.88 + rightX * (side * 0.45);
         const fy = hFwdY * 0.18 + hUpY * 0.88;
         const fz = hFwdZ * 0.18 + hUpZ * 0.88 + rightZ * (side * 0.45);
+        const fLen = Math.hypot(fx, fy, fz) || 1;
+        const px = hTipX + (fx / fLen) * (6.2 * HS);
+        const py = hTipY + (fy / fLen) * (6.2 * HS);
+        const pz = hTipZ + (fz / fLen) * (6.2 * HS);
+        if (side === -1) { leftProngX = px; leftProngY = py; leftProngZ = pz; }
+        else { rightProngX = px; rightProngY = py; rightProngZ = pz; }
         renderer.pushWedge(
           hTipX, hTipY, hTipZ,
           Math.atan2(fx, fz), Math.atan2(Math.hypot(fx, fz), fy), 0,
@@ -458,8 +468,21 @@ window.Kaiju3D = window.Kaiju3D || {};
         );
       }
 
-      // Hinged jaw & glowing Napalm mouth port
-      const jawOpen = Math.max(0.20, beamRatio * 1.05, roarAmt * 0.95);
+      // Exact center cradle between the twin V-fork horn prongs (Horn Lightning emitter!)
+      const forkMidX = (leftProngX + rightProngX) * 0.5;
+      const forkMidY = (leftProngY + rightProngY) * 0.5;
+      const forkMidZ = (leftProngZ + rightProngZ) * 0.5;
+
+      // Crackling golden-white electric plasma arc dancing between the two horn prongs during B charge/fire
+      if (beamRatio > 0.05 || beamFiring) {
+        const arcGlow = beamFiring ? 1.0 : Math.min(1, beamRatio * 1.4);
+        const pulse = 1 + Math.sin(time * 36) * 0.22;
+        Wings.drawBone(renderer, leftProngX, leftProngY, leftProngZ, rightProngX, rightProngY, rightProngZ, 0.95 * HS * arcGlow, 1.0, 0.96, 0.72, 1.0);
+        renderer.pushSphere(forkMidX, forkMidY, forkMidZ, 3.8 * HS * arcGlow * pulse, 3.8 * HS * arcGlow * pulse, 3.8 * HS * arcGlow * pulse, 1.0, 0.94, 0.58, 0.95, 1.0);
+      }
+
+      // Hinged jaw & oral port
+      const jawOpen = Math.max(0.20, roarAmt * 0.95);
       renderer.pushSphere(hx + hFwdX * (5.8 * HS), hy - (2.1 + jawOpen * 2.2) * HS, hz + hFwdZ * (5.8 * HS),
         5.8 * HS, 2.4 * HS, 11.2 * HS, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, bodyYaw, hPitch + jawOpen * 0.42, 0);
 
@@ -469,9 +492,9 @@ window.Kaiju3D = window.Kaiju3D || {};
         kaiju.mouthPos.z = hz + hFwdZ * (8.2 * HS);
       }
       if (kaiju.hornPos) {
-        kaiju.hornPos.x = hbX + hFwdX * (9.5 * HS) + hUpX * (10.5 * HS);
-        kaiju.hornPos.y = hbY + hFwdY * (9.5 * HS) + hUpY * (10.5 * HS);
-        kaiju.hornPos.z = hbZ + hFwdZ * (9.5 * HS) + hUpZ * (10.5 * HS);
+        kaiju.hornPos.x = forkMidX;
+        kaiju.hornPos.y = forkMidY;
+        kaiju.hornPos.z = forkMidZ;
       }
     }
   });
