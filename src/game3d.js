@@ -546,6 +546,16 @@ window.Kaiju3D = window.Kaiju3D || {};
     pressedCodes.delete(e.code);
   });
 
+  const unlockAudioFromGesture = () => {
+    sfx.unlock();
+  };
+  for (const evtName of ['touchstart', 'touchend', 'pointerup', 'mousedown', 'keydown']) {
+    window.addEventListener(evtName, unlockAudioFromGesture, { capture: true, passive: true });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && sfx.ctx) sfx.unlock();
+  });
+
   window.addEventListener('blur', () => {
     pressedCodes.clear();
     hudBeamHeld = false;

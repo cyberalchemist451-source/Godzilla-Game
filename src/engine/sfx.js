@@ -36,12 +36,17 @@ window.Kaiju3D.SFX = (function () {
       this.musicTimer = null;
       this.musicStep = 0;
       this.nextNoteTime = 0;
+      this._primed = false;
     }
 
     unlock() {
       if (this.muted && !this.musicEnabled) return false;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return false;
+
+      if (typeof navigator !== 'undefined' && navigator.audioSession) {
+        try { navigator.audioSession.type = 'playback'; } catch (_) {}
+      }
 
       if (!this.ctx) {
         this.ctx = new AudioCtx();
@@ -246,10 +251,41 @@ window.Kaiju3D.SFX = (function () {
           echoFeedback.connect(echoDelay);
           this.roarEchoIn = echoDelay;
         }
+
+        if (typeof this.ctx.addEventListener === 'function') {
+          this.ctx.addEventListener('statechange', () => {
+            if (this.ctx && this.ctx.state === 'running') {
+              this._primed = true;
+              this.nextNoteTime = this.ctx.currentTime + 0.06;
+            }
+          });
+        }
       }
 
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+      // Play a silent 1-sample buffer inside user gestures to satisfy strict iOS Safari / mobile Web Audio unlock
+      if (!this._primed || this.ctx.state !== 'running') {
+        try {
+          const silentBuf = this.ctx.createBuffer(1, 1, 22050);
+          const silentSrc = this.ctx.createBufferSource();
+          silentSrc.buffer = silentBuf;
+          silentSrc.connect(this.ctx.destination);
+          silentSrc.start(0);
+        } catch (_) {}
+        if (this.ctx.state === 'running') this._primed = true;
+      }
+
+      if (this.ctx.state !== 'running') {
+        try {
+          const p = this.ctx.resume();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              if (this.ctx && this.ctx.state === 'running') {
+                this._primed = true;
+                this.nextNoteTime = this.ctx.currentTime + 0.06;
+              }
+            }).catch(() => {});
+          }
+        } catch (_) {}
       }
       this._ensureMusicScheduler();
       return this.ctx.state === 'running';
@@ -655,7 +691,11 @@ window.Kaiju3D.SFX = (function () {
     }
 
     isReady() {
-      return !this.muted && this.ctx && this.ctx.state === 'running';
+      if (this.muted || !this.ctx) return false;
+      if (this.ctx.state !== 'running' && typeof this.ctx.resume === 'function') {
+        try { this.ctx.resume().catch(() => {}); } catch (_) {}
+      }
+      return true;
     }
 
     playFootstep() {
