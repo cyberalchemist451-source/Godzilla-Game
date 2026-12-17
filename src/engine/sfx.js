@@ -776,11 +776,11 @@ window.Kaiju3D.SFX = (function () {
         const hushAt = now + duration * 0.93;
         const endAt = now + duration + 0.03;
 
-        // 1. 9 staggered mechanical hydraulic dorsal-plate piston lock-out clacks climbing from tail to neck!
-        const clackCount = 9;
+        // 1. 13 staggered mechanical hydraulic dorsal-plate piston lock-out clacks climbing slowly from tail to neck!
+        const clackCount = 13;
         for (let i = 0; i < clackCount; i++) {
           const frac = i / (clackCount - 1);
-          const tClack = now + frac * (duration * 0.84);
+          const tClack = now + frac * (duration * 0.88);
           const th = ctx.createOscillator();
           const thG = ctx.createGain();
           th.type = 'triangle';
@@ -853,33 +853,6 @@ window.Kaiju3D.SFX = (function () {
         ch.connect(chLp); chLp.connect(chG); chG.connect(out);
         if (this.sfxHallSend) chG.connect(this.sfxHallSend);
         ch.start(now); ch.stop(endAt + 0.02);
-
-        // 4. Simultaneous heavy hydraulic KA-CHUNK slam-down right as ALL dorsal plates lock back in at fire!
-        const tSlam = now + duration;
-        const slamSub = ctx.createOscillator();
-        const slamSubG = ctx.createGain();
-        slamSub.type = 'triangle';
-        slamSub.frequency.setValueAtTime(140, tSlam);
-        slamSub.frequency.exponentialRampToValueAtTime(34, tSlam + 0.14);
-        slamSubG.gain.setValueAtTime(0.001, tSlam);
-        slamSubG.gain.linearRampToValueAtTime(0.34, tSlam + 0.008);
-        slamSubG.gain.exponentialRampToValueAtTime(0.001, tSlam + 0.16);
-        slamSub.connect(slamSubG); slamSubG.connect(out);
-        slamSub.start(tSlam); slamSub.stop(tSlam + 0.18);
-
-        const slamSnap = ctx.createBufferSource();
-        slamSnap.buffer = this.noiseBuffer;
-        const sBp = ctx.createBiquadFilter();
-        sBp.type = 'bandpass';
-        sBp.Q.value = 1.8;
-        sBp.frequency.setValueAtTime(920, tSlam);
-        sBp.frequency.exponentialRampToValueAtTime(220, tSlam + 0.12);
-        const sSnapG = ctx.createGain();
-        sSnapG.gain.setValueAtTime(0.001, tSlam);
-        sSnapG.gain.linearRampToValueAtTime(0.24, tSlam + 0.005);
-        sSnapG.gain.exponentialRampToValueAtTime(0.001, tSlam + 0.14);
-        slamSnap.connect(sBp); sBp.connect(sSnapG); sSnapG.connect(out);
-        slamSnap.start(tSlam, Math.random() * 0.5, 0.16);
         return;
       }
 
@@ -2758,6 +2731,39 @@ window.Kaiju3D.SFX = (function () {
       roar.connect(rLp); rLp.connect(rG); rG.connect(out);
       if (this.sfxHallSend) rG.connect(this.sfxHallSend);
       roar.start(tBoom, Math.random() * 0.8, 1.76);
+    }
+
+    playPistonSlam() {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Simultaneous heavy hydraulic KA-CHUNK slam-down right as ALL dorsal plates lock back in on fire!
+      const slamSub = ctx.createOscillator();
+      const slamSubG = ctx.createGain();
+      slamSub.type = 'triangle';
+      slamSub.frequency.setValueAtTime(145, now);
+      slamSub.frequency.exponentialRampToValueAtTime(34, now + 0.15);
+      slamSubG.gain.setValueAtTime(0.001, now);
+      slamSubG.gain.linearRampToValueAtTime(0.36, now + 0.008);
+      slamSubG.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      slamSub.connect(slamSubG); slamSubG.connect(out);
+      slamSub.start(now); slamSub.stop(now + 0.19);
+
+      const slamSnap = ctx.createBufferSource();
+      slamSnap.buffer = this.noiseBuffer;
+      const sBp = ctx.createBiquadFilter();
+      sBp.type = 'bandpass';
+      sBp.Q.value = 1.8;
+      sBp.frequency.setValueAtTime(920, now);
+      sBp.frequency.exponentialRampToValueAtTime(220, now + 0.13);
+      const sSnapG = ctx.createGain();
+      sSnapG.gain.setValueAtTime(0.001, now);
+      sSnapG.gain.linearRampToValueAtTime(0.26, now + 0.005);
+      sSnapG.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      slamSnap.connect(sBp); sBp.connect(sSnapG); sSnapG.connect(out);
+      slamSnap.start(now, Math.random() * 0.5, 0.17);
     }
 
     playNuclearPulse() {

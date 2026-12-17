@@ -1380,6 +1380,9 @@ window.Kaiju3D.Abilities = (function () {
           ? 'laser'
           : (ability.beamStyle === 'minusOne' ? 'atomic' : (ability.beamStyle || 'atomic'));
       if (world.sfx) {
+        if (ability.beamStyle === 'minusOne' && typeof world.sfx.playPistonSlam === 'function') {
+          world.sfx.playPistonSlam();
+        }
         if (hasHoldFlag && typeof world.sfx.startBeamAudio === 'function') {
           world.sfx.startBeamAudio(fireStyle);
         } else {

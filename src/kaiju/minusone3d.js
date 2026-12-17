@@ -35,9 +35,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       return { ext: 0, glow: beamRatio * 0.65 };
     }
     if (beamRatio > 0.005) {
-      // Sequential tail-to-neck mechanical hydraulic pop-out over slow 1.55s buildup
-      const triggerAt = orderFrac * 0.86;
-      const u = Math.max(0, Math.min(1, (beamRatio - triggerAt) / 0.075));
+      // Slow 2x sequential tail-to-neck mechanical hydraulic pop-out over 3.10s inhale buildup
+      const triggerAt = orderFrac * 0.90;
+      const u = Math.max(0, Math.min(1, (beamRatio - triggerAt) / 0.055));
       const smooth = u * u * (3 - 2 * u);
       const clickBounce = u > 0.65 && u < 1.0 ? Math.sin(((u - 0.65) / 0.35) * Math.PI) * 0.14 : 0;
       const ext = Math.min(1.12, smooth + clickBounce);
@@ -268,7 +268,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         cooldown: 1.6,
         energyCost: 18,
         energyDrain: 18,
-        chargeDuration: 1.55,
+        chargeDuration: 3.10,
         fireDuration: 2.35,
         range: 960,
         beamRadius: 24,
