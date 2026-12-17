@@ -80,6 +80,8 @@ window.Kaiju3D = window.Kaiju3D || {};
     detected: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches),
     active: false,
     stickPointerId: null,
+    beamPointerId: null,
+    descendPointerId: null,
     moveX: 0,
     moveY: 0,
     beamHeld: false,
@@ -201,6 +203,11 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   function spawnKaiju(kaijuId, preservePosition = false) {
     if (sfx && typeof sfx.stopBeamAudio === 'function') sfx.stopBeamAudio(0.05);
+    touchState.beamHeld = false;
+    touchState.beamPointerId = null;
+    touchState.descendHeld = false;
+    touchState.descendPointerId = null;
+    hudBeamHeld = false;
     const def = KaijuRegistry.get(kaijuId) || KaijuRegistry.list()[0];
     if (!def) throw new Error('No Kaiju registered');
     currentKaijuId = def.id;
@@ -241,16 +248,32 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
 
     if (ui.touchLabelSweep && def.abilities.sweep) {
+      const sKind = def.abilities.sweep.kind || '';
       const sName = def.abilities.sweep.name;
-      ui.touchLabelSweep.textContent = sName.length > 11 ? sName.split(' ').slice(-2).join(' ') : sName;
+      ui.touchLabelSweep.textContent = sKind === 'vineWhip' ? 'Whip'
+        : sKind === 'dorsalRays' ? 'Rays'
+          : sKind === 'weaponsSalvo' ? 'Salvo'
+            : sKind === 'crystalEruption' ? 'Crystals'
+              : sName.length > 10 ? sName.split(' ').slice(-1)[0] : sName;
     }
     if (ui.touchLabelMelee && def.abilities.melee) {
+      const mKind = def.abilities.melee.kind || '';
       const mName = def.abilities.melee.name;
-      ui.touchLabelMelee.textContent = mName.split(' ').slice(-1)[0];
+      ui.touchLabelMelee.textContent = mKind === 'vineSprout' ? 'Vines'
+        : mKind === 'silkShot' ? 'Silk'
+          : mName.split(' ').slice(-1)[0];
     }
     if (ui.touchLabelBeam && def.abilities.beam) {
-      const bStyle = def.abilities.beam.beamStyle || '';
-      ui.touchLabelBeam.textContent = bStyle === 'sonic' ? 'Sonic' : bStyle.includes('laser') ? 'Laser' : 'Breath';
+      const bStyle = (def.abilities.beam.beamStyle || '').toLowerCase();
+      ui.touchLabelBeam.textContent = bStyle === 'sonic' ? 'Sonic'
+        : bStyle === 'biolaser' ? 'Sap'
+          : bStyle === 'minusone' ? 'Heat Ray'
+            : bStyle === 'lightning' ? 'Bolt'
+              : bStyle.includes('laser') ? 'Laser'
+                : 'Breath';
+    }
+    if (ui.touchBtnBeam) {
+      ui.touchBtnBeam.classList.remove('burning-active', 'bloom-active');
     }
 
     buildAbilityHUD();
@@ -452,7 +475,19 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     if (ui.touchBtnBeam) {
       ui.touchBtnBeam.classList.toggle('pressed', Boolean(kaiju.activeBeam));
+      ui.touchBtnBeam.classList.toggle('burning-active', Boolean(kaiju.isBurning));
+      ui.touchBtnBeam.classList.toggle('bloom-active', Boolean(kaiju.isBloomed));
       ui.touchBtnBeam.classList.toggle('on-cooldown', !kaiju.activeBeam && ((kaiju.cooldowns.beam || 0) > 0 || kaiju.energy < (kaiju.def.abilities.beam?.energyCost || 0)));
+      if (ui.touchLabelBeam) {
+        if (kaiju.canBurn()) {
+          ui.touchLabelBeam.textContent = kaiju.isBurning ? 'Spiral' : 'Breath';
+        } else if (kaiju.canBloom()) {
+          ui.touchLabelBeam.textContent = kaiju.isBloomed ? 'Laser' : 'Sap';
+        }
+      }
+    }
+    if (ui.touchBtnSprint) {
+      ui.touchBtnSprint.classList.toggle('on-cooldown', Boolean(kaiju.canBloom() && kaiju.isBloomed));
     }
     if (ui.touchBtnSweep) {
       ui.touchBtnSweep.classList.toggle('on-cooldown', (kaiju.cooldowns.sweep || 0) > 0 || kaiju.energy < (kaiju.def.abilities.sweep?.energyCost || 0));
@@ -644,7 +679,9 @@ window.Kaiju3D = window.Kaiju3D || {};
     pressedCodes.clear();
     hudBeamHeld = false;
     touchState.beamHeld = false;
+    touchState.beamPointerId = null;
     touchState.descendHeld = false;
+    touchState.descendPointerId = null;
     touchState.moveX = 0;
     touchState.moveY = 0;
     touchState.stickPointerId = null;
@@ -770,14 +807,21 @@ window.Kaiju3D = window.Kaiju3D || {};
       e.preventDefault();
       e.stopPropagation();
       sfx.unlock();
+      touchState.beamPointerId = e.pointerId;
       touchState.beamHeld = true;
+      if (typeof ui.touchBtnBeam.setPointerCapture === 'function') {
+        try { ui.touchBtnBeam.setPointerCapture(e.pointerId); } catch (_) {}
+      }
       updateAim3D();
       kaiju.triggerAbility('beam', frameWorld);
     });
-    const endTouchBeam = () => { touchState.beamHeld = false; };
+    const endTouchBeam = (e) => {
+      if (e && touchState.beamPointerId !== null && e.pointerId !== touchState.beamPointerId) return;
+      touchState.beamPointerId = null;
+      touchState.beamHeld = false;
+    };
     ui.touchBtnBeam.addEventListener('pointerup', endTouchBeam);
     ui.touchBtnBeam.addEventListener('pointercancel', endTouchBeam);
-    ui.touchBtnBeam.addEventListener('pointerleave', endTouchBeam);
   }
 
   if (ui.touchBtnSweep) {
@@ -839,12 +883,19 @@ window.Kaiju3D = window.Kaiju3D || {};
       e.preventDefault();
       e.stopPropagation();
       sfx.unlock();
+      touchState.descendPointerId = e.pointerId;
       touchState.descendHeld = true;
+      if (typeof ui.touchBtnDescend.setPointerCapture === 'function') {
+        try { ui.touchBtnDescend.setPointerCapture(e.pointerId); } catch (_) {}
+      }
     });
-    const endDesc = () => { touchState.descendHeld = false; };
+    const endDesc = (e) => {
+      if (e && touchState.descendPointerId !== null && e.pointerId !== touchState.descendPointerId) return;
+      touchState.descendPointerId = null;
+      touchState.descendHeld = false;
+    };
     ui.touchBtnDescend.addEventListener('pointerup', endDesc);
     ui.touchBtnDescend.addEventListener('pointercancel', endDesc);
-    ui.touchBtnDescend.addEventListener('pointerleave', endDesc);
   }
 
   ui.musicBtn.addEventListener('click', () => {
@@ -934,9 +985,12 @@ window.Kaiju3D = window.Kaiju3D || {};
           const stickYaw = Math.atan2(touchState.moveX, touchState.moveY);
           touchState.steerYaw = MathUtil.turnTowards(touchState.steerYaw, stickYaw, 4.6 * dt, 11, dt);
         }
-        frameWorld.aim.x = kaiju.x + Math.sin(touchState.steerYaw) * 360;
+        const bAb = kaiju.activeBeam.ability;
+        const maxR = (kaiju.isBloomed && bAb.bloomRange) ? bAb.bloomRange : (bAb.range || 640);
+        const steerDist = MathUtil.clamp(maxR * 0.56, 220, 460);
+        frameWorld.aim.x = kaiju.x + Math.sin(touchState.steerYaw) * steerDist;
         frameWorld.aim.y = 18;
-        frameWorld.aim.z = kaiju.z + Math.cos(touchState.steerYaw) * 360;
+        frameWorld.aim.z = kaiju.z + Math.cos(touchState.steerYaw) * steerDist;
         Mat4.projectToScreen(frameWorld.aim.x, frameWorld.aim.y, frameWorld.aim.z, viewProjMat, view.width, view.height, aimProj);
         if (aimProj.visible) {
           mouse.screenX = aimProj.x;

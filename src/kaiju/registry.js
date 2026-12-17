@@ -1070,6 +1070,11 @@ window.Kaiju3D.KaijuRegistry = (function () {
         this.walkIntensity = MathUtil.lerp(this.walkIntensity, 0, Math.min(1, dt * 7));
         const neutralPhase = Math.round(this.walkPhase / Math.PI) * Math.PI;
         this.walkPhase = MathUtil.lerp(this.walkPhase, neutralPhase, Math.min(1, dt * 6));
+        // Allow rooted Flower-Form Biollante to smoothly rotate aim with joystick/WASD while staying completely stationary
+        if (bloomLocked && rawMag > 0.10 && !this.activeBeam) {
+          const aimYaw = Math.atan2(mx / rawMag, mz / rawMag);
+          this.yaw = MathUtil.turnTowards(this.yaw, aimYaw, 6.2 * dt, 10, dt);
+        }
       }
 
       // Subtle pitch/roll when flying
