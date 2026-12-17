@@ -84,6 +84,9 @@ window.Kaiju3D = window.Kaiju3D || {};
     beamHeld: false,
     sprintToggled: false,
     descendHeld: false,
+    steeringBeam: false,
+    steerYaw: 0,
+    touchAimOverride: false,
     aimTouches: new Map(),
     pinchDist: 0
   };
@@ -578,6 +581,8 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (e.pointerType === 'touch') {
       touchState.detected = true;
       syncTouchVisibility();
+      touchState.touchAimOverride = true;
+      touchState.steeringBeam = false;
       touchState.aimTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       updateCanvasPointer(e);
       if (touchState.aimTouches.size === 2) {
@@ -604,6 +609,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
       touchState.pinchDist = dist;
     } else {
+      touchState.touchAimOverride = true;
+      touchState.steeringBeam = false;
       updateCanvasPointer(e);
     }
   });
@@ -805,7 +812,40 @@ window.Kaiju3D = window.Kaiju3D || {};
       frameInput.descend = pressedCodes.has('ControlLeft') || pressedCodes.has('ControlRight') || pressedCodes.has('KeyF') || touchState.descendHeld;
       frameInput.beam = pressedCodes.has('KeyB') || hudBeamHeld || touchState.beamHeld;
 
+      const stickMag = Math.hypot(touchState.moveX, touchState.moveY);
+      const stickMoving = touchState.active && stickMag > 0.12;
+      if (stickMoving && touchState.aimTouches.size === 0) {
+        touchState.touchAimOverride = false;
+      }
+      if (!kaiju.activeBeam) {
+        touchState.steeringBeam = false;
+        if (stickMoving && !touchState.touchAimOverride) {
+          mouse.active = false;
+        }
+      }
+
       updateAim3D();
+
+      if (kaiju.activeBeam && (stickMoving || touchState.steeringBeam)) {
+        if (!touchState.steeringBeam) {
+          touchState.steerYaw = kaiju.yaw;
+          touchState.steeringBeam = true;
+        }
+        if (stickMoving) {
+          const stickYaw = Math.atan2(touchState.moveX, touchState.moveY);
+          touchState.steerYaw = MathUtil.turnTowards(touchState.steerYaw, stickYaw, 4.6 * dt, 11, dt);
+        }
+        frameWorld.aim.x = kaiju.x + Math.sin(touchState.steerYaw) * 360;
+        frameWorld.aim.y = 18;
+        frameWorld.aim.z = kaiju.z + Math.cos(touchState.steerYaw) * 360;
+        Mat4.projectToScreen(frameWorld.aim.x, frameWorld.aim.y, frameWorld.aim.z, viewProjMat, view.width, view.height, aimProj);
+        if (aimProj.visible) {
+          mouse.screenX = aimProj.x;
+          mouse.screenY = aimProj.y;
+          mouse.active = true;
+        }
+      }
+
       if (frameInput.beam && !kaiju.activeBeam) {
         kaiju.triggerAbility('beam', frameWorld);
       }
