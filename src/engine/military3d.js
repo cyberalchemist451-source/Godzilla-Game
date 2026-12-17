@@ -29,7 +29,9 @@ window.Kaiju3D.Military = (function () {
         fireCooldown: 1.5,
         burstLeft: 0,
         passTimer: 0,
-        altOffset: 0
+        altOffset: 0,
+        acidHp: 1.0,
+        acidTick: 0
       };
     }
     return arr;
@@ -197,6 +199,8 @@ window.Kaiju3D.Military = (function () {
         u.fireCooldown = 1.0 + Math.random() * 1.4;
         u.burstLeft = 0;
         u.passTimer = 0;
+        u.acidHp = 1.0;
+        u.acidTick = 0;
         spawned++;
       }
       return spawned;
@@ -351,11 +355,15 @@ window.Kaiju3D.Military = (function () {
 
         if (u.kind === 'tank') {
           u.turretYaw = MathUtil.lerpAngle(u.turretYaw, dirToKaijuYaw, Math.min(1, dt * 6));
+          const acidPool = (vfx && typeof vfx.getPoisonPoolAt === 'function')
+            ? vfx.getPoisonPoolAt(u.x, u.z, u.radius)
+            : null;
+          const treadSpeed = acidPool ? u.speed * 0.56 : u.speed;
 
           if (dist2d > u.desiredRange) {
             u.yaw = MathUtil.lerpAngle(u.yaw, dirToKaijuYaw, Math.min(1, dt * 4.5));
-            const nextX = u.x + Math.sin(u.yaw) * u.speed * dt;
-            const nextZ = u.z + Math.cos(u.yaw) * u.speed * dt;
+            const nextX = u.x + Math.sin(u.yaw) * treadSpeed * dt;
+            const nextZ = u.z + Math.cos(u.yaw) * treadSpeed * dt;
 
             const blockX = this._isBlockedByBuilding(nextX, u.z, u.radius, city);
             const blockZ = this._isBlockedByBuilding(u.x, nextZ, u.radius, city);
@@ -363,16 +371,46 @@ window.Kaiju3D.Military = (function () {
               u.x = nextX;
             } else {
               // Slide smoothly along the clear Z street axis around buildings
-              u.z += (dz >= 0 ? 1 : -1) * u.speed * 0.72 * dt;
+              u.z += (dz >= 0 ? 1 : -1) * treadSpeed * 0.72 * dt;
             }
             if (!blockZ) {
               u.z = nextZ;
             } else if (!blockX) {
-              u.x += (dx >= 0 ? 1 : -1) * u.speed * 0.72 * dt;
+              u.x += (dx >= 0 ? 1 : -1) * treadSpeed * 0.72 * dt;
             }
 
             u.x = MathUtil.clamp(u.x, 20, city.width - 20);
             u.z = MathUtil.clamp(u.z, 20, landDepth);
+          }
+
+          // Tanks rolling over Biollante's toxic sap/slime pools corrode, smoke & melt rapidly!
+          if (acidPool) {
+            u.acidHp -= dt * 1.25;
+            u.acidTick -= dt;
+            if (u.acidTick <= 0 && vfx) {
+              u.acidTick = 0.14;
+              vfx.spawnParticle({
+                x: u.x + (Math.random() - 0.5) * 12,
+                y: 6 + Math.random() * 6,
+                z: u.z + (Math.random() - 0.5) * 12,
+                vx: (Math.random() - 0.5) * 32,
+                vy: 38 + Math.random() * 44,
+                vz: (Math.random() - 0.5) * 32,
+                gravity: -15,
+                size: 6 + Math.random() * 4,
+                endSize: 16,
+                r: 0.45, g: 0.96, b: 0.18,
+                a: 0.82, emissive: 0.92,
+                life: 0.42
+              });
+            }
+            if (u.acidHp <= 0) {
+              if (vfx) {
+                vfx.spawnShockwave(u.x, 8, u.z, 38, 0.42, 0.96, 0.18, 0.30);
+              }
+              this._destroyUnit(u, world);
+              continue;
+            }
           }
 
           // Tanks squished under Godzilla's feet while grounded

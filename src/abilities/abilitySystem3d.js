@@ -1204,8 +1204,10 @@ window.Kaiju3D.Abilities = (function () {
 
     const isBurningBeam = Boolean(kaiju.isBurning && ability.burningDpsMultiplier);
     const isBloomBeam = Boolean(kaiju.isBloomed && ability.bloomDps);
+    const isSapArc = ability.beamStyle === 'bioLaser' && !isBloomBeam;
     beam.isBurningBeam = isBurningBeam;
     beam.isBloomBeam = isBloomBeam;
+    beam.isSapArc = isSapArc;
 
     if (!beam.soundFired) {
       beam.soundFired = true;
@@ -1271,23 +1273,38 @@ window.Kaiju3D.Abilities = (function () {
 
     const maxRange = isBloomBeam ? (ability.bloomRange ?? 940) : (ability.range ?? 620);
     let dist = maxRange;
-    if (dy < -0.02) {
-      const groundT = (2 - sy) / dy;
-      if (groundT > 20 && groundT < dist) {
-        dist = groundT;
+    let ex, ey, ez;
+    if (isSapArc) {
+      // Biollante Beast Form: shorter-range heavy liquid arc splashes down onto the street at cursor (clamped to maxRange)!
+      const aimDx2 = targetX - sx;
+      const aimDz2 = targetZ - sz;
+      const aimDist2 = Math.hypot(aimDx2, aimDz2) || 1;
+      const splashDist = MathUtil.clamp(aimDist2, 95, maxRange);
+      const nx2 = aimDx2 / aimDist2;
+      const nz2 = aimDz2 / aimDist2;
+      ex = sx + nx2 * splashDist;
+      ey = 2;
+      ez = sz + nz2 * splashDist;
+      dist = splashDist;
+      beam.arcPeak = Math.min(62, 18 + splashDist * 0.14);
+    } else {
+      if (dy < -0.02) {
+        const groundT = (2 - sy) / dy;
+        if (groundT > 20 && groundT < dist) {
+          dist = groundT;
+        }
       }
-    }
-    // For Minus One nuclear impact beam, stop right at the first building or ground impact point so the explosion lands right where it hits!
-    if (ability.nuclearImpact && world.city && typeof world.city.raycastBuildings === 'function') {
-      const hitT = world.city.raycastBuildings(sx, sy, sz, dx, dy, dz, dist);
-      if (hitT > 24 && hitT < dist) {
-        dist = hitT;
+      // For Minus One nuclear impact beam, stop right at the first building or ground impact point so the explosion lands right where it hits!
+      if (ability.nuclearImpact && world.city && typeof world.city.raycastBuildings === 'function') {
+        const hitT = world.city.raycastBuildings(sx, sy, sz, dx, dy, dz, dist);
+        if (hitT > 24 && hitT < dist) {
+          dist = hitT;
+        }
       }
+      ex = sx + dx * dist;
+      ey = Math.max(2, sy + dy * dist);
+      ez = sz + dz * dist;
     }
-
-    const ex = sx + dx * dist;
-    const ey = Math.max(2, sy + dy * dist);
-    const ez = sz + dz * dist;
 
     beam.sx = sx; beam.sy = sy; beam.sz = sz;
     beam.ex = ex; beam.ey = ey; beam.ez = ez;
@@ -1463,6 +1480,41 @@ window.Kaiju3D.Abilities = (function () {
           life: 0.24 + Math.random() * 0.14,
           drag: 0.96
         });
+      }
+    } else if (isSapArc) {
+      // Biollante Beast Form: heavy arcing droplets of glowing radioactive sap + bubbling street poison pools!
+      const arcPeak = beam.arcPeak || 42;
+      for (let d = 0; d < 4; d++) {
+        const u = 0.08 + Math.random() * 0.85;
+        const px = sx + (ex - sx) * u + (Math.random() - 0.5) * 14;
+        const py = Math.max(4, sy + (ey - sy) * u + Math.sin(u * Math.PI) * arcPeak + (Math.random() - 0.5) * 10);
+        const pz = sz + (ez - sz) * u + (Math.random() - 0.5) * 14;
+        const isAmber = d === 0;
+        world.vfx.spawnParticle({
+          x: px, y: py, z: pz,
+          vx: (ex - sx) * 1.1 + (Math.random() - 0.5) * 75,
+          vy: (ey - sy) * 0.8 + (Math.cos(u * Math.PI) * arcPeak * 2.2) + (Math.random() - 0.5) * 45,
+          vz: (ez - sz) * 1.1 + (Math.random() - 0.5) * 75,
+          gravity: 260,
+          size: 8 + Math.random() * 7,
+          endSize: 2.5,
+          r: isAmber ? 0.94 : 0.36,
+          g: isAmber ? 0.98 : 0.94,
+          b: isAmber ? 0.22 : 0.14,
+          a: 0.92,
+          emissive: 0.92,
+          life: 0.32 + Math.random() * 0.18,
+          drag: 0.96
+        });
+      }
+      // Coat the landing ground in persistent bubbling toxic slime pools every 0.15s
+      beam.sapPoolTimer = (beam.sapPoolTimer ?? 0) - dt;
+      if (beam.sapPoolTimer <= 0) {
+        beam.sapPoolTimer = 0.15;
+        if (typeof world.vfx.spawnPoisonPool === 'function') {
+          world.vfx.spawnPoisonPool(ex, ez, 48, 12.0);
+        }
+        world.vfx.spawnShockwave(ex, 4, ez, 52, 0.38, 0.96, 0.16, 0.26);
       }
     } else {
       // Standard plasma / deep-purple laser stream particles
@@ -2078,6 +2130,53 @@ window.Kaiju3D.Abilities = (function () {
       }
       pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 2.8, rad * 2.8, rad * 2.8, gc[0], gc[1], gc[2], 0.68, 2.0);
       pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 1.35, rad * 1.35, rad * 1.35, cc[0], cc[1], cc[2], 0.95, 2.0);
+      return;
+    }
+
+    // Biollante Beast Form: Short-Range Parabolic Liquid Arc of Bubbling Radioactive Toxic Sap!
+    if (ability.beamStyle === 'bioLaser' && !isBloomBeam) {
+      const origin = kaiju.mouthPos || { x: beam.sx, y: beam.sy, z: beam.sz };
+      const dx = beam.ex - origin.x;
+      const dy = beam.ey - origin.y;
+      const dz = beam.ez - origin.z;
+      const arcPeak = beam.arcPeak || 42;
+      const baseRad = ability.beamRadius ?? 26;
+      const segs = 14;
+      let prevX = origin.x, prevY = origin.y, prevZ = origin.z;
+
+      for (let i = 1; i <= segs; i++) {
+        const u = i / segs;
+        const nx = origin.x + dx * u;
+        const ny = Math.max(2, origin.y + dy * u + Math.sin(u * Math.PI) * arcPeak);
+        const nz = origin.z + dz * u;
+        const sdx = nx - prevX, sdy = ny - prevY, sdz = nz - prevZ;
+        const sLen = Math.hypot(sdx, sdy, sdz) || 1;
+        const sYaw = Math.atan2(sdx, sdz);
+        const sPitch = Math.atan2(Math.hypot(sdx, sdz), sdy);
+        const mx = (prevX + nx) * 0.5, my = (prevY + ny) * 0.5, mz = (prevZ + nz) * 0.5;
+        // Liquid stream starts tight out of jaws and widens into heavy sputtering spray before splashdown
+        const streamW = baseRad * (0.28 + Math.pow(u, 0.85) * 0.92) * (0.90 + 0.14 * Math.sin(time * 32 - u * 12));
+        pushSolidCyl(mx, my, mz, sYaw, sPitch, 0, streamW * 0.44, sLen * 1.14, streamW * 0.44, cc[0], cc[1], cc[2], 0.94, 0.92);
+        pushGlowCyl(mx, my, mz, sYaw, sPitch, 0, streamW * 0.95, sLen * 1.10, streamW * 0.95, gc[0], gc[1], gc[2], 0.52, 2.0);
+        prevX = nx; prevY = ny; prevZ = nz;
+      }
+
+      // Pulsing liquid sap globs hurtling down the parabolic arc
+      const globPhase = (time * 5.2) % 1;
+      for (let g = 0; g < 6; g++) {
+        const gu = (g / 6 + globPhase) % 1;
+        const gx = origin.x + dx * gu;
+        const gy = Math.max(3, origin.y + dy * gu + Math.sin(gu * Math.PI) * arcPeak);
+        const gz = origin.z + dz * gu;
+        const gr = baseRad * (0.45 + gu * 0.65);
+        pushSolidSph(gx, gy, gz, gr * 0.68, gr * 0.62, gr * 0.68, cc[0], cc[1], cc[2], 0.92, 0.95);
+        pushGlowSph(gx, gy, gz, gr * 1.25, gr * 1.15, gr * 1.25, gc[0], gc[1], gc[2], 0.42, 2.0);
+      }
+
+      // Foaming acid splash crown right where the liquid arc hits the street!
+      const spPulse = 1 + Math.sin(time * 28) * 0.16;
+      pushGlowSph(beam.ex, 8, beam.ez, baseRad * 2.2 * spPulse, baseRad * 0.95 * spPulse, baseRad * 2.2 * spPulse, gc[0], gc[1], gc[2], 0.60, 2.0);
+      pushSolidSph(beam.ex, 6, beam.ez, baseRad * 1.25 * spPulse, baseRad * 0.55 * spPulse, baseRad * 1.25 * spPulse, cc[0], cc[1], cc[2], 0.92, 0.94);
       return;
     }
 

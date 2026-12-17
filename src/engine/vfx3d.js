@@ -6,6 +6,7 @@ window.Kaiju3D.VFX = (function () {
   const MAX_PARTICLES = 320;
   const MAX_DECALS = 90;
   const MAX_FOOTPRINTS = 48;
+  const MAX_POISON_POOLS = 36;
   const MAX_SHOCKWAVES = 24;
   const MAX_SLASHES = 16;
   const MAX_FLOATING_TEXTS = 24;
@@ -45,6 +46,12 @@ window.Kaiju3D.VFX = (function () {
       }
       this.footprintCursor = 0;
 
+      this.poisonPools = new Array(MAX_POISON_POOLS);
+      for (let i = 0; i < MAX_POISON_POOLS; i++) {
+        this.poisonPools[i] = { active: false, x: 0, z: 0, radius: 44, life: 0, maxLife: 11.5, phase: 0, bubbleTimer: 0 };
+      }
+      this.poisonCursor = 0;
+
       this.shockwaves = [];
       this.slashes = [];
       this.floatingTexts = [];
@@ -59,9 +66,11 @@ window.Kaiju3D.VFX = (function () {
       for (let i = 0; i < MAX_PARTICLES; i++) this.particlePool[i].active = false;
       for (let i = 0; i < MAX_DECALS; i++) this.decals[i].active = false;
       for (let i = 0; i < MAX_FOOTPRINTS; i++) this.footprints[i].active = false;
+      for (let i = 0; i < MAX_POISON_POOLS; i++) this.poisonPools[i].active = false;
       this.particleCursor = 0;
       this.decalCursor = 0;
       this.footprintCursor = 0;
+      this.poisonCursor = 0;
       this.shockwaves.length = 0;
       this.slashes.length = 0;
       this.floatingTexts.length = 0;
@@ -138,6 +147,43 @@ window.Kaiju3D.VFX = (function () {
       slot.scale = scale;
       slot.life = life;
       slot.maxLife = life;
+    }
+
+    spawnPoisonPool(x, z, radius = 46, life = 11.5) {
+      // Refresh & slightly expand an existing overlapping pool to keep puddles dense and long-lasting
+      for (let i = 0; i < MAX_POISON_POOLS; i++) {
+        const p = this.poisonPools[i];
+        if (!p.active) continue;
+        const dx = p.x - x, dz = p.z - z;
+        if (dx * dx + dz * dz < (radius * 0.58) * (radius * 0.58)) {
+          p.radius = Math.min(68, Math.max(p.radius, radius) + 2.5);
+          p.life = Math.max(p.life, life);
+          p.maxLife = Math.max(p.maxLife, life);
+          return p;
+        }
+      }
+      const slot = this.poisonPools[this.poisonCursor];
+      this.poisonCursor = (this.poisonCursor + 1) % MAX_POISON_POOLS;
+      slot.active = true;
+      slot.x = x;
+      slot.z = z;
+      slot.radius = radius;
+      slot.life = life;
+      slot.maxLife = life;
+      slot.phase = Math.random() * 6.283;
+      slot.bubbleTimer = 0.08 + Math.random() * 0.16;
+      return slot;
+    }
+
+    getPoisonPoolAt(x, z, pad = 0) {
+      for (let i = 0; i < MAX_POISON_POOLS; i++) {
+        const p = this.poisonPools[i];
+        if (!p.active) continue;
+        const r = p.radius + pad;
+        const dx = p.x - x, dz = p.z - z;
+        if (dx * dx + dz * dz <= r * r) return p;
+      }
+      return null;
     }
 
     spawnShockwave(x, y, z, maxRadius, r = 0.45, g = 0.9, b = 1.0, life = 0.36) {
@@ -281,6 +327,37 @@ window.Kaiju3D.VFX = (function () {
         if (fp.life <= 0) fp.active = false;
       }
 
+      for (let i = 0; i < MAX_POISON_POOLS; i++) {
+        const p = this.poisonPools[i];
+        if (!p.active) continue;
+        p.life -= dt;
+        p.phase += dt * 4.2;
+        if (p.life <= 0) {
+          p.active = false;
+          continue;
+        }
+        p.bubbleTimer -= dt;
+        if (p.bubbleTimer <= 0) {
+          p.bubbleTimer = 0.24 + Math.random() * 0.26;
+          const ang = Math.random() * Math.PI * 2;
+          const rad = Math.random() * p.radius * 0.72;
+          this.spawnParticle({
+            x: p.x + Math.cos(ang) * rad,
+            y: 2.5,
+            z: p.z + Math.sin(ang) * rad,
+            vx: (Math.random() - 0.5) * 14,
+            vy: 22 + Math.random() * 28,
+            vz: (Math.random() - 0.5) * 14,
+            gravity: -8,
+            size: 4.0 + Math.random() * 4.0,
+            endSize: 1.0,
+            r: 0.45, g: 0.96, b: 0.16,
+            a: 0.72, emissive: 0.92,
+            life: 0.45 + Math.random() * 0.25
+          });
+        }
+      }
+
       for (let i = this.shockwaves.length - 1; i >= 0; i--) {
         const s = this.shockwaves[i];
         s.life -= dt;
@@ -374,6 +451,36 @@ window.Kaiju3D.VFX = (function () {
         if (heat > 0.32 && renderer.pushGlowSphere) {
           const hG = (heat - 0.32) / 0.68;
           renderer.pushGlowSphere(fp.x + sinY * (2 * sc), 2.5, fp.z + cosY * (2 * sc), 24 * sc, 5.5, 30 * sc, 1.0, 0.32, 0.04, 0.34 * hG, 2.0, fp.yaw, 0, 0);
+        }
+      }
+
+      // Biollante bubbling radioactive toxic sap / slime pools poisoning the pavement
+      for (let i = 0; i < MAX_POISON_POOLS; i++) {
+        const p = this.poisonPools[i];
+        if (!p.active) continue;
+        const dx = p.x - cx, dz = p.z - cz;
+        if (dx * dx + dz * dz > cullSq) continue;
+        const frac = Math.max(0, Math.min(1, p.life / p.maxLife));
+        const fade = frac < 0.18 ? (frac / 0.18) : 1;
+        const pulse = 1 + Math.sin(p.phase) * 0.05;
+        const rad = p.radius * pulse * (0.65 + 0.35 * fade);
+
+        // Dark corroded acid border + vivid glowing chartreuse-emerald slime lake + glowing amber heart
+        renderer.pushCylinder(p.x, 0.40, p.z, 0, 0, 0, rad * 2.12, 0.38, rad * 2.12, 0.08, 0.16, 0.05, 0.80 * fade, 0.10);
+        renderer.pushCylinder(p.x, 0.50, p.z, 0, 0, 0, rad * 1.82, 0.46, rad * 1.82, 0.28, 0.88, 0.14, 0.90 * fade, 0.72 * fade);
+        renderer.pushCylinder(p.x, 0.58, p.z, 0, 0, 0, rad * 1.08, 0.44, rad * 1.08, 0.86, 0.98, 0.22, 0.88 * fade, 0.94 * fade);
+
+        // 3 bubbling slimy acid blisters swelling & popping on the puddle surface
+        for (let b = 0; b < 3; b++) {
+          const bAng = p.phase * 0.25 + b * 2.1;
+          const bDist = rad * (0.28 + (b % 2) * 0.30);
+          const bPop = Math.sin(((p.phase * 0.55 + b * 0.33) % 1) * Math.PI);
+          const bRad = (4.5 + bPop * 5.2) * fade;
+          renderer.pushSphere(p.x + Math.cos(bAng) * bDist, 1.2 + bPop * 2.2, p.z + Math.sin(bAng) * bDist,
+            bRad, bRad * 0.78, bRad, 0.62, 0.98, 0.24, 0.88 * fade, 0.86);
+        }
+        if (renderer.pushGlowSphere) {
+          renderer.pushGlowSphere(p.x, 3.0, p.z, rad * 1.65, 7.5, rad * 1.65, 0.36, 0.94, 0.14, 0.26 * fade, 2.0);
         }
       }
 
