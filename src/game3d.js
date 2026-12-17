@@ -73,6 +73,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   const pressedCodes = new Set();
   let hudBeamHeld = false;
+  let mouseMeleeHeld = false;
   const abilityCardNodes = {};
 
   const touchState = {
@@ -81,10 +82,12 @@ window.Kaiju3D = window.Kaiju3D || {};
     active: false,
     stickPointerId: null,
     beamPointerId: null,
+    meleePointerId: null,
     descendPointerId: null,
     moveX: 0,
     moveY: 0,
     beamHeld: false,
+    meleeHeld: false,
     sprintToggled: false,
     descendHeld: false,
     steeringBeam: false,
@@ -94,7 +97,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     pinchDist: 0
   };
 
-  const frameInput = { up: false, down: false, left: false, right: false, moveX: 0, moveY: 0, sprint: false, ascend: false, descend: false, beam: false };
+  const frameInput = { up: false, down: false, left: false, right: false, moveX: 0, moveY: 0, sprint: false, ascend: false, descend: false, beam: false, meleeHeld: false };
   const frameWorld = { city, military, junior, vfx, sfx, input: frameInput, aim: { x: 0, y: 0, z: 0 } };
   const frameShake = { x: 0, y: 0 };
 
@@ -188,6 +191,19 @@ window.Kaiju3D = window.Kaiju3D || {};
         btn.addEventListener('pointerup', releaseHudBeam);
         btn.addEventListener('pointerleave', releaseHudBeam);
         btn.addEventListener('pointercancel', releaseHudBeam);
+      } else if (slotKey === 'melee' && ability.kind === 'mechaAssault') {
+        btn.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          mouseMeleeHeld = true;
+          frameInput.meleeHeld = true;
+          sfx.unlock();
+          updateAim3D();
+          kaiju.triggerAbility('melee', frameWorld);
+        });
+        const releaseHudMelee = () => { mouseMeleeHeld = false; };
+        btn.addEventListener('pointerup', releaseHudMelee);
+        btn.addEventListener('pointerleave', releaseHudMelee);
+        btn.addEventListener('pointercancel', releaseHudMelee);
       } else {
         btn.addEventListener('click', () => {
           sfx.unlock();
@@ -205,9 +221,12 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (sfx && typeof sfx.stopBeamAudio === 'function') sfx.stopBeamAudio(0.05);
     touchState.beamHeld = false;
     touchState.beamPointerId = null;
+    touchState.meleeHeld = false;
+    touchState.meleePointerId = null;
     touchState.descendHeld = false;
     touchState.descendPointerId = null;
     hudBeamHeld = false;
+    mouseMeleeHeld = false;
     const def = KaijuRegistry.get(kaijuId) || KaijuRegistry.list()[0];
     if (!def) throw new Error('No Kaiju registered');
     currentKaijuId = def.id;
@@ -261,7 +280,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const mName = def.abilities.melee.name;
       ui.touchLabelMelee.textContent = mKind === 'vineSprout' ? 'Vines'
         : mKind === 'silkShot' ? 'Silk'
-          : mName.split(' ').slice(-1)[0];
+          : mKind === 'mechaAssault' ? 'Guns'
+            : mName.split(' ').slice(-1)[0];
     }
     if (ui.touchLabelBeam && def.abilities.beam) {
       const bStyle = (def.abilities.beam.beamStyle || '').toLowerCase();
@@ -493,7 +513,14 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.touchBtnSweep.classList.toggle('on-cooldown', (kaiju.cooldowns.sweep || 0) > 0 || kaiju.energy < (kaiju.def.abilities.sweep?.energyCost || 0));
     }
     if (ui.touchBtnMelee) {
-      ui.touchBtnMelee.classList.toggle('on-cooldown', (kaiju.cooldowns.melee || 0) > 0 || kaiju.energy < (kaiju.def.abilities.melee?.energyCost || 0));
+      ui.touchBtnMelee.classList.toggle('pressed', Boolean(kaiju.activeMechaFire));
+      ui.touchBtnMelee.classList.toggle('on-cooldown', !kaiju.activeMechaFire && ((kaiju.cooldowns.melee || 0) > 0 || kaiju.energy < (kaiju.def.abilities.melee?.energyCost || 0)));
+      if (ui.touchLabelMelee && kaiju.def.abilities.melee?.kind === 'mechaAssault') {
+        const curMode = kaiju.activeMechaFire
+          ? kaiju.activeMechaFire.mode
+          : (((kaiju.mechaWeaponToggle || 0) % 2 === 0) ? 'guns' : 'rockets');
+        ui.touchLabelMelee.textContent = curMode === 'guns' ? 'Guns' : 'Rockets';
+      }
     }
 
     for (const [slotKey, node] of Object.entries(abilityCardNodes)) {
@@ -678,8 +705,11 @@ window.Kaiju3D = window.Kaiju3D || {};
   window.addEventListener('blur', () => {
     pressedCodes.clear();
     hudBeamHeld = false;
+    mouseMeleeHeld = false;
     touchState.beamHeld = false;
     touchState.beamPointerId = null;
+    touchState.meleeHeld = false;
+    touchState.meleePointerId = null;
     touchState.descendHeld = false;
     touchState.descendPointerId = null;
     touchState.moveX = 0;
@@ -723,10 +753,16 @@ window.Kaiju3D = window.Kaiju3D || {};
       return;
     }
     if (e.button === 0) {
+      mouseMeleeHeld = true;
+      frameInput.meleeHeld = true;
       updateCanvasPointer(e);
       updateAim3D();
       kaiju.triggerAbility('melee', frameWorld);
     }
+  });
+
+  window.addEventListener('pointerup', (e) => {
+    if (e.button === 0) mouseMeleeHeld = false;
   });
 
   glCanvas.addEventListener('pointermove', (e) => {
@@ -839,9 +875,22 @@ window.Kaiju3D = window.Kaiju3D || {};
       e.preventDefault();
       e.stopPropagation();
       sfx.unlock();
+      touchState.meleePointerId = e.pointerId;
+      touchState.meleeHeld = true;
+      frameInput.meleeHeld = true;
+      if (typeof ui.touchBtnMelee.setPointerCapture === 'function') {
+        try { ui.touchBtnMelee.setPointerCapture(e.pointerId); } catch (_) {}
+      }
       updateAim3D();
       kaiju.triggerAbility('melee', frameWorld);
     });
+    const endTouchMelee = (e) => {
+      if (e && touchState.meleePointerId !== null && e.pointerId !== touchState.meleePointerId) return;
+      touchState.meleePointerId = null;
+      touchState.meleeHeld = false;
+    };
+    ui.touchBtnMelee.addEventListener('pointerup', endTouchMelee);
+    ui.touchBtnMelee.addEventListener('pointercancel', endTouchMelee);
   }
 
   if (ui.touchBtnRoar) {
@@ -961,13 +1010,15 @@ window.Kaiju3D = window.Kaiju3D || {};
       frameInput.ascend = false;
       frameInput.descend = pressedCodes.has('ControlLeft') || pressedCodes.has('ControlRight') || pressedCodes.has('KeyF') || touchState.descendHeld;
       frameInput.beam = pressedCodes.has('KeyB') || hudBeamHeld || touchState.beamHeld;
+      frameInput.meleeHeld = mouseMeleeHeld || touchState.meleeHeld;
 
       const stickMag = Math.hypot(touchState.moveX, touchState.moveY);
       const stickMoving = touchState.active && stickMag > 0.12;
       if (stickMoving && touchState.aimTouches.size === 0) {
         touchState.touchAimOverride = false;
       }
-      if (!kaiju.activeBeam) {
+      const firingAimWeapon = Boolean(kaiju.activeBeam || kaiju.activeMechaFire);
+      if (!firingAimWeapon) {
         touchState.steeringBeam = false;
         if (stickMoving && !touchState.touchAimOverride) {
           mouse.active = false;
@@ -976,7 +1027,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       updateAim3D();
 
-      if (kaiju.activeBeam && (stickMoving || touchState.steeringBeam)) {
+      if (firingAimWeapon && (stickMoving || touchState.steeringBeam)) {
         if (!touchState.steeringBeam) {
           touchState.steerYaw = kaiju.yaw;
           touchState.steeringBeam = true;
@@ -985,7 +1036,7 @@ window.Kaiju3D = window.Kaiju3D || {};
           const stickYaw = Math.atan2(touchState.moveX, touchState.moveY);
           touchState.steerYaw = MathUtil.turnTowards(touchState.steerYaw, stickYaw, 4.6 * dt, 11, dt);
         }
-        const bAb = kaiju.activeBeam.ability;
+        const bAb = kaiju.activeBeam ? kaiju.activeBeam.ability : kaiju.activeMechaFire.ability;
         const maxR = (kaiju.isBloomed && bAb.bloomRange) ? bAb.bloomRange : (bAb.range || 640);
         const steerDist = MathUtil.clamp(maxR * 0.56, 220, 460);
         frameWorld.aim.x = kaiju.x + Math.sin(touchState.steerYaw) * steerDist;

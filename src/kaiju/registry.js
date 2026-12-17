@@ -109,6 +109,9 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.activeVineSprouts = [];
       this.activeVineWhip = null;
       this.activeMeltdownPulse = null;
+      this.activeMechaFire = null;
+      this.activeMechaProjectiles = [];
+      this.mechaWeaponToggle = 0;
       this.meltdownFlash = 0;
       this.blastDamage = 0;
       this.blastHealDelay = 0;
@@ -869,7 +872,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
         }
       }
       if (window.Kaiju3D.Abilities.updateSpecialAbilities3D) {
-        window.Kaiju3D.Abilities.updateSpecialAbilities3D(this, world, dt);
+        window.Kaiju3D.Abilities.updateSpecialAbilities3D(this, world, dt, input);
       }
 
       // 3D Flight Altitude, Weight-Based Landing / Building Perch, & Burrowing Cycle

@@ -2722,6 +2722,75 @@ window.Kaiju3D.SFX = (function () {
       jet.start(now, Math.random() * 0.8, 0.62);
     }
 
+    playAutocannonShot() {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Crisp metallic Mechagodzilla rotary hand-gun punch
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(240 + Math.random() * 45, now);
+      osc.frequency.exponentialRampToValueAtTime(58, now + 0.065);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.072);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1400;
+      osc.connect(lp); lp.connect(g); g.connect(out);
+      osc.start(now); osc.stop(now + 0.08);
+
+      const snap = ctx.createBufferSource();
+      snap.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.4;
+      bp.frequency.setValueAtTime(1150, now);
+      bp.frequency.exponentialRampToValueAtTime(340, now + 0.055);
+      const sG = ctx.createGain();
+      sG.gain.setValueAtTime(0.001, now);
+      sG.gain.linearRampToValueAtTime(0.13, now + 0.003);
+      sG.gain.exponentialRampToValueAtTime(0.001, now + 0.062);
+      snap.connect(bp); bp.connect(sG); sG.connect(out);
+      snap.start(now, Math.random() * 0.9, 0.07);
+    }
+
+    playRocketLaunch() {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Punchy shoulder-pod rocket tube thump + whistling missile whoosh
+      const th = ctx.createOscillator();
+      const thG = ctx.createGain();
+      th.type = 'triangle';
+      th.frequency.setValueAtTime(145, now);
+      th.frequency.exponentialRampToValueAtTime(36, now + 0.14);
+      thG.gain.setValueAtTime(0.001, now);
+      thG.gain.linearRampToValueAtTime(0.18, now + 0.006);
+      thG.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      th.connect(thG); thG.connect(out);
+      th.start(now); th.stop(now + 0.18);
+
+      const whoosh = ctx.createBufferSource();
+      whoosh.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.6;
+      bp.frequency.setValueAtTime(920, now);
+      bp.frequency.exponentialRampToValueAtTime(340, now + 0.22);
+      const wG = ctx.createGain();
+      wG.gain.setValueAtTime(0.001, now);
+      wG.gain.linearRampToValueAtTime(0.18, now + 0.015);
+      wG.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      whoosh.connect(bp); bp.connect(wG); wG.connect(out);
+      whoosh.start(now, Math.random() * 0.9, 0.26);
+    }
+
     playBurningToggle(isBurning) {
       if (!this.isReady()) return;
       const ctx = this.ctx;

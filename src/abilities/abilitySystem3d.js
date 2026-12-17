@@ -119,6 +119,24 @@ window.Kaiju3D.Abilities = (function () {
       return;
     }
 
+    if (ability.kind === 'mechaAssault') {
+      // Mechagodzilla Left Click: alternates between continuous Twin Hand Machine Guns & Shoulder Pod Rockets on each click!
+      const mode = ((kaiju.mechaWeaponToggle || 0) % 2 === 0) ? 'guns' : 'rockets';
+      kaiju.mechaWeaponToggle = (kaiju.mechaWeaponToggle || 0) + 1;
+      const aimYaw = Math.atan2(world.aim.x - kaiju.x, world.aim.z - kaiju.z);
+      kaiju.yaw = MathUtil.turnTowards(kaiju.yaw, aimYaw, 1.5, 14, 0.14);
+      kaiju.activeMechaFire = {
+        mode,
+        ability,
+        elapsed: 0,
+        minDuration: mode === 'guns' ? 0.24 : 0.30,
+        fireTimer: 0,
+        sideIdx: 0,
+        gunRecoil: [0, 0]
+      };
+      return;
+    }
+
     if (ability.kind === 'dorsalRays') {
       const range = ability.range ?? 360;
       const vReach = ability.verticalReach ?? 260;
@@ -815,7 +833,148 @@ window.Kaiju3D.Abilities = (function () {
     }
   }
 
-  function updateSpecialAbilities3D(kaiju, world, dt) {
+  function updateSpecialAbilities3D(kaiju, world, dt, input) {
+    // Mechagodzilla continuous alternating Click weapons (Twin Hand Machine Guns <-> Shoulder Pod Rockets)
+    if (kaiju.activeMechaFire) {
+      const mf = kaiju.activeMechaFire;
+      const ab = mf.ability;
+      mf.elapsed += dt;
+      mf.gunRecoil[0] = Math.max(0, mf.gunRecoil[0] - dt * 11);
+      mf.gunRecoil[1] = Math.max(0, mf.gunRecoil[1] - dt * 11);
+
+      const isHeld = Boolean(input && input.meleeHeld);
+      const stillFiring = (mf.elapsed < mf.minDuration || isHeld) && kaiju.energy > 0.5 && !kaiju.activeBeam;
+      if (!stillFiring) {
+        kaiju.activeMechaFire = null;
+      } else {
+        const aimYaw = Math.atan2(world.aim.x - kaiju.x, world.aim.z - kaiju.z);
+        kaiju.yaw = MathUtil.turnTowards(kaiju.yaw, aimYaw, 6.2 * dt, 11, dt);
+        const drain = (ab.energyDrain ?? 11) * dt;
+        kaiju.energy = Math.max(0, kaiju.energy - drain);
+
+        mf.fireTimer -= dt;
+        if (mf.fireTimer <= 0) {
+          const isGuns = mf.mode === 'guns';
+          mf.fireTimer = isGuns ? 0.072 : 0.175;
+          const sIdx = mf.sideIdx % 2;
+          mf.sideIdx++;
+          mf.gunRecoil[sIdx] = 1.0;
+
+          const sinY = Math.sin(kaiju.yaw), cosY = Math.cos(kaiju.yaw);
+          const rX = cosY, rZ = -sinY;
+          const sideSign = sIdx === 0 ? -1 : 1;
+          const fallbackOrigin = isGuns
+            ? { x: kaiju.x + rX * (sideSign * 30) + sinY * 44, y: kaiju.y + 84, z: kaiju.z + rZ * (sideSign * 30) + cosY * 44 }
+            : { x: kaiju.x + rX * (sideSign * 26) + sinY * 14, y: kaiju.y + 118, z: kaiju.z + rZ * (sideSign * 26) + cosY * 14 };
+          const originArr = isGuns ? kaiju.handPositions : kaiju.podPositions;
+          const orig = (originArr && originArr[sIdx]) ? originArr[sIdx] : fallbackOrigin;
+
+          // Aim target along cursor clamped to range (with light realistic spread)
+          const maxR = ab.range ?? 640;
+          const adx = world.aim.x - orig.x;
+          const ady = Math.max(8, world.aim.y) - orig.y;
+          const adz = world.aim.z - orig.z;
+          const aLen = Math.hypot(adx, ady, adz) || 1;
+          let hitDist = Math.min(maxR, Math.max(85, aLen));
+          const ndx = adx / aLen, ndy = ady / aLen, ndz = adz / aLen;
+          if (world.city && typeof world.city.raycastBuildings === 'function') {
+            const rayT = world.city.raycastBuildings(orig.x, orig.y, orig.z, ndx, ndy, ndz, hitDist);
+            if (rayT > 18 && rayT < hitDist) hitDist = rayT;
+          }
+          const spread = isGuns ? 18 : 26;
+          const tx = orig.x + ndx * hitDist + (Math.random() - 0.5) * spread;
+          const ty = Math.max(6, orig.y + ndy * hitDist + (Math.random() - 0.5) * (spread * 0.6));
+          const tz = orig.z + ndz * hitDist + (Math.random() - 0.5) * spread;
+
+          if (!Array.isArray(kaiju.activeMechaProjectiles)) kaiju.activeMechaProjectiles = [];
+          if (kaiju.activeMechaProjectiles.length >= 42) kaiju.activeMechaProjectiles.shift();
+          kaiju.activeMechaProjectiles.push({
+            kind: isGuns ? 'bullet' : 'rocket',
+            sx: orig.x, sy: orig.y, sz: orig.z,
+            tx, ty, tz,
+            elapsed: 0,
+            flightDur: isGuns ? Math.max(0.08, Math.min(0.18, hitDist / 2600)) : Math.max(0.18, Math.min(0.42, hitDist / 1350)),
+            arcHeight: isGuns ? 0 : (18 + Math.random() * 26),
+            damage: isGuns ? ((ab.gunDps ?? 265) * 0.082) : (ab.rocketDamage ?? 145),
+            blastRadius: isGuns ? 34 : (ab.rocketRadius ?? 96)
+          });
+
+          if (world.vfx) {
+            world.vfx.addShake(isGuns ? 1.8 : 3.2, isGuns ? 0.07 : 0.12);
+            world.vfx.spawnParticle({
+              x: orig.x, y: orig.y, z: orig.z,
+              vx: ndx * 95 + (Math.random() - 0.5) * 35,
+              vy: 18 + Math.random() * 28,
+              vz: ndz * 95 + (Math.random() - 0.5) * 35,
+              size: isGuns ? 8 : 12, endSize: isGuns ? 2 : 24,
+              r: 1.0, g: isGuns ? 0.86 : 0.60, b: isGuns ? 0.34 : 0.18,
+              a: isGuns ? 0.92 : 0.72, emissive: 1.0, life: isGuns ? 0.12 : 0.24
+            });
+          }
+          if (world.sfx) {
+            if (isGuns && typeof world.sfx.playAutocannonShot === 'function') world.sfx.playAutocannonShot();
+            else if (!isGuns && typeof world.sfx.playRocketLaunch === 'function') world.sfx.playRocketLaunch();
+          }
+        }
+      }
+    }
+
+    // Update in-flight Mechagodzilla hand machine-gun tracers & shoulder rockets
+    if (Array.isArray(kaiju.activeMechaProjectiles) && kaiju.activeMechaProjectiles.length > 0) {
+      for (let i = kaiju.activeMechaProjectiles.length - 1; i >= 0; i--) {
+        const pr = kaiju.activeMechaProjectiles[i];
+        pr.elapsed += dt;
+        const u = Math.min(1, pr.elapsed / pr.flightDur);
+        if (pr.kind === 'rocket' && u < 1 && Math.random() < 0.72 && world.vfx) {
+          const rx = MathUtil.lerp(pr.sx, pr.tx, u);
+          const ry = MathUtil.lerp(pr.sy, pr.ty, u) + Math.sin(u * Math.PI) * pr.arcHeight;
+          const rz = MathUtil.lerp(pr.sz, pr.tz, u);
+          world.vfx.spawnParticle({
+            x: rx, y: ry, z: rz,
+            vx: (Math.random() - 0.5) * 20, vy: 12, vz: (Math.random() - 0.5) * 20,
+            size: 6, endSize: 16, r: 0.86, g: 0.84, b: 0.82, a: 0.44, emissive: 0.15, life: 0.34
+          });
+        }
+        if (u >= 1) {
+          if (pr.kind === 'rocket') {
+            if (world.city) {
+              world.city.damageInCone3D(pr.tx, Math.max(0, pr.ty - 24), pr.tz, 0, Math.PI, pr.blastRadius, 155, pr.damage, world.vfx);
+            }
+            if (world.military) {
+              world.military.destroyInRadius3D(pr.tx, pr.ty, pr.tz, pr.blastRadius + 14, 150, world);
+            }
+            if (world.vfx) {
+              world.vfx.spawnExplosion(pr.tx, Math.max(12, pr.ty), pr.tz, 0.92);
+              world.vfx.spawnShockwave(pr.tx, Math.max(8, pr.ty), pr.tz, pr.blastRadius * 0.95, 1.0, 0.56, 0.14, 0.30);
+            }
+          } else {
+            if (world.city) {
+              world.city.damageInCone3D(pr.tx, Math.max(0, pr.ty - 14), pr.tz, 0, Math.PI, pr.blastRadius, 95, pr.damage, world.vfx);
+            }
+            if (world.military) {
+              world.military.destroyInRadius3D(pr.tx, pr.ty, pr.tz, pr.blastRadius + 10, 85, world);
+            }
+            if (world.vfx) {
+              for (let sp = 0; sp < 3; sp++) {
+                world.vfx.spawnParticle({
+                  x: pr.tx + (Math.random() - 0.5) * 8,
+                  y: pr.ty + (Math.random() - 0.5) * 8,
+                  z: pr.tz + (Math.random() - 0.5) * 8,
+                  vx: (Math.random() - 0.5) * 140,
+                  vy: 45 + Math.random() * 95,
+                  vz: (Math.random() - 0.5) * 140,
+                  gravity: 220,
+                  size: 5.5, endSize: 1.0,
+                  r: 1.0, g: 0.78, b: 0.24, a: 0.94, emissive: 1.0, life: 0.22
+                });
+              }
+            }
+          }
+          kaiju.activeMechaProjectiles.splice(i, 1);
+        }
+      }
+    }
+
     if (kaiju.activeDorsalRays) {
       const dr = kaiju.activeDorsalRays;
       dr.elapsed += dt;
@@ -1634,6 +1793,37 @@ window.Kaiju3D.Abilities = (function () {
     const pushSolidCyl = renderer.pushCylinder ? renderer.pushCylinder.bind(renderer) : pushGlowCyl;
     const pushSolidSph = renderer.pushSphere ? renderer.pushSphere.bind(renderer) : pushGlowSph;
     const pushSolidWedge = renderer.pushWedge ? renderer.pushWedge.bind(renderer) : null;
+
+    // Mechagodzilla Click Assault: Hand Machine-Gun Tracer Streaks & Streaking Shoulder Pod Rockets!
+    if (Array.isArray(kaiju.activeMechaProjectiles) && kaiju.activeMechaProjectiles.length > 0) {
+      for (let i = 0; i < kaiju.activeMechaProjectiles.length; i++) {
+        const pr = kaiju.activeMechaProjectiles[i];
+        const u = Math.min(1, pr.elapsed / pr.flightDur);
+        if (pr.kind === 'bullet') {
+          const t0 = Math.max(0, u - 0.34);
+          const t1 = Math.min(1, u + 0.08);
+          const ax = MathUtil.lerp(pr.sx, pr.tx, t0), ay = MathUtil.lerp(pr.sy, pr.ty, t0), az = MathUtil.lerp(pr.sz, pr.tz, t0);
+          const bx = MathUtil.lerp(pr.sx, pr.tx, t1), by = MathUtil.lerp(pr.sy, pr.ty, t1), bz = MathUtil.lerp(pr.sz, pr.tz, t1);
+          const bdx = bx - ax, bdy = by - ay, bdz = bz - az;
+          const bLen = Math.hypot(bdx, bdy, bdz) || 1;
+          const bYaw = Math.atan2(bdx, bdz), bPitch = Math.atan2(Math.hypot(bdx, bdz), bdy);
+          pushSolidCyl((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5, bYaw, bPitch, 0, 2.5, bLen, 2.5, 1.0, 0.96, 0.58, 1.0, 1.0);
+          pushGlowCyl((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5, bYaw, bPitch, 0, 6.2, bLen * 1.05, 6.2, 1.0, 0.58, 0.12, 0.58, 2.0);
+        } else {
+          const rx = MathUtil.lerp(pr.sx, pr.tx, u);
+          const ry = MathUtil.lerp(pr.sy, pr.ty, u) + Math.sin(u * Math.PI) * pr.arcHeight;
+          const rz = MathUtil.lerp(pr.sz, pr.tz, u);
+          const nu = Math.min(1, u + 0.06);
+          const nx = MathUtil.lerp(pr.sx, pr.tx, nu);
+          const ny = MathUtil.lerp(pr.sy, pr.ty, nu) + Math.sin(nu * Math.PI) * pr.arcHeight;
+          const nz = MathUtil.lerp(pr.sz, pr.tz, nu);
+          const mdx = nx - rx, mdy = ny - ry, mdz = nz - rz;
+          const mYaw = Math.atan2(mdx, mdz), mPitch = Math.atan2(Math.hypot(mdx, mdz), mdy);
+          pushSolidCyl(rx, ry, rz, mYaw, mPitch, 0, 3.8, 18, 3.8, 0.88, 0.91, 0.96, 1.0, 0.38);
+          pushGlowSph(rx - mdx * 0.35, ry - mdy * 0.35, rz - mdz * 0.35, 7.2, 7.2, 7.2, 1.0, 0.56, 0.12, 0.94, 2.0);
+        }
+      }
+    }
 
     // Burning Godzilla Zero-Energy Meltdown: Colossal Omnidirectional Radiating Nuclear Pulse Explosion!
     if (kaiju.activeMeltdownPulse) {

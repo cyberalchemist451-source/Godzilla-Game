@@ -111,23 +111,20 @@ window.Kaiju3D = window.Kaiju3D || {};
         glowRgb: [1.0, 0.58, 0.16]
       },
       melee: {
-        kind: 'melee',
+        kind: 'mechaAssault',
         key: 'Left Click',
-        id: 'titanium-gauntlet',
-        name: 'Maser Blade Smash',
-        description: 'Extend Kiryu’s energized wrist blade and drive hydraulic titanium gauntlets straight into targets.',
-        cooldown: 0.72,
-        energyCost: 10,
-        animDuration: 0.42,
-        windUpRatio: 0.34,
-        arcRadians: 1.38,
-        range: 195,
-        verticalReach: 115,
-        damage: 170,
-        lungeSpeed: 100,
-        clawMarks: 3,
-        shake: 6.8,
-        glowRgb: [0.42, 0.88, 1.0]
+        id: 'alternating-arsenal',
+        name: 'Hand Guns / Rockets',
+        description: 'Hold Left Click for continuous Twin Hand Machine Guns or Shoulder Pod Rockets — alternates weapon with each click!',
+        cooldown: 0.16,
+        energyCost: 4,
+        energyDrain: 11,
+        range: 640,
+        gunDps: 265,
+        rocketDamage: 145,
+        rocketRadius: 96,
+        shake: 3.4,
+        glowRgb: [1.0, 0.72, 0.22]
       },
       roar: {
         kind: 'roar',
@@ -150,9 +147,14 @@ window.Kaiju3D = window.Kaiju3D || {};
       const beamRatio = kaiju.beamChargeRatio || 0;
       const beamFiring = Boolean(kaiju.beamFiring);
       const beamRecovering = Boolean(kaiju.beamReleaseTimer > 0 && !kaiju.activeBeam);
-      const salvoAmt = kaiju.activeWeaponsSalvo
-        ? Math.sin(Math.min(1, kaiju.activeWeaponsSalvo.elapsed / kaiju.activeWeaponsSalvo.duration) * Math.PI)
-        : 0;
+      const salvoAmt = Math.max(
+        kaiju.activeWeaponsSalvo
+          ? Math.sin(Math.min(1, kaiju.activeWeaponsSalvo.elapsed / kaiju.activeWeaponsSalvo.duration) * Math.PI)
+          : 0,
+        (kaiju.activeMechaFire && kaiju.activeMechaFire.mode === 'rockets') ? 0.92 : 0
+      );
+      const firingGuns = Boolean(kaiju.activeMechaFire && kaiju.activeMechaFire.mode === 'guns');
+      const firingRockets = Boolean(kaiju.activeMechaFire && kaiju.activeMechaFire.mode === 'rockets');
       const hatchOpen = (beamFiring || salvoAmt > 0.15)
         ? 1.0
         : beamRecovering
@@ -373,10 +375,15 @@ window.Kaiju3D = window.Kaiju3D || {};
         renderer.pushWedge(px - sinY * (2.2 * S), py + 3.2 * SY, pz - cosY * (2.2 * S),
           bodyYaw, -0.35 + walkPitch, -side * 0.14, 7.2 * S, 6.5 * SY, 14.0 * S, KIRYU_BL[0] * 1.15, KIRYU_BL[1] * 1.15, KIRYU_BL[2] * 1.15, 1, 0.05);
         // Forward rocket launcher tubes & chrome barrel tips
-        renderer.pushCylinder(px + sinY * (7.6 * S), py + 0.6 * SY, pz + cosY * (7.6 * S), bodyYaw, Math.PI * 0.5 + walkPitch, 0,
+        const podIdx = side < 0 ? 0 : 1;
+        const podKick = firingRockets && kaiju.activeMechaFire.gunRecoil ? (kaiju.activeMechaFire.gunRecoil[podIdx] || 0) : 0;
+        renderer.pushCylinder(px + sinY * ((7.6 - podKick * 1.6) * S), py + 0.6 * SY, pz + cosY * ((7.6 - podKick * 1.6) * S), bodyYaw, Math.PI * 0.5 + walkPitch, 0,
           3.4 * S, 5.2 * S, 3.4 * S, GUNMETAL[0], GUNMETAL[1], GUNMETAL[2], 1, 0);
-        renderer.pushCylinder(px + sinY * (9.5 * S), py + 0.6 * SY, pz + cosY * (9.5 * S), bodyYaw, Math.PI * 0.5 + walkPitch, 0,
-          2.2 * S, 2.2 * S, 2.2 * S, 1.0, 0.52, 0.16, 1, 0.2 + salvoAmt * 0.8);
+        renderer.pushCylinder(px + sinY * ((9.5 - podKick * 1.6) * S), py + 0.6 * SY, pz + cosY * ((9.5 - podKick * 1.6) * S), bodyYaw, Math.PI * 0.5 + walkPitch, 0,
+          2.2 * S, 2.2 * S, 2.2 * S, 1.0, 0.52 + podKick * 0.42, 0.16, 1, 0.2 + salvoAmt * 0.8);
+        if (podKick > 0.15 && renderer.pushGlowSphere) {
+          renderer.pushGlowSphere(px + sinY * (10.8 * S), py + 0.6 * SY, pz + cosY * (10.8 * S), 8.5 * S * podKick, 8.5 * S * podKick, 8.5 * S * podKick, 1.0, 0.64, 0.16, 0.82 * podKick, 2.0);
+        }
 
         // Twin angled cobalt-framed Kiryu Jetpack Booster Bells with roaring blue-gold afterburner plumes!
         const bx = bodyX + uOffX + rightX * (side * 8.4 * S) - sinY * (12.2 * S);
@@ -442,11 +449,18 @@ window.Kaiju3D = window.Kaiju3D || {};
       // =========================================================================
       if (!kaiju.handPositions) kaiju.handPositions = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
       for (const side of SIDE_PAIR) {
+        const armIdx = side < 0 ? 0 : 1;
+        const gunKick = firingGuns && kaiju.activeMechaFire.gunRecoil ? (kaiju.activeMechaFire.gunRecoil[armIdx] || 0) : 0;
         let armExt = -side * stride * 0.25 * groundWalk - jetDash * 0.35;
         let armRaise = roarAmt * 7.5 + hatchOpen * 5.0 + flyAmt * 2.5;
         let armSwing = side * (roarAmt * 0.42 + hatchOpen * 0.58 + jetDash * 0.45);
         let bladeOut = 0;
-        if (kaiju.clawTimer > 0 && kaiju.clawSide === side) {
+        if (firingGuns) {
+          // Level both Twin Wrist/Hand Machine Guns straight at the target with rapid recoil kick!
+          armExt = 0.78 - gunKick * 0.36;
+          armRaise = 6.2 + gunKick * 1.4;
+          armSwing = -side * 0.08;
+        } else if (kaiju.clawTimer > 0 && kaiju.clawSide === side) {
           const p = Math.max(0, Math.min(1, 1 - kaiju.clawTimer / (kaiju.clawDuration || 0.42)));
           armExt = p < 0.34 ? -0.8 * (p / 0.34) : 1.78 * Math.sin(((p - 0.34) / 0.66) * Math.PI);
           armRaise += p < 0.34 ? 8.0 : 2.0;
@@ -487,7 +501,11 @@ window.Kaiju3D = window.Kaiju3D || {};
         const mMidY = (ey + hyA) * 0.5 + 1.2 * SY;
         const mMidZ = (ez + hzA) * 0.5 + aRightZ * (side * 3.0 * S);
         renderer.pushCylinder(mMidX, mMidY, mMidZ, ay, Math.PI * 0.5, 0, 3.2 * S, 10.6 * S, 3.0 * S, KIRYU_BL[0], KIRYU_BL[1], KIRYU_BL[2], 1, 0.05);
-        renderer.pushCylinder(mMidX + aSin * (5.6 * S), mMidY, mMidZ + aCos * (5.6 * S), ay, Math.PI * 0.5, 0, 1.8 * S, 3.6 * S, 1.8 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.1 + salvoAmt * 0.7);
+        renderer.pushCylinder(mMidX + aSin * (5.6 * S), mMidY, mMidZ + aCos * (5.6 * S), ay, Math.PI * 0.5, 0, 1.8 * S, 3.6 * S, 1.8 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.1 + salvoAmt * 0.7 + (firingGuns ? 0.85 : 0));
+        // Blazing rotary machine gun muzzle flash right at hand/wrist barrels when firing!
+        if (firingGuns && gunKick > 0.15 && renderer.pushGlowSphere) {
+          renderer.pushGlowSphere(hxA + aSin * (4.2 * S), hyA + 0.5 * SY, hzA + aCos * (4.2 * S), 7.8 * S * gunKick, 7.8 * S * gunKick, 7.8 * S * gunKick, 1.0, 0.84, 0.32, 0.90 * gunKick, 2.0);
+        }
 
         // Retractable glowing energy Wrist Blade (Kiryu Type-3 Maser Blade!) flashing out on melee smash
         if (bladeOut > 0.08) {
