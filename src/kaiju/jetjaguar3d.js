@@ -38,7 +38,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       weightClass: 'heavy',
       speed: 68,
       sprintSpeedMultiplier: 1.82,
-      sprintCadenceMultiplier: 1.55,
+      sprintCadenceMultiplier: 1.76,
       sprintStompDpsMultiplier: 3.4,
       ramImpactDamage: 195,
       ramImpactCooldown: 0.30,
@@ -116,7 +116,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         range: 205,
         verticalReach: 135,
         damage: 175,
-        lungeSpeed: 112,
+        lungeSpeed: 52,
         clawMarks: 2,
         shake: 6.4,
         glowRgb: [0.34, 0.88, 1.0]
@@ -178,52 +178,98 @@ window.Kaiju3D = window.Kaiju3D || {};
       const beamRecovering = Boolean(kaiju.beamReleaseTimer > 0 && !kaiju.activeBeam);
       const beamGather = (beamRatio > 0.005 && !beamFiring && !beamRecovering) ? Math.sin(Math.min(1, beamRatio / 0.72) * Math.PI) : 0;
       const beamBrace = beamFiring ? 1.0 : beamRecovering ? beamRatio : (beamRatio > 0.56 ? Math.min(1, (beamRatio - 0.56) / 0.38) : 0);
+      const bm = Math.max(beamGather * 0.85, beamBrace);
 
       // Melee 4-move Martial Arts Combo state
       const meleeActive = Boolean(!ss && kaiju.clawTimer > 0);
       const meleeP = meleeActive ? Math.max(0, Math.min(1, 1 - kaiju.clawTimer / (kaiju.clawDuration || 0.48))) : 0;
       const mStyle = meleeActive ? (kaiju.activeMeleeStyle || 'punchRight') : null;
+      const isKickAttack = meleeActive && (mStyle === 'kickSide' || mStyle === 'kickSpin');
+      const isPunchAttack = meleeActive && (mStyle === 'punchRight' || mStyle === 'punchLeftUpper');
       const meleeWave = meleeActive ? Math.pow(Math.sin(meleeP * Math.PI), 0.60) : 0;
-      const spinKickJump = (mStyle === 'kickSpin') ? Math.sin(meleeP * Math.PI) * 16.0 * JSY : 0;
+      // Smoothly chamber into kicks and blend back cleanly into walk stride
+      const kickEnv = isKickAttack
+        ? (meleeP < 0.22 ? (meleeP / 0.22) * (meleeP / 0.22) * (3 - 2 * (meleeP / 0.22))
+          : meleeP > 0.76 ? Math.max(0, (1 - meleeP) / 0.24) * Math.max(0, (1 - meleeP) / 0.24) * (3 - 2 * Math.max(0, (1 - meleeP) / 0.24))
+          : 1.0)
+        : 0;
+      const spinKickJump = (mStyle === 'kickSpin') ? Math.sin(meleeP * Math.PI) * 18.5 * JSY : 0;
       const spinKickYaw = (mStyle === 'kickSpin') ? (meleeP * Math.PI * 2.0) : 0;
 
       const flyBlend = Math.min(1, kaiju.y / 38) * (1 - ssBlend);
       const grounded = 1 - Math.min(1, kaiju.y / 38);
-      const walkInt = (kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0)) * grounded * (1 - ssBlend) * (1 - meleeWave * 0.7);
+      const rawWalkInt = (kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0)) * grounded * (1 - ssBlend);
       const rawStride = Math.sin(kaiju.walkPhase);
       const swingVel = Math.cos(kaiju.walkPhase);
-      const stride = rawStride * walkInt;
-      const sprintInt = (kaiju.sprintIntensity || 0) * grounded * (1 - ssBlend);
+      const sprintInt = (kaiju.sprintIntensity || 0) * grounded * (1 - ssBlend) * (1 - bm * 0.9);
 
-      const lateralSway = -stride * 2.8 * JS * (1 - beamBrace * 0.6 - flyBlend * 0.8);
-      const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 1.5 - 0.2) * walkInt - sprintInt * 0.8) * JS
-        + spinKickJump
+      // Keep full walking/running gait through punches; smoothly transition out of walk during airborne/planted kicks
+      const legWalkInt = mStyle === 'kickSpin'
+        ? rawWalkInt * (1 - kickEnv * 0.85)
+        : mStyle === 'kickSide'
+          ? rawWalkInt * (1 - kickEnv * 0.62)
+          : rawWalkInt;
+      const stride = rawStride * legWalkInt;
+
+      // Moving side kick gets an athletic skip-hop arc so the plant leg never glides stiffly over the street
+      const sideKickHop = (mStyle === 'kickSide') ? Math.sin(meleeP * Math.PI) * rawWalkInt * 9.0 * JSY : 0;
+
+      // Stationary beam firing drops into a heroic wide-planted stance; walking keeps dynamic locomotion
+      const beamPlant = bm * Math.max(0, 1 - rawWalkInt * 1.35) * grounded * (1 - ssBlend) * (1 - flyBlend);
+
+      // Stationary punches take a grounded karate step forward instead of sliding flat-footed on lunge impulse
+      const stationaryPunchStep = isPunchAttack ? meleeWave * Math.max(0, 1 - rawWalkInt * 2.5) * grounded * (1 - flyBlend) : 0;
+
+      // Project actual XZ ground velocity onto kaiju-local forward/lateral axes so legs match travel direction when strafing/attacking
+      const kSin = Math.sin(kaiju.yaw), kCos = Math.cos(kaiju.yaw);
+      const kRightX = kCos, kRightZ = -kSin;
+      const speed2d = Math.hypot(kaiju.vx, kaiju.vz);
+      let velF = 1, velL = 0;
+      if (speed2d > 6) {
+        const invSpd = 1 / speed2d;
+        const dirX = kaiju.vx * invSpd, dirZ = kaiju.vz * invSpd;
+        velF = dirX * kSin + dirZ * kCos;
+        velL = dirX * kRightX + dirZ * kRightZ;
+      }
+
+      const lateralSway = -stride * (2.6 + sprintInt * 1.1) * JS * (1 - beamPlant * 0.8 - flyBlend * 0.85);
+      const walkBounce = ((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 1.5 - 0.2) * legWalkInt;
+      const sprintBound = (Math.pow(1 - Math.abs(rawStride), 0.85) * 6.8 - 2.4) * sprintInt * (legWalkInt > 0.1 ? 1 : 0);
+      const verticalHeave = (walkBounce + sprintBound - beamPlant * 3.4 - stationaryPunchStep * 2.0) * JSY
+        + spinKickJump + sideKickHop
         - (ssLanded ? 16.5 * JSY * ssBlend : 0);
-      const basePitch = 0.04 * walkInt + sprintInt * 0.16 + beamBrace * 0.08 + flyBlend * 1.24 - heroPoseBlend * 0.08;
+      const basePitch = 0.04 * legWalkInt + sprintInt * 0.28 + bm * 0.10 + flyBlend * 1.24 - heroPoseBlend * 0.08 + stationaryPunchStep * 0.08;
       const somersaultPitch = ss ? (ssLanded ? 0.56 * ssBlend : ssFlightU * Math.PI * 2.18) : 0;
       const kickSideTilt = (mStyle === 'kickSide') ? (-0.34 * meleeWave) : 0;
       const bodyPitch = ss ? somersaultPitch : basePitch;
-      const bodyRoll = (stride * 0.04 * (1 - flyBlend) + kickSideTilt);
-      const twistYaw = (mStyle === 'punchRight') ? (-0.42 * meleeWave)
-        : (mStyle === 'punchLeftUpper') ? (0.44 * meleeWave)
-        : (mStyle === 'kickSide') ? (-0.75 * meleeWave)
-        : (mStyle === 'kickSpin') ? spinKickYaw
-        : (-stride * 0.06 * (1 - flyBlend));
+      const bodyRoll = (stride * (0.04 + sprintInt * 0.05) * (1 - flyBlend) * (1 - beamPlant) + kickSideTilt);
 
-      const bodyYaw = kaiju.yaw + twistYaw;
-      const kSin = Math.sin(kaiju.yaw), kCos = Math.cos(kaiju.yaw);
-      const kRightX = kCos, kRightZ = -kSin;
+      // Separate pelvic/leg orientation from upper-torso punch & sprint twist so feet track the ground cleanly!
+      const legTwistYaw = (mStyle === 'kickSide') ? (-0.72 * kickEnv * (1 - rawWalkInt * 0.35))
+        : (mStyle === 'kickSpin') ? spinKickYaw
+        : (-stride * (0.05 + sprintInt * 0.06) * (1 - flyBlend) * (1 - beamPlant));
+      const upperTwistYaw = (mStyle === 'punchRight') ? (-0.46 * meleeWave)
+        : (mStyle === 'punchLeftUpper') ? (0.46 * meleeWave)
+        : (mStyle === 'kickSide') ? (-0.18 * meleeWave)
+        : (sprintInt * stride * 0.16 * (1 - flyBlend) * (1 - bm));
+
+      const bodyYaw = kaiju.yaw + legTwistYaw;
+      const upperYaw = bodyYaw + upperTwistYaw;
+      const headYaw = bodyYaw + upperTwistYaw * 0.35;
       const bodyX = kaiju.x + kRightX * lateralSway;
       const bodyZ = kaiju.z + kRightZ * lateralSway;
       const baseY = kaiju.y + verticalHeave;
 
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
       const rightX = cosY, rightZ = -sinY;
+      const uSinY = Math.sin(headYaw), uCosY = Math.cos(headYaw);
+      const uRightX = uCosY, uRightZ = -uSinY;
 
       // Body-local (fwd, up, lat) -> 3D world around pelvic hip pivot (rotates seamlessly for flight, 360 somersault & kicks!)
       const pivotY = baseY + (34.0 + flyBlend * 6.0) * JSY;
       const cp = Math.cos(bodyPitch), sp = Math.sin(bodyPitch);
       const cr = Math.cos(bodyRoll), sr = Math.sin(bodyRoll);
+      const cUp = Math.cos(upperTwistYaw), sUp = Math.sin(upperTwistYaw);
 
       const bpX = (f, u, l) => {
         const lr = l * cr - u * sr;
@@ -241,6 +287,10 @@ window.Kaiju3D = window.Kaiju3D || {};
         const fp = f * cp + ur * sp;
         return bodyZ + cosY * fp + rightZ * lr;
       };
+      // Upper-torso local coordinates twist cleanly above waist without twisting planted/walking legs
+      const upX = (f, u, l) => bpX(f * cUp - l * sUp, u, l * cUp + f * sUp);
+      const upY = (f, u, l) => bpY(f * cUp - l * sUp, u, l * cUp + f * sUp);
+      const upZ = (f, u, l) => bpZ(f * cUp - l * sUp, u, l * cUp + f * sUp);
 
       const shadowScale = Math.max(0.22, (1 - kaiju.y / 380) * shrinkScale);
       renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 44 * S * shadowScale, 0.3, 44 * S * shadowScale, 0.03, 0.04, 0.06, 0.42, 0);
@@ -255,24 +305,62 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // 1. Sleek Silver-armored Legs + Red Superhero Boots (martial-arts kicks, flight tuck, somersault tuck, landing crouch)
-      const leftSwingFrac = Math.pow(Math.max(0, swingVel), 0.78) * walkInt;
-      const rightSwingFrac = Math.pow(Math.max(0, -swingVel), 0.78) * walkInt;
+      // 1. Sleek Silver-armored Legs + Ribbed Cobalt Boots (athletic sprinter drive, grounded melee integration, wide beam plant, flight & somersault)
+      const leftSwingFrac = Math.pow(Math.max(0, swingVel), 0.78) * legWalkInt;
+      const rightSwingFrac = Math.pow(Math.max(0, -swingVel), 0.78) * legWalkInt;
+      const leadPunchSide = mStyle === 'punchRight' ? -1 : 1; // Step opposite lead foot forward into cross/uppercut
 
       for (const side of SIDE_PAIR) {
         const lStride = side === -1 ? stride : -stride;
+        const legSwingVel = side === -1 ? swingVel : -swingVel;
         const swingFrac = side === -1 ? leftSwingFrac : rightSwingFrac;
         const hipL = side * (8.4 - flyBlend * 1.4) * JS;
         const hipU = 0.0 * JSY;
         const hipF = 0.0 * JS;
 
-        let kneeF = (1.6 + lStride * 5.2) * JS;
-        let kneeU = (-15.5 + swingFrac * 5.5) * JSY;
-        let kneeL = hipL + side * 0.4 * JS;
+        // Athletic walking & Shift sprinting leg kinematics projected along actual travel vector (velF, velL)
+        const kneeReach = 6.8 + sprintInt * 8.2;
+        const ankleReach = 8.8 + sprintInt * 9.8;
+        const strafeKneeReach = 4.6 + sprintInt * 4.5;
+        const strafeAnkleReach = 6.8 + sprintInt * 6.0;
+        const trailTuck = Math.max(0, -lStride) * (0.42 + 0.58 * Math.max(0, legSwingVel)) * sprintInt * (legWalkInt > 0.1 ? 1 : 0);
 
-        let ankleF = (-0.4 + lStride * 6.4) * JS;
-        let ankleU = (-30.0 + swingFrac * 6.0) * JSY;
-        let ankleL = hipL;
+        let kneeF = (1.6 + sprintInt * 2.4 + lStride * kneeReach * velF) * JS;
+        let kneeU = (-15.5 + swingFrac * (5.6 + sprintInt * 8.6)) * JSY;
+        let kneeL = hipL + (side * 0.4 + lStride * strafeKneeReach * velL) * JS;
+
+        let ankleF = (-0.4 + lStride * ankleReach * velF - trailTuck * 7.2 * velF) * JS;
+        let ankleU = (-30.0 + swingFrac * (6.0 + sprintInt * 9.4) + trailTuck * 10.5) * JSY;
+        let ankleL = hipL + (lStride * strafeAnkleReach * velL - trailTuck * 3.5 * velL) * JS;
+        let footYawOffset = 0;
+
+        // Grounded karate step forward when throwing punches from a standstill
+        if (stationaryPunchStep > 0.02) {
+          const stepSign = side === leadPunchSide ? 1 : -1;
+          kneeF += stepSign * 6.5 * JS * stationaryPunchStep;
+          kneeU += 1.4 * JSY * stationaryPunchStep;
+          ankleF += stepSign * 8.2 * JS * stationaryPunchStep;
+          ankleU += 2.0 * JSY * stationaryPunchStep;
+        }
+
+        // Dramatic wide, planted beam-firing stance when stationary ("arms facing forward, legs spread and planted unless walking")
+        if (beamPlant > 0.02) {
+          const staggerF = side === -1 ? 3.2 : -2.6;
+          const beamKneeF = (5.4 + staggerF * 0.55) * JS;
+          const beamKneeU = -12.6 * JSY;
+          const beamKneeL = side * 13.8 * JS;
+          const beamAnkleF = staggerF * JS;
+          const beamAnkleU = -26.6 * JSY; // offsets -3.4 heave so hero boots stay locked flat on the ground
+          const beamAnkleL = side * 15.0 * JS;
+
+          kneeF = kneeF * (1 - beamPlant) + beamKneeF * beamPlant;
+          kneeU = kneeU * (1 - beamPlant) + beamKneeU * beamPlant;
+          kneeL = kneeL * (1 - beamPlant) + beamKneeL * beamPlant;
+          ankleF = ankleF * (1 - beamPlant) + beamAnkleF * beamPlant;
+          ankleU = ankleU * (1 - beamPlant) + beamAnkleU * beamPlant;
+          ankleL = ankleL * (1 - beamPlant) + beamAnkleL * beamPlant;
+          footYawOffset = side * 0.22 * beamPlant;
+        }
 
         if (flyBlend > 0.05) {
           // Streamlined straight superhero rocket legs in flight
@@ -301,23 +389,43 @@ window.Kaiju3D = window.Kaiju3D || {};
               ankleF = -16.5 * JS; ankleU = -16.8 * JSY;
             }
           }
-        } else if (mStyle === 'kickSide' && side === 1) {
-          // Snappy martial-arts side kick high right toward cursor!
+        } else if (mStyle === 'kickSide') {
+          if (side === 1) {
+            // Chamber knee first, then snap side kick high toward cursor, then smoothly blend back into walk stride
+            const k = meleeWave;
+            const c = kickEnv;
+            kneeF = kneeF * (1 - c) + (11.5 * JS) * c;
+            kneeU = kneeU * (1 - c) + (5.5 * JSY) * c;
+            kneeL = kneeL * (1 - c) + (hipL + 2.5 * JS) * c;
+            ankleF = ankleF * (1 - k) + (24.5 * JS) * k;
+            ankleU = ankleU * (1 - k) + (9.5 * JSY) * k;
+            ankleL = ankleL * (1 - k) + (hipL + 4.0 * JS) * k;
+          } else {
+            // Support leg: grounded braced pivot when still, or dynamic bent hop-tuck when moving into the kick
+            const c = kickEnv;
+            const moveKick = c * rawWalkInt;
+            kneeF = kneeF * (1 - moveKick * 0.45) + 4.2 * JS * c;
+            kneeU += 4.5 * JSY * moveKick;
+            ankleU += 5.5 * JSY * moveKick;
+            footYawOffset = -0.35 * c * (1 - rawWalkInt * 0.5);
+          }
+        } else if (mStyle === 'kickSpin') {
           const k = meleeWave;
-          kneeF = kneeF * (1 - k) + (11.0 * JS) * k;
-          kneeU = kneeU * (1 - k) + (5.5 * JSY) * k;
-          kneeL = hipL + 2.5 * JS * k;
-          ankleF = ankleF * (1 - k) + (24.5 * JS) * k;
-          ankleU = ankleU * (1 - k) + (9.5 * JSY) * k;
-          ankleL = hipL + 4.0 * JS * k;
-        } else if (mStyle === 'kickSpin' && side === 1) {
-          // Spinning jumping roundhouse kick!
-          const k = meleeWave;
-          kneeF = kneeF * (1 - k) + (10.5 * JS) * k;
-          kneeU = kneeU * (1 - k) + (4.0 * JSY) * k;
-          ankleF = ankleF * (1 - k) + (23.0 * JS) * k;
-          ankleU = ankleU * (1 - k) + (6.5 * JSY) * k;
-          ankleL = hipL + 5.5 * JS * k;
+          const c = kickEnv;
+          if (side === 1) {
+            // Spinning jumping roundhouse kick!
+            kneeF = kneeF * (1 - c) + (10.5 * JS) * c;
+            kneeU = kneeU * (1 - c) + (4.0 * JSY) * c;
+            ankleF = ankleF * (1 - k) + (23.0 * JS) * k;
+            ankleU = ankleU * (1 - k) + (6.5 * JSY) * k;
+            ankleL = ankleL * (1 - k) + (hipL + 5.5 * JS) * k;
+          } else {
+            // Airborne chambered jump leg so he launches cleanly off the ground without skating
+            kneeF = kneeF * (1 - c) + (8.5 * JS) * c;
+            kneeU = kneeU * (1 - c) + (-9.5 * JSY) * c;
+            ankleF = ankleF * (1 - c) + (-3.5 * JS) * c;
+            ankleU = ankleU * (1 - c) + (-21.5 * JSY) * c;
+          }
         }
 
         const hx = bpX(hipF, hipU, hipL), hy = bpY(hipF, hipU, hipL), hz = bpZ(hipF, hipU, hipL);
@@ -350,14 +458,15 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
 
         // Silver hero shoe with cobalt-blue front instep wedge & silver/grey sole
+        const footYaw = bodyYaw + footYawOffset;
         const footF = ankleF + (mStyle && side === 1 && (mStyle === 'kickSide' || mStyle === 'kickSpin') ? 2.5 * JS * meleeWave : 3.2 * JS * (1 - flyBlend));
         const footU = ankleU - 2.0 * JSY * (1 - flyBlend * 0.6);
         const fx = bpX(footF, footU, ankleL), fy = bpY(footF, footU, ankleL), fz = bpZ(footF, footU, ankleL);
-        renderer.pushSphere(fx, fy, fz, 8.4 * JS, 5.0 * JSY, 13.0 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+        renderer.pushSphere(fx, fy, fz, 8.4 * JS, 5.0 * JSY, 13.0 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, footYaw, bodyPitch, bodyRoll);
         renderer.pushWedge(bpX(footF + 1.4 * JS, footU + 1.8 * JSY, ankleL), bpY(footF + 1.4 * JS, footU + 1.8 * JSY, ankleL), bpZ(footF + 1.4 * JS, footU + 1.8 * JSY, ankleL),
-          bodyYaw, 0.55 + bodyPitch, bodyRoll, 4.4 * JS, 5.2 * JSY, 4.6 * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0);
+          footYaw, 0.55 + bodyPitch, bodyRoll, 4.4 * JS, 5.2 * JSY, 4.6 * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0);
         renderer.pushSphere(bpX(footF, footU - 1.2 * JSY, ankleL), bpY(footF, footU - 1.2 * JSY, ankleL), bpZ(footF, footU - 1.2 * JSY, ankleL),
-          8.6 * JS, 2.0 * JSY, 13.2 * JS, SOLE_R, SOLE_G, SOLE_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+          8.6 * JS, 2.0 * JSY, 13.2 * JS, SOLE_R, SOLE_G, SOLE_B, 1, 0, footYaw, bodyPitch, bodyRoll);
       }
 
       // 2. Authentic 1973 Torso: Golden-Yellow V-Trunks, Red Ribbed Waist Coils + Hip Flaps, Silver Wing Buckle, Silver Mid-Chest & Red Chest Bib!
@@ -371,19 +480,19 @@ window.Kaiju3D = window.Kaiju3D || {};
           (18.6 - wr * 0.4) * JS, 3.0 * JSY, (16.8 - wr * 0.3) * JS, RED_R, RED_G, RED_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
       }
       // Golden center solar-plexus panel + silver winged V-buckle at front of waist
-      renderer.pushSphere(bpX(4.8 * JS, 11.4 * JSY, 0), bpY(4.8 * JS, 11.4 * JSY, 0), bpZ(4.8 * JS, 11.4 * JSY, 0),
-        10.2 * JS, 8.2 * JSY, 10.6 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+      renderer.pushSphere(upX(4.8 * JS, 11.4 * JSY, 0), upY(4.8 * JS, 11.4 * JSY, 0), upZ(4.8 * JS, 11.4 * JSY, 0),
+        10.2 * JS, 8.2 * JSY, 10.6 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, upperYaw, bodyPitch, bodyRoll);
       renderer.pushWedge(bpX(9.4 * JS, 7.6 * JSY, 0), bpY(9.4 * JS, 7.6 * JSY, 0), bpZ(9.4 * JS, 7.6 * JSY, 0),
         bodyYaw, 0.28 + bodyPitch, bodyRoll, 6.2 * JS, 4.4 * JSY, 2.2 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
 
-      // Sleek silver chest armor + bold crimson-red upper chest bib dipping into sternum point
-      renderer.pushHiSphere(bpX(1.0 * JS, 18.8 * JSY, 0), bpY(1.0 * JS, 18.8 * JSY, 0), bpZ(1.0 * JS, 18.8 * JSY, 0),
-        22.2 * JS, 13.8 * JSY, 18.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
-      renderer.pushHiSphere(bpX(1.0 * JS, 24.4 * JSY, 0), bpY(1.0 * JS, 24.4 * JSY, 0), bpZ(1.0 * JS, 24.4 * JSY, 0),
-        23.0 * JS, 10.2 * JSY, 19.2 * JS, RED_R, RED_G, RED_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+      // Sleek silver chest armor + bold crimson-red upper chest bib dipping into sternum point (twists with upper body)
+      renderer.pushHiSphere(upX(1.0 * JS, 18.8 * JSY, 0), upY(1.0 * JS, 18.8 * JSY, 0), upZ(1.0 * JS, 18.8 * JSY, 0),
+        22.2 * JS, 13.8 * JSY, 18.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, upperYaw, bodyPitch, bodyRoll);
+      renderer.pushHiSphere(upX(1.0 * JS, 24.4 * JSY, 0), upY(1.0 * JS, 24.4 * JSY, 0), upZ(1.0 * JS, 24.4 * JSY, 0),
+        23.0 * JS, 10.2 * JSY, 19.2 * JS, RED_R, RED_G, RED_B, 1, 0, upperYaw, bodyPitch, bodyRoll);
       // Central scalloped red chest-bib diamond point dropping seamlessly from upper red yoke over silver sternum
-      renderer.pushWedge(bpX(9.6 * JS, 23.2 * JSY, 0), bpY(9.6 * JS, 23.2 * JSY, 0), bpZ(9.6 * JS, 23.2 * JSY, 0),
-        bodyYaw, Math.PI + bodyPitch, bodyRoll, 7.2 * JS, 5.4 * JSY, 2.8 * JS, RED_R, RED_G, RED_B, 1, 0);
+      renderer.pushWedge(upX(9.6 * JS, 23.2 * JSY, 0), upY(9.6 * JS, 23.2 * JSY, 0), upZ(9.6 * JS, 23.2 * JSY, 0),
+        upperYaw, Math.PI + bodyPitch, bodyRoll, 7.2 * JS, 5.4 * JSY, 2.8 * JS, RED_R, RED_G, RED_B, 1, 0);
 
       for (const side of SIDE_PAIR) {
         // Tapered red hip side-plates flanking golden V-trunks
@@ -391,17 +500,21 @@ window.Kaiju3D = window.Kaiju3D || {};
           bodyYaw, Math.PI + bodyPitch, bodyRoll + side * 0.14, 4.6 * JS, 10.5 * JSY, 9.6 * JS, RED_R, RED_G, RED_B, 1, 0);
       }
 
-      // 3. Articulated Hero Arms & Red Gauntlets (Flight Stretch / 4-Move Martial Combo / Wrist Beams / Somersault Punch / Salute!)
+      // 3. Articulated Hero Arms & Gauntlets (Athletic Sprinter Pump / Flight Stretch / 4-Move Martial Combo / Forward Twin-Wrist Beams / Somersault Punch / Salute!)
       const leftWristPos = { x: bodyX, y: baseY + 90 * shrinkScale, z: bodyZ };
       const rightWristPos = { x: bodyX, y: baseY + 90 * shrinkScale, z: bodyZ };
 
       for (const side of SIDE_PAIR) {
-        const shF = 1.4 * JS, shU = 25.0 * JSY, shL = side * 12.2 * JS;
+        const shF = (1.4 + bm * 1.4) * JS, shU = 25.0 * JSY, shL = side * 12.2 * JS;
         const aStride = -side * stride;
 
-        // Default confident martial-arts idle/walk fist pose
-        let elF = (0.4 + aStride * 4.5) * JS, elU = 13.8 * JSY, elL = side * 14.5 * JS;
-        let wrF = (7.2 + aStride * 7.8) * JS, wrU = 13.2 * JSY, wrL = side * 12.8 * JS;
+        // Smooth walk fists blending dynamically into consistent-length 90-deg athletic sprinter arm-pump under Shift
+        let elF = (0.4 + aStride * (4.5 + sprintInt * 3.4) - sprintInt * 0.6) * JS;
+        let elU = (13.8 + sprintInt * (2.0 + Math.abs(aStride) * 3.8)) * JSY;
+        let elL = side * (14.5 - sprintInt * 2.0) * JS;
+        let wrF = elF + (6.8 + sprintInt * (3.2 + aStride * 0.6)) * JS;
+        let wrU = elU + (-0.6 + sprintInt * (3.8 + aStride * 4.2)) * JSY;
+        let wrL = side * (12.8 - sprintInt * 2.8) * JS;
 
         if (flyBlend > 0.04) {
           // Spacebar Superhero Flight: arms stretched heroically forward ahead of head!
@@ -451,14 +564,15 @@ window.Kaiju3D = window.Kaiju3D || {};
             wrL = wrL * (1 - hp) + (-10.8 * JS) * hp;
           }
         } else if (beamGather > 0.04 || beamBrace > 0.04) {
-          // Godzilla: Unleashed dual-wrist beam stance with both gauntlets aimed forward firing twin beams!
-          const bm = Math.max(beamGather * 0.85, beamBrace);
-          elF = elF * (1 - bm) + (10.5 * JS) * bm;
-          elU = elU * (1 - bm) + (20.0 * JSY) * bm;
-          elL = elL * (1 - bm) + (side * 11.2 * JS) * bm;
-          wrF = wrF * (1 - bm) + (21.5 * JS) * bm;
-          wrU = wrU * (1 - bm) + (22.0 * JSY) * bm;
-          wrL = wrL * (1 - bm) + (side * 6.4 * JS) * bm;
+          // Dramatic dual-wrist beam stance: arms thrust squarely forward aiming straight at target!
+          const gatherPull = beamGather * (1 - beamBrace);
+          const fireRecoil = beamFiring ? Math.sin(time * 42) * 0.35 * JS : 0;
+          elF = elF * (1 - bm) + (13.8 - 3.6 * gatherPull) * JS * bm;
+          elU = elU * (1 - bm) + (22.8 * JSY) * bm;
+          elL = elL * (1 - bm) + (side * 10.6 * JS) * bm;
+          wrF = wrF * (1 - bm) + (26.8 - 10.2 * gatherPull + fireRecoil) * JS * bm;
+          wrU = wrU * (1 - bm) + (23.6 * JSY) * bm;
+          wrL = wrL * (1 - bm) + (side * 9.0 * JS) * bm;
         } else if (meleeActive) {
           const k = meleeWave;
           if (mStyle === 'punchRight') {
@@ -466,34 +580,34 @@ window.Kaiju3D = window.Kaiju3D || {};
               elF = 11.0 * JS * k + elF * (1 - k); elU = 24.5 * JSY * k + elU * (1 - k); elL = 9.5 * JS * k + elL * (1 - k);
               wrF = 24.5 * JS * k + wrF * (1 - k); wrU = 24.8 * JSY * k + wrU * (1 - k); wrL = 4.2 * JS * k + wrL * (1 - k);
             } else {
-              elF = -2.5 * JS; elU = 17.5 * JSY; elL = -13.5 * JS;
-              wrF = 7.5 * JS; wrU = 23.5 * JSY; wrL = -7.5 * JS;
+              elF = -2.5 * JS * k + elF * (1 - k); elU = 17.5 * JSY * k + elU * (1 - k); elL = -13.5 * JS * k + elL * (1 - k);
+              wrF = 7.5 * JS * k + wrF * (1 - k); wrU = 23.5 * JSY * k + wrU * (1 - k); wrL = -7.5 * JS * k + wrL * (1 - k);
             }
           } else if (mStyle === 'punchLeftUpper') {
             if (side === -1) {
               elF = 10.5 * JS * k + elF * (1 - k); elU = 26.5 * JSY * k + elU * (1 - k); elL = -8.5 * JS * k + elL * (1 - k);
               wrF = 17.5 * JS * k + wrF * (1 - k); wrU = 38.5 * JSY * k + wrU * (1 - k); wrL = -3.8 * JS * k + wrL * (1 - k);
             } else {
-              elF = -2.0 * JS; elU = 17.0 * JSY; elL = 13.5 * JS;
-              wrF = 8.0 * JS; wrU = 22.0 * JSY; wrL = 7.0 * JS;
+              elF = -2.0 * JS * k + elF * (1 - k); elU = 17.0 * JSY * k + elU * (1 - k); elL = 13.5 * JS * k + elL * (1 - k);
+              wrF = 8.0 * JS * k + wrF * (1 - k); wrU = 22.0 * JSY * k + wrU * (1 - k); wrL = 7.0 * JS * k + wrL * (1 - k);
             }
           } else if (mStyle === 'kickSide') {
             // Crisp martial-arts guard arms tucked tight during high side kick
-            elF = 4.5 * JS; elU = 19.5 * JSY; elL = side * 12.5 * JS;
-            wrF = 11.5 * JS; wrU = 26.5 * JSY; wrL = side * 6.5 * JS;
+            elF = 4.5 * JS * k + elF * (1 - k); elU = 19.5 * JSY * k + elU * (1 - k); elL = side * 12.5 * JS * k + elL * (1 - k);
+            wrF = 11.5 * JS * k + wrF * (1 - k); wrU = 26.5 * JSY * k + wrU * (1 - k); wrL = side * 6.5 * JS * k + wrL * (1 - k);
           } else if (mStyle === 'kickSpin') {
             // Sweeping double knife-hand / balance strike with spinning roundhouse kick!
-            elF = 6.5 * JS; elU = 24.5 * JSY; elL = side * 14.5 * JS;
-            wrF = 18.0 * JS * k + wrF * (1 - k); wrU = 25.5 * JSY; wrL = side * (16.5 * JS * k + 12.8 * JS * (1 - k));
+            elF = 6.5 * JS * k + elF * (1 - k); elU = 24.5 * JSY * k + elU * (1 - k); elL = side * 14.5 * JS * k + elL * (1 - k);
+            wrF = 18.0 * JS * k + wrF * (1 - k); wrU = 25.5 * JSY * k + wrU * (1 - k); wrL = side * (16.5 * JS * k + 12.8 * JS * (1 - k));
           }
         }
 
-        const sx = bpX(shF, shU, shL), sy = bpY(shF, shU, shL), sz = bpZ(shF, shU, shL);
-        const ex = bpX(elF, elU, elL), ey = bpY(elF, elU, elL), ez = bpZ(elF, elU, elL);
-        const wx = bpX(wrF, wrU, wrL), wy = bpY(wrF, wrU, wrL), wz = bpZ(wrF, wrU, wrL);
+        const sx = upX(shF, shU, shL), sy = upY(shF, shU, shL), sz = upZ(shF, shU, shL);
+        const ex = upX(elF, elU, elL), ey = upY(elF, elU, elL), ez = upZ(elF, elU, elL);
+        const wx = upX(wrF, wrU, wrL), wy = upY(wrF, wrU, wrL), wz = upZ(wrF, wrU, wrL);
 
         // Golden-yellow rounded shoulder cap + 3 silver bicep rings + cobalt-blue elbow + 4 silver gauntlet rings + silver hand!
-        renderer.pushSphere(sx, sy, sz, 9.0 * JS, 8.2 * JSY, 9.0 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+        renderer.pushSphere(sx, sy, sz, 9.0 * JS, 8.2 * JSY, 9.0 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, upperYaw, bodyPitch, bodyRoll);
 
         const uDx = ex - sx, uDy = ey - sy, uDz = ez - sz;
         const uYaw = Math.atan2(uDx, uDz);
@@ -506,7 +620,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
 
         // Dark cobalt-blue inner elbow sleeve
-        renderer.pushSphere(ex, ey, ez, 6.4 * JS, 6.4 * JSY, 6.4 * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0, bodyYaw);
+        renderer.pushSphere(ex, ey, ez, 6.4 * JS, 6.4 * JSY, 6.4 * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0, upperYaw);
 
         const wDirX = wx - ex, wDirY = wy - ey, wDirZ = wz - ez;
         const wLen = Math.hypot(wDirX, wDirY, wDirZ) || 1;
@@ -570,60 +684,60 @@ window.Kaiju3D = window.Kaiju3D || {};
       // 4. Classic 1973 Jet Jaguar Head (Ribbed Blue Neck Collar, All-Silver Crest & Wing Ears, Dark Eye Visors & Grin Grille!)
       const hF = (1.6 + heroPoseBlend * 0.6) * JS;
       const hU = 35.8 * JSY;
-      const headX = bpX(hF, hU, 0), headY = bpY(hF, hU, 0), headZ = bpZ(hF, hU, 0);
-      Wings.drawBone(renderer, bpX(1.2 * JS, 26.5 * JSY, 0), bpY(1.2 * JS, 26.5 * JSY, 0), bpZ(1.2 * JS, 26.5 * JSY, 0),
+      const headX = upX(hF, hU, 0), headY = upY(hF, hU, 0), headZ = upZ(hF, hU, 0);
+      Wings.drawBone(renderer, upX(1.2 * JS, 26.5 * JSY, 0), upY(1.2 * JS, 26.5 * JSY, 0), upZ(1.2 * JS, 26.5 * JSY, 0),
         headX, headY, headZ, 4.0 * JS, BLUE_R, BLUE_G, BLUE_B, 0);
       for (let nr = 0; nr < 3; nr++) {
         const nu = (28.2 + nr * 1.8) * JSY;
-        renderer.pushCylinder(bpX(1.2 * JS, nu, 0), bpY(1.2 * JS, nu, 0), bpZ(1.2 * JS, nu, 0),
-          bodyYaw, bodyPitch, bodyRoll, (9.4 - nr * 0.55) * JS, 1.7 * JSY, (9.4 - nr * 0.55) * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0);
+        renderer.pushCylinder(upX(1.2 * JS, nu, 0), upY(1.2 * JS, nu, 0), upZ(1.2 * JS, nu, 0),
+          headYaw, bodyPitch, bodyRoll, (9.4 - nr * 0.55) * JS, 1.7 * JSY, (9.4 - nr * 0.55) * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0);
       }
 
       const headPitch = bodyPitch - heroPoseBlend * 0.14 - (ssLanded ? 0.52 * ssBlend : 0) - flyBlend * 0.92;
       const hpC = Math.cos(headPitch), hpS = Math.sin(headPitch);
-      const hFwdX = sinY * hpC, hFwdY = -hpS, hFwdZ = cosY * hpC;
-      const hUpX = sinY * hpS, hUpY = hpC, hUpZ = cosY * hpS;
+      const hFwdX = uSinY * hpC, hFwdY = -hpS, hFwdZ = uCosY * hpC;
+      const hUpX = uSinY * hpS, hUpY = hpC, hUpZ = uCosY * hpS;
 
       // Sculpted silver helmet mask & strong squared robotic chin/jaw
-      renderer.pushHiSphere(headX, headY, headZ, 11.4 * JS, 13.8 * JS, 12.6 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, headPitch, bodyRoll);
+      renderer.pushHiSphere(headX, headY, headZ, 11.4 * JS, 13.8 * JS, 12.6 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, headYaw, headPitch, bodyRoll);
       renderer.pushBox(headX + hFwdX * (1.2 * JS) + hUpX * (-2.6 * JS), headY + hFwdY * (1.2 * JS) + hUpY * (-2.6 * JS), headZ + hFwdZ * (1.2 * JS) + hUpZ * (-2.6 * JS),
-        7.8 * JS, 5.4 * JS, 8.6 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, headPitch, bodyRoll);
+        7.8 * JS, 5.4 * JS, 8.6 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, headYaw, headPitch, bodyRoll);
 
       // Tall swept-back SILVER central shark-fin crest + thin red back-seam stripe
       renderer.pushWedge(headX + hUpX * (5.2 * JS) - hFwdX * (1.6 * JS), headY + hUpY * (5.2 * JS) - hFwdY * (1.6 * JS), headZ + hUpZ * (5.2 * JS) - hFwdZ * (1.6 * JS),
-        bodyYaw, -0.44 + headPitch, bodyRoll, 2.2 * JS, 11.8 * JS, 12.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
+        headYaw, -0.44 + headPitch, bodyRoll, 2.2 * JS, 11.8 * JS, 12.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
       renderer.pushBox(headX - hFwdX * (5.4 * JS) + hUpX * (1.2 * JS), headY - hFwdY * (5.4 * JS) + hUpY * (1.2 * JS), headZ - hFwdZ * (5.4 * JS) + hUpZ * (1.2 * JS),
-        1.4 * JS, 8.6 * JS, 2.0 * JS, RED_R, RED_G, RED_B, 1, 0, bodyYaw, -0.22 + headPitch, bodyRoll);
+        1.4 * JS, 8.6 * JS, 2.0 * JS, RED_R, RED_G, RED_B, 1, 0, headYaw, -0.22 + headPitch, bodyRoll);
 
       // Pointed swept-back SILVER ear-wing fins, brow ridge & dark recessed eye visor sockets!
       for (const side of SIDE_PAIR) {
         renderer.pushWedge(
-          headX + rightX * (side * 5.4 * JS) - hFwdX * (1.2 * JS) + hUpX * (2.2 * JS),
+          headX + uRightX * (side * 5.4 * JS) - hFwdX * (1.2 * JS) + hUpX * (2.2 * JS),
           headY - hFwdY * (1.2 * JS) + hUpY * (2.2 * JS),
-          headZ + rightZ * (side * 5.4 * JS) - hFwdZ * (1.2 * JS) + hUpZ * (2.2 * JS),
-          bodyYaw, -0.48 + headPitch, -side * 0.22 + bodyRoll,
+          headZ + uRightZ * (side * 5.4 * JS) - hFwdZ * (1.2 * JS) + hUpZ * (2.2 * JS),
+          headYaw, -0.48 + headPitch, -side * 0.22 + bodyRoll,
           1.6 * JS, 9.6 * JS, 5.2 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0
         );
         // Dark cobalt/black recessed eye socket lens + sculpted silver brow overhang
-        const ex = headX + hFwdX * (5.4 * JS) + rightX * (side * 2.5 * JS) + hUpX * (1.2 * JS);
+        const ex = headX + hFwdX * (5.4 * JS) + uRightX * (side * 2.5 * JS) + hUpX * (1.2 * JS);
         const ey = headY + hFwdY * (5.4 * JS) + hUpY * (1.2 * JS);
-        const ez = headZ + hFwdZ * (5.4 * JS) + rightZ * (side * 2.5 * JS) + hUpZ * (1.2 * JS);
-        renderer.pushBox(ex, ey, ez, 3.0 * JS, 2.1 * JS, 1.4 * JS, EYE_R, EYE_G, EYE_B, 1, 0, bodyYaw - side * 0.14, headPitch, bodyRoll);
+        const ez = headZ + hFwdZ * (5.4 * JS) + uRightZ * (side * 2.5 * JS) + hUpZ * (1.2 * JS);
+        renderer.pushBox(ex, ey, ez, 3.0 * JS, 2.1 * JS, 1.4 * JS, EYE_R, EYE_G, EYE_B, 1, 0, headYaw - side * 0.14, headPitch, bodyRoll);
         renderer.pushBox(ex + hUpX * (1.3 * JS), ey + hUpY * (1.3 * JS), ez + hUpZ * (1.3 * JS),
-          3.3 * JS, 1.0 * JS, 1.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw - side * 0.10, headPitch, bodyRoll - side * 0.14);
+          3.3 * JS, 1.0 * JS, 1.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, headYaw - side * 0.10, headPitch, bodyRoll - side * 0.14);
       }
 
       // Crisp silver nose ridge & metallic toothed mouth grille
       renderer.pushWedge(headX + hFwdX * (6.4 * JS) + hUpX * (-0.2 * JS), headY + hFwdY * (6.4 * JS) + hUpY * (-0.2 * JS), headZ + hFwdZ * (6.4 * JS) + hUpZ * (-0.2 * JS),
-        bodyYaw, 1.15 + headPitch, bodyRoll, 1.6 * JS, 3.2 * JS, 1.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
+        headYaw, 1.15 + headPitch, bodyRoll, 1.6 * JS, 3.2 * JS, 1.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
       renderer.pushBox(headX + hFwdX * (5.7 * JS) + hUpX * (-2.6 * JS), headY + hFwdY * (5.7 * JS) + hUpY * (-2.6 * JS), headZ + hFwdZ * (5.7 * JS) + hUpZ * (-2.6 * JS),
-        5.0 * JS, 1.3 * JS, 1.4 * JS, 0.16, 0.18, 0.22, 1, 0, bodyYaw, headPitch, bodyRoll);
+        5.0 * JS, 1.3 * JS, 1.4 * JS, 0.16, 0.18, 0.22, 1, 0, headYaw, headPitch, bodyRoll);
       for (let tg = -2; tg <= 2; tg++) {
         renderer.pushBox(
-          headX + hFwdX * (5.9 * JS) + rightX * (tg * 0.9 * JS) + hUpX * (-2.6 * JS),
+          headX + hFwdX * (5.9 * JS) + uRightX * (tg * 0.9 * JS) + hUpX * (-2.6 * JS),
           headY + hFwdY * (5.9 * JS) + hUpY * (-2.6 * JS),
-          headZ + hFwdZ * (5.9 * JS) + rightZ * (tg * 0.9 * JS) + hUpZ * (-2.6 * JS),
-          0.42 * JS, 1.1 * JS, 1.3 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, headPitch, bodyRoll
+          headZ + hFwdZ * (5.9 * JS) + uRightZ * (tg * 0.9 * JS) + hUpZ * (-2.6 * JS),
+          0.42 * JS, 1.1 * JS, 1.3 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, headYaw, headPitch, bodyRoll
         );
       }
     }
