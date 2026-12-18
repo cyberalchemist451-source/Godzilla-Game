@@ -28,28 +28,39 @@ window.Kaiju3D = window.Kaiju3D || {};
   }
 
   function computeArmPose(kaiju, side, danceActive, danceDir, hopArc, kickAmt, stride, walkInt, beamInhale, beamBrace, sprintInt, flyBlend) {
-    let lungeAmt = -side * stride * 0.20 * walkInt + sprintInt * 0.14;
-    let raiseAmt = Math.abs(stride) * 1.2 * walkInt + beamInhale * 5.0 + beamBrace * 2.5 + sprintInt * 1.4;
-    let swingYaw = side * (0.14 + beamInhale * 0.40 + beamBrace * 0.78 - sprintInt * 0.08);
+    let lungeAmt = -side * stride * 0.18 * walkInt + sprintInt * 0.14;
+    let raiseAmt = Math.abs(stride) * 1.1 * walkInt + beamInhale * 4.5 + beamBrace * 2.2 + sprintInt * 1.2;
+    let swingYaw = side * (0.14 + beamInhale * 0.36 + beamBrace * 0.70 - sprintInt * 0.08);
+    let upperElev = -1.30 + beamInhale * 0.42 + beamBrace * 0.24 + sprintInt * 0.16 + lungeAmt * 0.48 + Math.abs(stride) * 0.08 * walkInt;
+    let foreElev = 0.08 + beamInhale * 0.32 + beamBrace * 0.18 + sprintInt * 0.12 + lungeAmt * 0.34;
+    let foreInward = side * 0.24;
 
     if (kickAmt > 0.05) {
-      // Arms splayed out to the sides/upward for balance during 1973 tail-slide dropkick!
+      // Arms splayed out to the sides/upward for balance during 1973 tail-slide dropkick
       lungeAmt = lungeAmt * (1 - kickAmt) + (-0.28) * kickAmt;
-      raiseAmt = raiseAmt * (1 - kickAmt) + (9.6) * kickAmt;
-      swingYaw = swingYaw * (1 - kickAmt) + (side * 0.92) * kickAmt;
+      swingYaw = swingYaw * (1 - kickAmt) + (side * 1.05) * kickAmt;
+      upperElev = upperElev * (1 - kickAmt) + (0.24) * kickAmt;
+      foreElev = foreElev * (1 - kickAmt) + (0.36) * kickAmt;
+      foreInward = foreInward * (1 - kickAmt) + (side * 0.08) * kickAmt;
     } else if (danceActive) {
-      // Iconic 1965 Monster Zero "Shie!" Victory Dance: one arm raised high by brow, other pumping!
-      const isSaluteSide = side === danceDir;
-      lungeAmt = isSaluteSide ? 0.28 : -0.22;
-      raiseAmt = isSaluteSide ? (13.8 + hopArc * 3.8) : (4.2 + hopArc * 4.6);
-      swingYaw = isSaluteSide ? (side * 0.22) : (-side * (0.68 + hopArc * 0.24));
+      // Iconic 1965 Monster Zero "Shie!" Victory Dance: arms swing cleanly overhead on each jump without overextending!
+      const danceUp = Math.pow(hopArc, 0.78);
+      const isLeadSide = side === danceDir;
+      const crouchSwing = side * 0.32;
+      const peakSwing = isLeadSide ? (side * 0.22) : (side * 0.30);
+      swingYaw = crouchSwing * (1 - danceUp) + peakSwing * danceUp;
+      upperElev = (-0.58) * (1 - danceUp) + (isLeadSide ? 1.42 : 1.36) * danceUp;
+      foreElev = (0.34) * (1 - danceUp) + (isLeadSide ? 1.58 : 1.50) * danceUp;
+      foreInward = (side * 0.20) * (1 - danceUp) + (side * 0.46) * danceUp;
+      lungeAmt = 0;
     } else if (flyBlend > 0.05) {
       // Arms tucked tightly against chest in 1971 Hedorah rocket-flight pose
-      lungeAmt = lungeAmt * (1 - flyBlend) + (-0.48) * flyBlend;
-      raiseAmt = raiseAmt * (1 - flyBlend) + (3.2) * flyBlend;
-      swingYaw = swingYaw * (1 - flyBlend) + (-side * 0.26) * flyBlend;
+      lungeAmt = lungeAmt * (1 - flyBlend) + (-0.42) * flyBlend;
+      swingYaw = swingYaw * (1 - flyBlend) + (-side * 0.28) * flyBlend;
+      upperElev = upperElev * (1 - flyBlend) + (-0.82) * flyBlend;
+      foreElev = foreElev * (1 - flyBlend) + (0.20) * flyBlend;
     } else if (beamInhale > 0 || beamBrace > 0) {
-      lungeAmt += beamBrace * 0.18 - beamInhale * 0.30;
+      lungeAmt += beamBrace * 0.18 - beamInhale * 0.28;
     }
 
     if (kaiju.clawTimer > 0 && kaiju.clawSide === side && kickAmt < 0.1) {
@@ -61,6 +72,8 @@ window.Kaiju3D = window.Kaiju3D || {};
         lungeAmt = -0.80 * ease;
         raiseAmt += 10.5 * ease;
         swingYaw += side * 0.45 * ease;
+        upperElev += 0.85 * ease;
+        foreElev += 0.72 * ease;
       } else {
         const t = (progress - split) / (1 - split);
         if (t < 0.28) {
@@ -68,54 +81,65 @@ window.Kaiju3D = window.Kaiju3D || {};
           lungeAmt = -0.80 + 2.15 * k;
           raiseAmt += 10.5 - 15.0 * k;
           swingYaw += side * (0.45 - 1.0 * k);
+          upperElev += 0.85 - 1.15 * k;
+          foreElev += 0.72 - 1.10 * k;
         } else {
           const k = (t - 0.28) / 0.72;
           lungeAmt = 1.35 * (1 - k);
           raiseAmt += -4.5 * (1 - k);
           swingYaw += -side * 0.55 * (1 - k);
+          upperElev += -0.30 * (1 - k);
+          foreElev += -0.38 * (1 - k);
         }
       }
     }
-    return { lungeAmt, raiseAmt, swingYaw };
+    return { lungeAmt, raiseAmt, swingYaw, upperElev, foreElev, foreInward };
   }
 
-  function drawArm(renderer, shoulderX, shoulderY, shoulderZ, bodyYaw, side, pose, kickAmt, kickPitch) {
-    const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
-    const rightX = cosY, rightZ = -sinY;
-    const { lungeAmt, raiseAmt, swingYaw } = pose;
+  function drawArm(renderer, shoulderX, shoulderY, shoulderZ, bodyYaw, side, pose) {
+    const { swingYaw, upperElev, foreElev, foreInward } = pose;
 
-    // Slimmer suit-actor shoulder & proportional rubber-suit arms
-    renderer.pushSphere(shoulderX, shoulderY, shoulderZ, 7.8 * S, 7.6 * S, 7.8 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw);
+    // Constant-length 2-bone Showa suit arms (lengthened slightly without overextending in overhead hops)
+    const upperLen = 11.4 * S;
+    const foreLen = 12.6 * S;
+
+    renderer.pushSphere(shoulderX, shoulderY, shoulderZ, 7.6 * S, 7.4 * S, 7.6 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw);
 
     const armDirYaw = bodyYaw + swingYaw;
-    const aSin = Math.sin(armDirYaw), aCos = Math.cos(armDirYaw);
-    const aRightX = aCos, aRightZ = -aSin;
+    const uCosE = Math.cos(upperElev), uSinE = Math.sin(upperElev);
+    const uSinY = Math.sin(armDirYaw), uCosY = Math.cos(armDirYaw);
+    const uFwdX = uSinY * uCosE, uFwdY = uSinE, uFwdZ = uCosY * uCosE;
 
-    const elbowX = shoulderX + rightX * (side * 1.8 * S) + aSin * ((4.0 + lungeAmt * 5.4) * S);
-    const elbowY = shoulderY - (5.6 - raiseAmt * 0.54 - kickAmt * 2.8) * S;
-    const elbowZ = shoulderZ + rightZ * (side * 1.8 * S) + aCos * ((4.0 + lungeAmt * 5.4) * S);
+    const elbowX = shoulderX + uFwdX * upperLen;
+    const elbowY = shoulderY + uFwdY * upperLen;
+    const elbowZ = shoulderZ + uFwdZ * upperLen;
     renderer.pushSphere((shoulderX + elbowX) * 0.5, (shoulderY + elbowY) * 0.5, (shoulderZ + elbowZ) * 0.5,
-      7.4 * S, 9.0 * S, 7.8 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, armDirYaw, kickPitch * 0.4, 0);
+      6.8 * S, 6.8 * S, upperLen * 1.14, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, armDirYaw, -upperElev, 0);
 
-    const handX = elbowX - aRightX * (side * 0.6 * S) + aSin * ((8.0 + lungeAmt * 11.4) * S);
-    const handY = elbowY - (0.8 - raiseAmt * 0.52 - kickAmt * 2.4) * S;
-    const handZ = elbowZ - aRightZ * (side * 0.6 * S) + aCos * ((8.0 + lungeAmt * 11.4) * S);
-    const forearmYaw = armDirYaw - side * 0.12;
+    const forearmYaw = armDirYaw - foreInward;
+    const fCosE = Math.cos(foreElev), fSinE = Math.sin(foreElev);
+    const fSinY = Math.sin(forearmYaw), fCosY = Math.cos(forearmYaw);
+    const fFwdX = fSinY * fCosE, fFwdY = fSinE, fFwdZ = fCosY * fCosE;
 
-    renderer.pushSphere(elbowX, elbowY, elbowZ, 7.6 * S, 7.6 * S, 7.6 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, forearmYaw);
+    const handX = elbowX + fFwdX * foreLen;
+    const handY = elbowY + fFwdY * foreLen;
+    const handZ = elbowZ + fFwdZ * foreLen;
+
+    renderer.pushSphere(elbowX, elbowY, elbowZ, 7.2 * S, 7.2 * S, 7.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, forearmYaw, -foreElev, 0);
     renderer.pushSphere((elbowX + handX) * 0.5, (elbowY + handY) * 0.5, (elbowZ + handZ) * 0.5,
-      7.4 * S, 7.2 * S, 11.2 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, forearmYaw, kickPitch * 0.3, 0);
-    renderer.pushSphere(handX, handY, handZ, 6.2 * S, 5.6 * S, 6.6 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, forearmYaw);
+      6.6 * S, 6.6 * S, foreLen * 1.12, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, forearmYaw, -foreElev, 0);
+    renderer.pushSphere(handX, handY, handZ, 5.8 * S, 5.4 * S, 6.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, forearmYaw, -foreElev, 0);
 
-    const fSin = Math.sin(forearmYaw), fCos = Math.cos(forearmYaw);
-    const fRightX = fCos, fRightZ = -fSin;
+    const fRightX = fCosY, fRightZ = -fSinY;
+    const clawPitch = Math.PI * 0.5 - foreElev;
     for (let c = -1.5; c <= 1.5; c += 1) {
       const spreadYaw = forearmYaw + c * 0.15;
-      const kx = handX + fSin * (2.6 * S) + fRightX * (c * 1.48 * S);
-      const kz = handZ + fCos * (2.6 * S) + fRightZ * (c * 1.48 * S);
-      renderer.pushSphere(kx, handY - 0.2 * S, kz, 2.05 * S, 1.9 * S, 2.4 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, spreadYaw);
-      renderer.pushClaw(kx + fSin * (0.8 * S), handY - 0.2 * SY, kz + fCos * (0.8 * S),
-        spreadYaw, 1.66, 0, 1.10 * S, 2.7 * S, 1.10 * S, 0.84, 0.82, 0.72, 1, 0);
+      const kx = handX + fFwdX * (2.4 * S) + fRightX * (c * 1.42 * S);
+      const ky = handY + fFwdY * (2.4 * S) - 0.15 * S;
+      const kz = handZ + fFwdZ * (2.4 * S) + fRightZ * (c * 1.42 * S);
+      renderer.pushSphere(kx, ky, kz, 1.95 * S, 1.85 * S, 2.3 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, spreadYaw, -foreElev, 0);
+      renderer.pushClaw(kx + fFwdX * (0.8 * S), ky + fFwdY * (0.8 * S), kz + fFwdZ * (0.8 * S),
+        spreadYaw, clawPitch, 0, 1.05 * S, 2.6 * S, 1.05 * S, 0.84, 0.82, 0.72, 1, 0);
     }
   }
 
@@ -488,13 +512,14 @@ window.Kaiju3D = window.Kaiju3D || {};
           sw, 5.2 * SY, 8.6 * S, SCUTE_R, SCUTE_G, SCUTE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       }
 
-      // 4. Slimmer-Shouldered Showa Suit Arms
+      // 4. Slimmer-Shouldered Showa Suit Arms (shrug naturally up on Victory Dance jumps!)
       for (const side of SIDE_PAIR) {
         const pose = side === -1 ? leftPose : rightPose;
-        const sU = 24.0 * SY + breathRise + side * walkRoll * 9 * SY;
+        const danceShrug = danceActive ? (hopArc * 7.8 * SY) : 0;
+        const sU = 24.0 * SY + breathRise + side * walkRoll * 9 * SY + danceShrug;
         const sF = 3.8 * S + upperFwdShift;
         const sL = upperLatShift + side * 9.0 * S;
-        drawArm(renderer, dpX(sF, sU, sL), dpY(sF, sU), dpZ(sF, sU, sL), bodyYaw, side, pose, kickAmt, kickPitch);
+        drawArm(renderer, dpX(sF, sU, sL), dpY(sF, sU), dpZ(sF, sU, sL), bodyYaw, side, pose);
       }
 
       // 5. Classic Unlit Broad Showa 3-Row Maple-Leaf Coral Dorsal Plates (more upright & scalloped, NO glow!)
