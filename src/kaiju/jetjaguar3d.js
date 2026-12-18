@@ -37,8 +37,8 @@ window.Kaiju3D = window.Kaiju3D || {};
     stats: {
       weightClass: 'heavy',
       speed: 68,
-      sprintSpeedMultiplier: 1.82,
-      sprintCadenceMultiplier: 1.76,
+      sprintSpeedMultiplier: 2.48,
+      sprintCadenceMultiplier: 2.35,
       sprintStompDpsMultiplier: 3.4,
       ramImpactDamage: 195,
       ramImpactCooldown: 0.30,
@@ -232,26 +232,27 @@ window.Kaiju3D = window.Kaiju3D || {};
         velL = dirX * kRightX + dirZ * kRightZ;
       }
 
-      const lateralSway = -stride * (2.6 + sprintInt * 1.1) * JS * (1 - beamPlant * 0.8 - flyBlend * 0.85);
+      const lateralSway = -stride * (2.6 + sprintInt * 0.9) * JS * (1 - beamPlant * 0.8 - flyBlend * 0.85);
       const walkBounce = ((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 1.5 - 0.2) * legWalkInt;
-      const sprintBound = (Math.pow(1 - Math.abs(rawStride), 0.85) * 6.8 - 2.4) * sprintInt * (legWalkInt > 0.1 ? 1 : 0);
+      const sprintBound = (Math.pow(1 - Math.abs(rawStride), 0.85) * 6.4 - 1.3) * sprintInt * (legWalkInt > 0.1 ? 1 : 0);
       const verticalHeave = (walkBounce + sprintBound - beamPlant * 3.4 - stationaryPunchStep * 2.0) * JSY
         + spinKickJump + sideKickHop
         - (ssLanded ? 16.5 * JSY * ssBlend : 0);
-      const basePitch = 0.04 * legWalkInt + sprintInt * 0.28 + bm * 0.10 + flyBlend * 1.24 - heroPoseBlend * 0.08 + stationaryPunchStep * 0.08;
+      // Clean athletic sprinter forward drive (~10 deg from hips) rather than heavy kaiju hunch
+      const basePitch = 0.04 * legWalkInt + sprintInt * 0.17 + bm * 0.10 + flyBlend * 1.24 - heroPoseBlend * 0.08 + stationaryPunchStep * 0.08;
       const somersaultPitch = ss ? (ssLanded ? 0.56 * ssBlend : ssFlightU * Math.PI * 2.18) : 0;
       const kickSideTilt = (mStyle === 'kickSide') ? (-0.34 * meleeWave) : 0;
       const bodyPitch = ss ? somersaultPitch : basePitch;
-      const bodyRoll = (stride * (0.04 + sprintInt * 0.05) * (1 - flyBlend) * (1 - beamPlant) + kickSideTilt);
+      const bodyRoll = (stride * (0.04 + sprintInt * 0.06) * (1 - flyBlend) * (1 - beamPlant) + kickSideTilt);
 
       // Separate pelvic/leg orientation from upper-torso punch & sprint twist so feet track the ground cleanly!
       const legTwistYaw = (mStyle === 'kickSide') ? (-0.72 * kickEnv * (1 - rawWalkInt * 0.35))
         : (mStyle === 'kickSpin') ? spinKickYaw
-        : (-stride * (0.05 + sprintInt * 0.06) * (1 - flyBlend) * (1 - beamPlant));
+        : (-stride * (0.05 + sprintInt * 0.08) * (1 - flyBlend) * (1 - beamPlant));
       const upperTwistYaw = (mStyle === 'punchRight') ? (-0.46 * meleeWave)
         : (mStyle === 'punchLeftUpper') ? (0.46 * meleeWave)
         : (mStyle === 'kickSide') ? (-0.18 * meleeWave)
-        : (sprintInt * stride * 0.16 * (1 - flyBlend) * (1 - bm));
+        : (sprintInt * stride * 0.22 * (1 - flyBlend) * (1 - bm));
 
       const bodyYaw = kaiju.yaw + legTwistYaw;
       const upperYaw = bodyYaw + upperTwistYaw;
@@ -318,20 +319,22 @@ window.Kaiju3D = window.Kaiju3D || {};
         const hipU = 0.0 * JSY;
         const hipF = 0.0 * JS;
 
-        // Athletic walking & Shift sprinting leg kinematics projected along actual travel vector (velF, velL)
-        const kneeReach = 6.8 + sprintInt * 8.2;
-        const ankleReach = 8.8 + sprintInt * 9.8;
-        const strafeKneeReach = 4.6 + sprintInt * 4.5;
-        const strafeAnkleReach = 6.8 + sprintInt * 6.0;
-        const trailTuck = Math.max(0, -lStride) * (0.42 + 0.58 * Math.max(0, legSwingVel)) * sprintInt * (legWalkInt > 0.1 ? 1 : 0);
+        // Athletic walking & Shift sprinter leg kinematics synced 1:1 with travel speed & projected along (velF, velL)
+        const kneeReach = 7.4 + sprintInt * 8.6;
+        const ankleReach = 10.6 + sprintInt * 9.55; // 20.15 * 2 * S = 71.73 px per step vs (68 * 2.48 / 2.35) = 71.76 px!
+        const strafeKneeReach = 4.6 + sprintInt * 4.8;
+        const strafeAnkleReach = 7.2 + sprintInt * 6.5;
+        const trailTuck = Math.max(0, -lStride) * (0.32 + 0.68 * Math.max(0, legSwingVel)) * sprintInt * (legWalkInt > 0.1 ? 1 : 0);
+        const stanceContact = Math.max(0, 1 - swingFrac) * Math.max(0, Math.min(1, (lStride + 0.65) * 1.4)) * sprintInt;
+        const sprintKneeDrive = swingFrac * (5.8 + sprintInt * 9.6);
 
-        let kneeF = (1.6 + sprintInt * 2.4 + lStride * kneeReach * velF) * JS;
-        let kneeU = (-15.5 + swingFrac * (5.6 + sprintInt * 8.6)) * JSY;
+        let kneeF = (1.6 + sprintInt * 2.8 + lStride * kneeReach * velF) * JS;
+        let kneeU = (-15.5 + sprintKneeDrive) * JSY;
         let kneeL = hipL + (side * 0.4 + lStride * strafeKneeReach * velL) * JS;
 
-        let ankleF = (-0.4 + lStride * ankleReach * velF - trailTuck * 7.2 * velF) * JS;
-        let ankleU = (-30.0 + swingFrac * (6.0 + sprintInt * 9.4) + trailTuck * 10.5) * JSY;
-        let ankleL = hipL + (lStride * strafeAnkleReach * velL - trailTuck * 3.5 * velL) * JS;
+        let ankleF = (-0.4 + lStride * ankleReach * velF - trailTuck * 5.8 * velF) * JS;
+        let ankleU = (-30.0 + swingFrac * (6.2 + sprintInt * 10.8) + trailTuck * 12.2 - (walkBounce + sprintBound) * 0.68 * stanceContact) * JSY;
+        let ankleL = hipL + (lStride * strafeAnkleReach * velL - trailTuck * 2.8 * velL) * JS;
         let footYawOffset = 0;
 
         // Grounded karate step forward when throwing punches from a standstill
@@ -508,13 +511,13 @@ window.Kaiju3D = window.Kaiju3D || {};
         const shF = (1.4 + bm * 1.4) * JS, shU = 25.0 * JSY, shL = side * 12.2 * JS;
         const aStride = -side * stride;
 
-        // Smooth walk fists blending dynamically into consistent-length 90-deg athletic sprinter arm-pump under Shift
-        let elF = (0.4 + aStride * (4.5 + sprintInt * 3.4) - sprintInt * 0.6) * JS;
-        let elU = (13.8 + sprintInt * (2.0 + Math.abs(aStride) * 3.8)) * JSY;
-        let elL = side * (14.5 - sprintInt * 2.0) * JS;
-        let wrF = elF + (6.8 + sprintInt * (3.2 + aStride * 0.6)) * JS;
-        let wrU = elU + (-0.6 + sprintInt * (3.8 + aStride * 4.2)) * JSY;
-        let wrL = side * (12.8 - sprintInt * 2.8) * JS;
+        // Smooth walk fists blending into explosive cheek-to-hip 90-deg sprinter arm drive under Shift
+        let elF = (0.4 + aStride * (4.5 + sprintInt * 5.0) - sprintInt * 1.7) * JS;
+        let elU = (13.8 + sprintInt * (4.2 + Math.max(0, -aStride) * 3.0)) * JSY;
+        let elL = side * (14.5 - sprintInt * 2.2) * JS;
+        let wrF = elF + (6.8 + sprintInt * (2.6 - aStride * 1.2)) * JS;
+        let wrU = elU + (-0.6 + sprintInt * (1.2 + aStride * 8.2)) * JSY;
+        let wrL = side * (12.8 - sprintInt * (3.2 + Math.max(0, aStride) * 1.2)) * JS;
 
         if (flyBlend > 0.04) {
           // Spacebar Superhero Flight: arms stretched heroically forward ahead of head!
@@ -693,7 +696,7 @@ window.Kaiju3D = window.Kaiju3D || {};
           headYaw, bodyPitch, bodyRoll, (9.4 - nr * 0.55) * JS, 1.7 * JSY, (9.4 - nr * 0.55) * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0);
       }
 
-      const headPitch = bodyPitch - heroPoseBlend * 0.14 - (ssLanded ? 0.52 * ssBlend : 0) - flyBlend * 0.92;
+      const headPitch = bodyPitch - sprintInt * 0.15 - heroPoseBlend * 0.14 - (ssLanded ? 0.52 * ssBlend : 0) - flyBlend * 0.92;
       const hpC = Math.cos(headPitch), hpS = Math.sin(headPitch);
       const hFwdX = uSinY * hpC, hFwdY = -hpS, hFwdZ = uCosY * hpC;
       const hUpX = uSinY * hpS, hUpY = hpC, hUpZ = uCosY * hpS;
