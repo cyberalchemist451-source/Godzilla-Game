@@ -134,6 +134,109 @@ window.Kaiju3D.Renderer = (function () {
     fragColor = vec4(finalRgb, alpha);
   }`;
 
+  // Sculpted 1965–1975 Showa-era rounded coral / maple-leaf dorsal plate (smooth pillowed 5-lobe cauliflower silhouette)
+  function createShowaFinGeometry() {
+    const RINGS = 6;
+    const COLS = 24;
+    const vertsPerGrid = (RINGS + 1) * (COLS + 1);
+    // 2 sides (+X and -X) sharing the outer rim edge positions
+    const totalVerts = vertsPerGrid * 2;
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const indices = [];
+
+    function lobeRadius(theta) {
+      const t = theta / (Math.PI * 0.5); // -1 (rear) .. +1 (front)
+      const env = 0.34 + 0.66 * Math.cos(t * Math.PI * 0.48);
+      // 5 puffy rounded coral lobes across rear shoulder, upper rear, central crown, upper front, front spur
+      const lobe = Math.pow(Math.abs(Math.cos(t * 2.5 * Math.PI)), 0.68);
+      const scallop = 0.74 + 0.26 * lobe;
+      const crownBias = 1.0 + 0.08 * Math.exp(-t * t * 10.0);
+      return { rad: Math.min(1.04, env * scallop * crownBias), puff: 0.78 + 0.22 * lobe };
+    }
+
+    for (let s = 0; s < 2; s++) {
+      const sideSign = s === 0 ? 1 : -1;
+      const baseOff = s * vertsPerGrid;
+      for (let r = 0; r <= RINGS; r++) {
+        const phi = (r / RINGS) * Math.PI * 0.5;
+        const radFrac = Math.sin(phi);
+        const thickFrac = Math.cos(phi);
+        for (let c = 0; c <= COLS; c++) {
+          const theta = -Math.PI * 0.5 + (c / COLS) * Math.PI;
+          const { rad, puff } = lobeRadius(theta);
+          const rr = rad * radFrac;
+          const y = 0.04 * (1 - radFrac) + rr * Math.cos(theta);
+          const zSweep = -0.05 * radFrac * radFrac;
+          const z = rr * Math.sin(theta) * 0.50 + zSweep;
+          const x = sideSign * 0.50 * thickFrac * puff * (1.0 - 0.16 * radFrac);
+          const vIdx = (baseOff + r * (COLS + 1) + c) * 3;
+          pos[vIdx] = x;
+          pos[vIdx + 1] = y;
+          pos[vIdx + 2] = z;
+        }
+      }
+    }
+
+    function accumTri(a, b, c) {
+      const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
+      const ux = pos[b * 3] - ax, uy = pos[b * 3 + 1] - ay, uz = pos[b * 3 + 2] - az;
+      const vx = pos[c * 3] - ax, vy = pos[c * 3 + 1] - ay, vz = pos[c * 3 + 2] - az;
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      norm[a * 3] += nx; norm[a * 3 + 1] += ny; norm[a * 3 + 2] += nz;
+      norm[b * 3] += nx; norm[b * 3 + 1] += ny; norm[b * 3 + 2] += nz;
+      norm[c * 3] += nx; norm[c * 3 + 1] += ny; norm[c * 3 + 2] += nz;
+      indices.push(a, b, c);
+    }
+
+    for (let s = 0; s < 2; s++) {
+      const baseOff = s * vertsPerGrid;
+      for (let r = 0; r < RINGS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const a = baseOff + r * (COLS + 1) + c;
+          const b = a + (COLS + 1);
+          const d = a + 1;
+          const e = b + 1;
+          if (s === 0) {
+            accumTri(a, b, e);
+            accumTri(a, e, d);
+          } else {
+            accumTri(a, e, b);
+            accumTri(a, d, e);
+          }
+        }
+      }
+    }
+
+    // Blend outer rim normals smoothly across +X and -X halves so coral edge has no hard seam
+    for (let c = 0; c <= COLS; c++) {
+      const rIdx0 = (RINGS * (COLS + 1) + c) * 3;
+      const rIdx1 = (vertsPerGrid + RINGS * (COLS + 1) + c) * 3;
+      const nx = norm[rIdx0] + norm[rIdx1];
+      const ny = norm[rIdx0 + 1] + norm[rIdx1 + 1];
+      const nz = norm[rIdx0 + 2] + norm[rIdx1 + 2];
+      norm[rIdx0] = norm[rIdx1] = nx;
+      norm[rIdx0 + 1] = norm[rIdx1 + 1] = ny;
+      norm[rIdx0 + 2] = norm[rIdx1 + 2] = nz;
+    }
+
+    const verts = new Float32Array(totalVerts * 6);
+    for (let i = 0; i < totalVerts; i++) {
+      const pOff = i * 3;
+      const vOff = i * 6;
+      const len = Math.hypot(norm[pOff], norm[pOff + 1], norm[pOff + 2]) || 1;
+      verts[vOff] = pos[pOff];
+      verts[vOff + 1] = pos[pOff + 1];
+      verts[vOff + 2] = pos[pOff + 2];
+      verts[vOff + 3] = norm[pOff] / len;
+      verts[vOff + 4] = norm[pOff + 1] / len;
+      verts[vOff + 5] = norm[pOff + 2] / len;
+    }
+    return { verts, indices: new Uint16Array(indices) };
+  }
+
   // Unit cube (-0.5..0.5) with crisp per-face flat normals (24 verts, 36 indices)
   function createBoxGeometry() {
     const p = [
@@ -483,6 +586,7 @@ window.Kaiju3D.Renderer = (function () {
         sphere: new InstancedBatch(gl, createSphereGeometry(10, 16), 1536),
         hiSphere: new InstancedBatch(gl, createSphereGeometry(20, 32), 256),
         tohoFin: new InstancedBatch(gl, createTohoFinGeometry(), 320),
+        showaFin: new InstancedBatch(gl, createShowaFinGeometry(), 320),
         claw: new InstancedBatch(gl, createClawGeometry(6, 8), 512),
         wingTri: new InstancedBatch(gl, createWingTriGeometry(4), 256),
         glowCylinder: new InstancedBatch(gl, createCylinderGeometry(24), 128),
@@ -532,6 +636,7 @@ window.Kaiju3D.Renderer = (function () {
       this.batches.sphere.reset();
       this.batches.hiSphere.reset();
       this.batches.tohoFin.reset();
+      this.batches.showaFin.reset();
       this.batches.claw.reset();
       this.batches.wingTri.reset();
       this.batches.glowCylinder.reset();
@@ -553,6 +658,10 @@ window.Kaiju3D.Renderer = (function () {
 
     pushTohoFin(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
       this.pushShape('tohoFin', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushShowaFin(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
+      this.pushShape('showaFin', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
     }
 
     pushClaw(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
@@ -616,6 +725,7 @@ window.Kaiju3D.Renderer = (function () {
       this.batches.sphere.flush();
       this.batches.hiSphere.flush();
       this.batches.tohoFin.flush();
+      this.batches.showaFin.flush();
       this.batches.claw.flush();
       this.batches.wingTri.flush();
 

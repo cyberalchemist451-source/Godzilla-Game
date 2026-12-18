@@ -20,11 +20,16 @@ window.Kaiju3D = window.Kaiju3D || {};
   const SCUTE_R = 0.25, SCUTE_G = 0.27, SCUTE_B = 0.22;
 
   function drawShowaFin(renderer, x, y, z, yaw, pitch, roll, size) {
-    // Classic 1964–1975 Showa broad maple-leaf coral plates (never glow): dark hide root framed by wide bone-frosted scalloped edges
-    renderer.pushTohoFin(x, y, z, yaw, pitch, roll, size * 0.23, size * 0.80, size * 1.08, 0.70, 0.72, 0.65, 1, 0);
-    if (size > 11) {
-      renderer.pushTohoFin(x, y - 0.8, z, yaw, pitch, roll, size * 0.30, size * 0.60, size * 0.88, 0.20, 0.22, 0.19, 1, 0);
+    // Classic 1965–1975 Showa rounded coral dorsal plates (no glow):
+    // dark moss-charcoal fleshy base collar blended into weathered frosted silvery-bone lobes
+    if (renderer.pushShowaFin) {
+      renderer.pushShowaFin(x, y, z, yaw, pitch, roll, size * 0.34, size * 0.86, size * 1.12, 0.56, 0.59, 0.53, 1, SKIN);
+      if (size > 10) {
+        renderer.pushShowaFin(x, y - 0.8, z, yaw, pitch, roll, size * 0.44, size * 0.56, size * 0.94, 0.21, 0.24, 0.20, 1, SKIN);
+      }
+      return;
     }
+    renderer.pushTohoFin(x, y, z, yaw, pitch, roll, size * 0.34, size * 0.86, size * 1.12, 0.56, 0.59, 0.53, 1, SKIN);
   }
 
   function computeArmPose(kaiju, side, danceActive, danceDir, hopArc, kickAmt, stride, walkInt, beamInhale, beamBrace, sprintInt, flyBlend) {
@@ -522,15 +527,15 @@ window.Kaiju3D = window.Kaiju3D || {};
         drawArm(renderer, dpX(sF, sU, sL), dpY(sF, sU), dpZ(sF, sU, sL), bodyYaw, side, pose);
       }
 
-      // 5. Classic Unlit Broad Showa 3-Row Maple-Leaf Coral Dorsal Plates (more upright & scalloped, NO glow!)
+      // 5. Classic 1965–1975 Showa 3-Row Rounded Coral Dorsal Plates (largest plates positioned high near shoulder arc, NO glow!)
       const spineLayout = [
-        { backZ: -12.8, yOff: 4.5,  size: 13.8 },
-        { backZ: -11.8, yOff: 11.8, size: 18.6 },
-        { backZ: -10.2, yOff: 19.2, size: 22.8 },
-        { backZ:  -7.2, yOff: 26.8, size: 20.6 },
-        { backZ:  -3.8, yOff: 33.4, size: 15.2 },
-        { backZ:  -1.1, yOff: 39.4, size: 11.0 },
-        { backZ:   1.0, yOff: 44.6, size: 7.8 }
+        { backZ: -12.8, yOff: 5.0,  size: 13.0 },
+        { backZ: -11.8, yOff: 12.2, size: 17.5 },
+        { backZ: -10.2, yOff: 19.6, size: 21.8 },
+        { backZ:  -7.2, yOff: 27.2, size: 22.8 },
+        { backZ:  -3.8, yOff: 33.8, size: 16.5 },
+        { backZ:  -1.1, yOff: 39.6, size: 11.4 },
+        { backZ:   1.0, yOff: 44.6, size: 7.6 }
       ];
       for (let idx = 0; idx < spineLayout.length; idx++) {
         const sp = spineLayout[idx];
@@ -541,14 +546,14 @@ window.Kaiju3D = window.Kaiju3D || {};
         const px = dpX(spF, spU, spL);
         const py = dpY(spF, spU);
         const pz = dpZ(spF, spU, spL);
-        drawShowaFin(renderer, px, py, pz, bodyYaw, -0.22 + walkPitch, walkRoll, sp.size * S);
+        drawShowaFin(renderer, px, py, pz, bodyYaw, -0.26 + walkPitch, walkRoll, sp.size * S);
 
         if (idx >= 1 && idx <= 5) {
-          const sideDist = (3.8 + (idx === 2 ? 1.0 : 0)) * S;
-          drawShowaFin(renderer, dpX(spF + 0.8 * S, spU - 1.2 * SY, spL - sideDist), dpY(spF + 0.8 * S, spU - 1.2 * SY), dpZ(spF + 0.8 * S, spU - 1.2 * SY, spL - sideDist),
-            bodyYaw, -0.20 + walkPitch, 0.16 + walkRoll, sp.size * 0.52 * S);
-          drawShowaFin(renderer, dpX(spF + 0.8 * S, spU - 1.2 * SY, spL + sideDist), dpY(spF + 0.8 * S, spU - 1.2 * SY), dpZ(spF + 0.8 * S, spU - 1.2 * SY, spL + sideDist),
-            bodyYaw, -0.20 + walkPitch, -0.16 + walkRoll, sp.size * 0.52 * S);
+          const sideDist = (3.6 + (idx === 3 ? 0.8 : 0)) * S;
+          drawShowaFin(renderer, dpX(spF + 0.9 * S, spU - 1.2 * SY, spL - sideDist), dpY(spF + 0.9 * S, spU - 1.2 * SY), dpZ(spF + 0.9 * S, spU - 1.2 * SY, spL - sideDist),
+            bodyYaw, -0.24 + walkPitch, 0.14 + walkRoll, sp.size * 0.48 * S);
+          drawShowaFin(renderer, dpX(spF + 0.9 * S, spU - 1.2 * SY, spL + sideDist), dpY(spF + 0.9 * S, spU - 1.2 * SY), dpZ(spF + 0.9 * S, spU - 1.2 * SY, spL + sideDist),
+            bodyYaw, -0.24 + walkPitch, -0.14 + walkRoll, sp.size * 0.48 * S);
         }
       }
 
