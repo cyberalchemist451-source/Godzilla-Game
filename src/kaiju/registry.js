@@ -1004,23 +1004,23 @@ window.Kaiju3D.KaijuRegistry = (function () {
                 const sx = mp ? mp.x : (this.x - bSin * 36);
                 const sy = mp ? mp.y : (this.y + 92);
                 const sz = mp ? mp.z : (this.z - bCos * 36);
-                const isVapor = Math.random() < 0.35;
+                const isVapor = Math.random() < 0.58;
                 world.vfx.spawnParticle({
-                  x: sx - bSin * 18 + (Math.random() - 0.5) * 14,
-                  y: sy - 8 + (Math.random() - 0.5) * 10,
-                  z: sz - bCos * 18 + (Math.random() - 0.5) * 14,
-                  vx: -bSin * (260 + Math.random() * 140) + (Math.random() - 0.5) * 40,
+                  x: sx - bSin * 18 + (Math.random() - 0.5) * 16,
+                  y: sy - 8 + (Math.random() - 0.5) * 12,
+                  z: sz - bCos * 18 + (Math.random() - 0.5) * 16,
+                  vx: -bSin * (250 + Math.random() * 140) + (Math.random() - 0.5) * 55,
                   vy: -115 - Math.random() * 75,
-                  vz: -bCos * (260 + Math.random() * 140) + (Math.random() - 0.5) * 40,
-                  gravity: isVapor ? -20 : 12,
-                  size: isVapor ? 14 : 9 + Math.random() * 6,
-                  endSize: isVapor ? 34 : 2,
-                  r: isVapor ? 0.78 : 0.30,
-                  g: isVapor ? 0.94 : 0.90,
+                  vz: -bCos * (250 + Math.random() * 140) + (Math.random() - 0.5) * 55,
+                  gravity: -20,
+                  size: isVapor ? 14 : 10 + Math.random() * 6,
+                  endSize: isVapor ? 44 : 32,
+                  r: isVapor ? 0.88 : 0.80,
+                  g: isVapor ? 0.95 : 0.92,
                   b: 1.0,
-                  a: isVapor ? 0.38 : 0.92,
-                  emissive: isVapor ? 0.25 : 1.0,
-                  life: isVapor ? 0.55 : 0.34,
+                  a: isVapor ? 0.28 : 0.36,
+                  emissive: isVapor ? 0.16 : 0.28,
+                  life: isVapor ? 0.58 : 0.40,
                   drag: 0.95
                 });
               }

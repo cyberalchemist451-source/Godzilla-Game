@@ -1243,41 +1243,43 @@ window.Kaiju3D.Abilities = (function () {
           ? (ability.bloomGlowRgb ?? [1.0, 0.18, 0.34])
           : (ability.glowRgb ?? [0.22, 0.85, 1.0]);
 
-      // Spawn climbing sparks off the currently igniting dorsal plates (tail -> back -> neck)
-      let sparkX = kaiju.x;
-      let sparkY = kaiju.y + 65;
-      let sparkZ = kaiju.z;
-      if (isBloomBeam && kaiju.budPos) {
-        sparkX = kaiju.budPos.x;
-        sparkY = kaiju.budPos.y;
-        sparkZ = kaiju.budPos.z;
-      } else if (ratio < 0.50 && kaiju.tail && kaiju.tail.length > 0) {
-        const tailIdx = Math.min(kaiju.tail.length - 1, Math.max(0, Math.floor((1 - ratio / 0.50) * (kaiju.tail.length - 1))));
-        const seg = kaiju.tail[tailIdx];
-        sparkX = seg.x;
-        sparkY = seg.y + 24;
-        sparkZ = seg.z;
-      } else {
-        const backT = Math.min(1, Math.max(0, (ratio - 0.50) / 0.42));
-        const sinY = Math.sin(kaiju.yaw);
-        const cosY = Math.cos(kaiju.yaw);
-        sparkX = kaiju.x + sinY * ((-26 + backT * 52) * 1.2);
-        sparkY = kaiju.y + (62 + backT * 82);
-        sparkZ = kaiju.z + cosY * ((-26 + backT * 52) * 1.2);
+      // Spawn climbing sparks off the currently igniting dorsal plates (skip for Showa unlit plates)
+      if (ability.beamStyle !== 'showaVapor') {
+        let sparkX = kaiju.x;
+        let sparkY = kaiju.y + 65;
+        let sparkZ = kaiju.z;
+        if (isBloomBeam && kaiju.budPos) {
+          sparkX = kaiju.budPos.x;
+          sparkY = kaiju.budPos.y;
+          sparkZ = kaiju.budPos.z;
+        } else if (ratio < 0.50 && kaiju.tail && kaiju.tail.length > 0) {
+          const tailIdx = Math.min(kaiju.tail.length - 1, Math.max(0, Math.floor((1 - ratio / 0.50) * (kaiju.tail.length - 1))));
+          const seg = kaiju.tail[tailIdx];
+          sparkX = seg.x;
+          sparkY = seg.y + 24;
+          sparkZ = seg.z;
+        } else {
+          const backT = Math.min(1, Math.max(0, (ratio - 0.50) / 0.42));
+          const sinY = Math.sin(kaiju.yaw);
+          const cosY = Math.cos(kaiju.yaw);
+          sparkX = kaiju.x + sinY * ((-26 + backT * 52) * 1.2);
+          sparkY = kaiju.y + (62 + backT * 82);
+          sparkZ = kaiju.z + cosY * ((-26 + backT * 52) * 1.2);
+        }
+        world.vfx.spawnParticle({
+          x: sparkX + (Math.random() - 0.5) * 16,
+          y: sparkY + Math.random() * 14,
+          z: sparkZ + (Math.random() - 0.5) * 16,
+          vx: (Math.random() - 0.5) * 55,
+          vy: 35 + Math.random() * 65,
+          vz: (Math.random() - 0.5) * 55,
+          size: 6 + ratio * 6,
+          endSize: 1.5,
+          r: Math.min(1, gc[0] + 0.25), g: Math.min(1, gc[1] + 0.18), b: Math.min(1, gc[2] + 0.15),
+          emissive: 1,
+          life: 0.28
+        });
       }
-      world.vfx.spawnParticle({
-        x: sparkX + (Math.random() - 0.5) * 16,
-        y: sparkY + Math.random() * 14,
-        z: sparkZ + (Math.random() - 0.5) * 16,
-        vx: (Math.random() - 0.5) * 55,
-        vy: 35 + Math.random() * 65,
-        vz: (Math.random() - 0.5) * 55,
-        size: 6 + ratio * 6,
-        endSize: 1.5,
-        r: Math.min(1, gc[0] + 0.25), g: Math.min(1, gc[1] + 0.18), b: Math.min(1, gc[2] + 0.15),
-        emissive: 1,
-        life: 0.28
-      });
 
       // Godzilla Minus One dramatic vacuum-inhale vortex sucking air & ionized blue streaks into open jaws!
       if (ability.beamStyle === 'minusOne') {
@@ -1639,6 +1641,32 @@ window.Kaiju3D.Abilities = (function () {
       // Shin Godzilla's razor-thin Purple Photon Ray carves glowing melted molten scars across buildings!
       if (isShin && beam.shinStage === 'laser' && world.city && typeof world.city.carveMoltenScar3D === 'function') {
         world.city.carveMoltenScar3D(sx, sy, sz, ex, ey, ez, ability.beamRadius ?? 15, dt, world.vfx);
+      }
+    } else if (ability.beamStyle === 'showaVapor') {
+      // Pressurized misty white-pale-blue compressed-air vapor stream racing from Showa Godzilla's mouth
+      for (let f = 0; f < 3; f++) {
+        const startFrac = 0.04 + Math.random() * 0.42;
+        const spreadR = 10 + startFrac * 44;
+        const jetSpeed = 680 + Math.random() * 320;
+        const ang = Math.random() * Math.PI * 2;
+        world.vfx.spawnParticle({
+          x: sx + (ex - sx) * startFrac + Math.cos(ang) * spreadR * 0.35,
+          y: sy + (ey - sy) * startFrac + Math.sin(ang) * spreadR * 0.28,
+          z: sz + (ez - sz) * startFrac + Math.sin(ang) * spreadR * 0.35,
+          vx: dx * jetSpeed + Math.cos(ang) * 95,
+          vy: dy * jetSpeed + 22 + Math.sin(ang) * 55,
+          vz: dz * jetSpeed + Math.sin(ang) * 95,
+          gravity: -18,
+          size: 10 + Math.random() * 7,
+          endSize: 38 + Math.random() * 14,
+          r: 0.86 + Math.random() * 0.10,
+          g: 0.94 + Math.random() * 0.04,
+          b: 1.0,
+          a: 0.26 + Math.random() * 0.14,
+          emissive: 0.22,
+          life: 0.36 + Math.random() * 0.18,
+          drag: 0.95
+        });
       }
     } else if (ability.beamStyle === 'sonic') {
       // Supersonic compression vapor puffs & shockwaves racing forward through the scream cone
@@ -2525,6 +2553,62 @@ window.Kaiju3D.Abilities = (function () {
       pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, rad * 1.50, len, rad * 1.50, 0.40, 0.01, 0.92, 0.36, 2.0);
       pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 2.5, rad * 2.5, rad * 2.5, gc[0], gc[1], gc[2], 0.62, 2.0);
       pushGlowSph(beam.ex, beam.ey, beam.ez, rad * 1.1, rad * 1.1, rad * 1.1, cc[0], cc[1], cc[2], 0.96, 2.0);
+      return;
+    }
+
+    if (ability.beamStyle === 'showaVapor') {
+      // Classic 1960s/70s Showa compressed-air / misty white-pale-blue radioactive vapor ray
+      const dx = beam.ex - beam.sx;
+      const dy = beam.ey - beam.sy;
+      const dz = beam.ez - beam.sz;
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1) return;
+      const bYaw = Math.atan2(dx, dz);
+      const bPitch = Math.atan2(Math.hypot(dx, dz), dy);
+      const baseRad = ability.beamRadius ?? 34;
+
+      const segs = 16;
+      for (let i = 0; i < segs; i++) {
+        const u0 = i / segs;
+        const u1 = (i + 1) / segs;
+        const t0 = Math.pow(u0, 1.35);
+        const t1 = Math.pow(u1, 1.35);
+        const tm = (t0 + t1) * 0.5;
+        const capLen = Math.max(14, len * (t1 - t0) * 2.25);
+        const distOut = len * tm;
+        const taper = 0.12 + 0.88 * Math.min(1, Math.pow(distOut / 68, 0.82));
+        const expand = taper * (1.0 + tm * 1.45);
+        const fade = 1 - tm * 0.42;
+
+        const sx = beam.sx + dx * tm;
+        const sy = beam.sy + dy * tm;
+        const sz = beam.sz + dz * tm;
+
+        // Billowing wide misty compressed-air outer cloud + faint pale-blue pressurized inner mist
+        pushGlowSph(sx, sy, sz, baseRad * 2.15 * expand, capLen * 1.25, baseRad * 2.15 * expand, 0.84, 0.92, 0.99, 0.16 * fade, 2.0, bYaw, bPitch, 0);
+        pushGlowSph(sx, sy, sz, baseRad * 1.15 * expand, capLen * 1.15, baseRad * 1.15 * expand, 0.92, 0.97, 1.0, 0.26 * fade, 2.0, bYaw, bPitch, 0);
+        pushGlowSph(sx, sy, sz, baseRad * 0.48 * (0.25 + 0.75 * taper) * (1 + tm * 0.45), capLen * 1.08, baseRad * 0.48 * (0.25 + 0.75 * taper) * (1 + tm * 0.45), 0.96, 0.99, 1.0, 0.42 * fade, 2.0, bYaw, bPitch, 0);
+      }
+
+      // Turbulent churning vapor clouds racing outward from mouth nozzle
+      const phase = (time * 9.0) % 1;
+      const rightX = Math.cos(bYaw), rightZ = -Math.sin(bYaw);
+      for (let k = 0; k < 12; k++) {
+        const kt = 0.05 + ((k / 12 + phase) % 1) * 0.93;
+        const wob = Math.sin(time * 22 + k * 2.1) * baseRad * (0.25 + kt * 0.95);
+        const lift = Math.cos(time * 18 + k * 1.6) * baseRad * (0.18 + kt * 0.65);
+        const kr = baseRad * (0.35 + kt * 1.85);
+        pushGlowSph(
+          beam.sx + dx * kt + rightX * wob,
+          beam.sy + dy * kt + lift,
+          beam.sz + dz * kt + rightZ * wob,
+          kr * 1.25, kr * 1.45, kr * 1.25,
+          0.88, 0.95, 1.0, 0.22 * (1 - kt * 0.45), 2.0, bYaw, bPitch, 0
+        );
+      }
+      // Misty compressed-air blast cloud at impact
+      pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 2.8, baseRad * 1.9, baseRad * 2.8, 0.86, 0.94, 1.0, 0.28, 2.0);
+      pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 1.45, baseRad * 1.15, baseRad * 1.45, 0.96, 0.99, 1.0, 0.36, 2.0);
       return;
     }
 

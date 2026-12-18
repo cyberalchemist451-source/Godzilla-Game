@@ -18,19 +18,12 @@ window.Kaiju3D = window.Kaiju3D || {};
   const DARK_R = 0.13, DARK_G = 0.15, DARK_B = 0.13;
   const SCUTE_R = 0.25, SCUTE_G = 0.27, SCUTE_B = 0.22;
 
-  function calcSpineGlow(spineT, beamRatio, beamFiring, beamRecovering, roarAmt, flyBlend, time) {
-    if (flyBlend > 0.08 && !beamFiring) {
-      const wave = 0.5 + 0.5 * Math.sin(time * 14 - spineT * 5.0);
-      return flyBlend * (0.48 + wave * 0.34);
+  function drawShowaFin(renderer, x, y, z, yaw, pitch, roll, size) {
+    // Classic 1960s/70s Showa dorsal plates never glow — solid weathered stone-grey with bone-white ridges
+    renderer.pushTohoFin(x, y, z, yaw, pitch, roll, size * 0.22, size, size * 0.78, 0.44, 0.46, 0.43, 1, 0);
+    if (size > 14) {
+      renderer.pushTohoFin(x, y + 1.2, z, yaw, pitch, roll, size * 0.11, size * 0.84, size * 0.46, 0.78, 0.80, 0.74, 1, 0);
     }
-    if (beamFiring) return 0.90 + 0.10 * Math.sin(time * 28 - spineT * 10);
-    if (beamRecovering && beamRatio > 0.005) return beamRatio * 0.72;
-    if (beamRatio > 0.005) {
-      const prog = Math.min(1, beamRatio / 0.85);
-      const wave = (prog - spineT) * 4.0;
-      return Math.max(0, Math.min(1, wave));
-    }
-    return roarAmt * 0.22;
   }
 
   function computeArmPose(kaiju, side, danceActive, danceDir, hopArc, stride, walkInt, beamInhale, beamBrace, sprintInt, flyBlend) {
@@ -97,9 +90,9 @@ window.Kaiju3D = window.Kaiju3D || {};
     renderer.pushSphere((shoulderX + elbowX) * 0.5, (shoulderY + elbowY) * 0.5, (shoulderZ + elbowZ) * 0.5,
       7.6 * S, 9.2 * S, 8.2 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, armDirYaw);
 
-    const handX = elbowX - aRightX * (side * 1.0 * S) + aSin * ((7.6 + lungeAmt * 11.2) * S);
-    const handY = elbowY - (0.8 - raiseAmt * 0.48) * S;
-    const handZ = elbowZ - aRightZ * (side * 1.0 * S) + aCos * ((7.6 + lungeAmt * 11.2) * S);
+    const handX = elbowX - aRightX * (side * 1.0 * S) + aSin * ((6.8 + lungeAmt * 10.6) * S);
+    const handY = elbowY - (0.6 - raiseAmt * 0.48) * S;
+    const handZ = elbowZ - aRightZ * (side * 1.0 * S) + aCos * ((6.8 + lungeAmt * 10.6) * S);
     const forearmYaw = armDirYaw - side * 0.14;
 
     renderer.pushSphere(elbowX, elbowY, elbowZ, 7.2 * S, 7.2 * S, 7.4 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, forearmYaw);
@@ -164,20 +157,6 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
   }
 
-  function drawShowaFin(renderer, x, y, z, yaw, pitch, roll, size, glow) {
-    const finR = glow > 0.08 ? (0.34 - glow * 0.14) : 0.44;
-    const finG = glow > 0.08 ? (0.48 + glow * 0.46) : 0.46;
-    const finB = glow > 0.08 ? (0.64 + glow * 0.36) : 0.43;
-    const em = glow > 0.08 ? Math.min(1, glow * 1.05) : 0;
-    renderer.pushTohoFin(x, y, z, yaw, pitch, roll, size * 0.22, size, size * 0.78, finR, finG, finB, 1, em);
-    if (size > 16 || glow > 0.15) {
-      const rR = glow > 0.15 ? 0.88 : 0.76;
-      const rG = glow > 0.15 ? 0.98 : 0.78;
-      const rB = glow > 0.15 ? 1.0 : 0.73;
-      renderer.pushTohoFin(x, y + 1.2, z, yaw, pitch, roll, size * 0.11, size * 0.84, size * 0.46, rR, rG, rB, 1, glow > 0.15 ? 1.0 : 0);
-    }
-  }
-
   window.Kaiju3D.KaijuRegistry.register({
     id: 'showagodzilla',
     name: 'Showa Godzilla',
@@ -224,20 +203,21 @@ window.Kaiju3D = window.Kaiju3D || {};
     abilities: {
       beam: {
         kind: 'beam',
+        beamStyle: 'showaVapor',
         key: 'B',
         id: 'showa-atomic-breath',
         name: 'Atomic Ray',
-        description: 'Fire Showa Godzilla’s classic luminous blue-white radioactive vapor ray at the cursor.',
+        description: 'Fire Showa Godzilla’s classic misty compressed-air radioactive vapor ray at the cursor.',
         cooldown: 1.0,
         energyCost: 12,
         energyDrain: 14,
         chargeDuration: 0.62,
         fireDuration: 2.50,
         range: 820,
-        beamRadius: 32,
+        beamRadius: 34,
         dps: 320,
-        coreRgb: [0.95, 0.99, 1.0],
-        glowRgb: [0.22, 0.80, 1.0]
+        coreRgb: [0.96, 0.99, 1.0],
+        glowRgb: [0.84, 0.93, 1.0]
       },
       sweep: {
         kind: 'sweep',
@@ -356,10 +336,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       const shadowScale = Math.max(0.36, 1 - (kaiju.y + danceJumpY) / 380);
       renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 48 * S * shadowScale, 0.3, 48 * S * shadowScale, 0.03, 0.04, 0.06, 0.44 * shadowScale, 0);
 
-      // 1. Long Showa rubber-suit tail (curls forward under tucked legs during 1971 Atomic Breath Flight!)
+      // 1. Long Showa rubber-suit tail (curves down & forward UNDERNEATH him during 1971 Atomic Breath Flight!)
       const tailLen = kaiju.tail.length;
       const tailBaseY = kaiju.def.stats.tailBaseY ?? 38.0;
-      const fSin = Math.sin(kaiju.yaw), fCos = Math.cos(kaiju.yaw);
       let prevTx = bodyX - sinY * (4.0 * S);
       let prevTy = baseY + tailBaseY;
       let prevTz = bodyZ - cosY * (4.0 * S);
@@ -369,12 +348,13 @@ window.Kaiju3D = window.Kaiju3D || {};
         const seg = kaiju.tail[i];
         let sx, sy, sz;
         if (flyBlend > 0.01) {
-          // Iconic 1971 Godzilla vs. Hedorah curled-under flight tail pointing forward under knees
-          const curlDrop = Math.sin(t * Math.PI * 0.72) * 20.5 * SY;
-          const curlFwd = (t * 72.0 - 12.0) * S;
-          const ftx = bodyX + fSin * curlFwd;
-          const fty = baseY + tailBaseY * (1 - t * 0.35) - curlDrop;
-          const ftz = bodyZ + fCos * curlFwd;
+          // Iconic 1971 Godzilla vs. Hedorah under-slung sled tail: dips below pelvis & curves forward under tucked feet!
+          const underArc = Math.sin(t * Math.PI * 0.88);
+          const alongBelly = (-6.0 + Math.pow(t, 1.05) * 44.0) * S;
+          const underY = baseY + tailBaseY * (1 - t * 0.95) - underArc * 28.0 * SY;
+          const ftx = bodyX + sinY * alongBelly;
+          const fty = underY;
+          const ftz = bodyZ + cosY * alongBelly;
           const danceWag = danceActive ? Math.sin(danceProg * Math.PI * 6 - i * 0.35) * 4.5 * t * S : 0;
           sx = seg.x * (1 - flyBlend) + ftx * flyBlend + rightX * danceWag;
           sy = (seg.y + verticalHeave) * (1 - flyBlend) + fty * flyBlend;
@@ -393,8 +373,8 @@ window.Kaiju3D = window.Kaiju3D || {};
           renderer.pushSphere(sx, sy, sz, r * 1.30, r * 1.24, segLenZ, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, segYaw);
         }
         if (i < tailLen - 1) {
-          const psGlow = calcSpineGlow((1 - t) * 0.45, beamRatio, beamFiring, beamRecovering, roarAmt, flyBlend, time);
-          drawShowaFin(renderer, sx, sy + r * 0.56, sz, segYaw, -0.30, 0, 12.2 * S * (1 - t * 0.68), psGlow);
+          const finPitch = -0.30 + flyBlend * (t < 0.45 ? -1.4 : -2.2);
+          drawShowaFin(renderer, sx, sy + r * (0.56 - flyBlend * 0.9), sz, segYaw, finPitch, 0, 12.2 * S * (1 - t * 0.68));
         }
         prevTx = sx; prevTy = sy; prevTz = sz;
       }
@@ -405,11 +385,11 @@ window.Kaiju3D = window.Kaiju3D || {};
       drawShowaLeg(renderer, bodyX, baseY, bodyZ, -1, stride, leftSwingFrac, danceActive && danceDir === 1 ? danceLegLift : danceLegLift * 0.45, flyBlend, visualYaw + walkTwist * 0.2);
       drawShowaLeg(renderer, bodyX, baseY, bodyZ, 1, -stride, rightSwingFrac, danceActive && danceDir === -1 ? danceLegLift : danceLegLift * 0.45, flyBlend, visualYaw + walkTwist * 0.2);
 
-      // 3. Classic Barrel-Chested Showa Torso & Olive-Grey Scute Plates
-      renderer.pushHiSphere(bodyX - sinY * (1.8 * S), baseY + 23.0 * SY, bodyZ - cosY * (1.8 * S), 26.8 * S, 29.8 * SY, 31.2 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.55);
-      renderer.pushHiSphere(bodyX - sinY * (0.2 * S), baseY + 30.2 * SY + breathRise * 0.35, bodyZ - cosY * (0.2 * S), 26.6 * S * (1 + chestInhale * 0.02), 29.2 * SY, 29.8 * S * (1 + chestInhale * 0.025), HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.80);
-      renderer.pushHiSphere(bodyX + sinY * (1.8 * S), baseY + 37.8 * SY + breathRise * 0.72, bodyZ + cosY * (1.8 * S), 24.4 * S * chestExpand, 28.0 * SY, 27.6 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(bodyX + sinY * (4.4 * S) + rightX * (walkRoll * 12 * S), baseY + 46.8 * SY + breathRise, bodyZ + cosY * (4.4 * S) + rightZ * (walkRoll * 12 * S), 21.8 * S * chestExpand, 22.2 * SY, 23.6 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
+      // 3. Pudgier Barrel-Chested Showa Torso & Olive-Grey Scute Plates
+      renderer.pushHiSphere(bodyX - sinY * (1.4 * S), baseY + 23.0 * SY, bodyZ - cosY * (1.4 * S), 28.4 * S, 30.2 * SY, 32.4 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.55);
+      renderer.pushHiSphere(bodyX - sinY * (0.2 * S), baseY + 30.2 * SY + breathRise * 0.35, bodyZ - cosY * (0.2 * S), 27.8 * S * (1 + chestInhale * 0.02), 29.4 * SY, 30.8 * S * (1 + chestInhale * 0.025), HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.80);
+      renderer.pushHiSphere(bodyX + sinY * (1.8 * S), baseY + 37.8 * SY + breathRise * 0.72, bodyZ + cosY * (1.8 * S), 25.0 * S * chestExpand, 28.0 * SY, 28.2 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX + sinY * (4.4 * S) + rightX * (walkRoll * 12 * S), baseY + 46.8 * SY + breathRise, bodyZ + cosY * (4.4 * S) + rightZ * (walkRoll * 12 * S), 22.2 * S * chestExpand, 22.2 * SY, 23.8 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
 
       const upperFwdShift = (beamBrace * 4.0 - beamInhale * 2.2 + sprintInt * 4.0 + breathIn * 0.35) * S;
       const upperOffX = rightX * (walkRoll * 13 * S) + sinY * upperFwdShift;
@@ -434,8 +414,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       for (let s = 0; s < 6; s++) {
         const t = s / 5;
         const sy = baseY + (17.5 + t * 28.5) * SY + breathRise * t;
-        const fwd = (13.0 - Math.abs(t * 5.2 - 1.9) * 1.0 + chestInhale * Math.sin(t * Math.PI * 0.85) * 1.0) * S;
-        const sw = (15.8 - t * 5.8) * S * (1 + chestInhale * 0.025 * t);
+        const fwd = (13.4 - Math.abs(t * 5.2 - 1.9) * 1.0 + chestInhale * Math.sin(t * Math.PI * 0.85) * 1.0) * S;
+        const sw = (16.4 - t * 5.8) * S * (1 + chestInhale * 0.025 * t);
         renderer.pushSphere(bodyX + upperOffX * t + sinY * fwd, sy, bodyZ + upperOffZ * t + cosY * fwd,
           sw, 5.4 * SY, 9.2 * S, SCUTE_R, SCUTE_G, SCUTE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       }
@@ -444,7 +424,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       drawArm(renderer, bodyX + upperOffX - rightX * (8.6 * S) + sinY * (5.6 * S), baseY + 44.2 * SY + breathRise - walkRoll * 10 * SY, bodyZ + upperOffZ - rightZ * (8.6 * S) + cosY * (5.6 * S), bodyYaw, -1, leftPose);
       drawArm(renderer, bodyX + upperOffX + rightX * (8.6 * S) + sinY * (5.6 * S), baseY + 44.2 * SY + breathRise + walkRoll * 10 * SY, bodyZ + upperOffZ + rightZ * (8.6 * S) + cosY * (5.6 * S), bodyYaw, 1, rightPose);
 
-      // 5. Classic Bone-Tipped Showa 3-Row Maple-Leaf Coral Dorsal Plates
+      // 5. Classic Unlit Bone-Tipped Showa 3-Row Maple-Leaf Coral Dorsal Plates (NO glow!)
       const spineLayout = [
         { backZ: -14.2, yOff: 27.5, size: 17.0 },
         { backZ:  -9.2, yOff: 37.5, size: 22.8 },
@@ -456,23 +436,17 @@ window.Kaiju3D = window.Kaiju3D || {};
       for (let idx = 0; idx < spineLayout.length; idx++) {
         const sp = spineLayout[idx];
         const spineT = idx / 5;
-        const psGlow = calcSpineGlow(0.45 + spineT * 0.55, beamRatio, beamFiring, beamRecovering, roarAmt, flyBlend, time);
         const px = bodyX + upperOffX * spineT + sinY * (sp.backZ * S);
         const pz = bodyZ + upperOffZ * spineT + cosY * (sp.backZ * S);
         const py = baseY + sp.yOff * SY + breathRise * (0.25 + 0.75 * spineT);
-        drawShowaFin(renderer, px, py, pz, bodyYaw, -0.50 + walkPitch, walkRoll, sp.size * S, psGlow);
+        drawShowaFin(renderer, px, py, pz, bodyYaw, -0.50 + walkPitch, walkRoll, sp.size * S);
 
         if (idx < 5) {
           const sideDist = (5.0 + (idx === 2 ? 1.5 : 0)) * S;
           drawShowaFin(renderer, px - rightX * sideDist, py - 2.2 * SY - walkRoll * 5 * SY, pz - rightZ * sideDist,
-            bodyYaw, -0.46 + walkPitch, 0.34 + walkRoll, sp.size * 0.66 * S, psGlow * 0.9);
+            bodyYaw, -0.46 + walkPitch, 0.34 + walkRoll, sp.size * 0.66 * S);
           drawShowaFin(renderer, px + rightX * sideDist, py - 2.2 * SY + walkRoll * 5 * SY, pz + rightZ * sideDist,
-            bodyYaw, -0.46 + walkPitch, -0.34 + walkRoll, sp.size * 0.66 * S, psGlow * 0.9);
-        }
-        if (psGlow > 0.35 && renderer.pushGlowSphere) {
-          renderer.pushGlowSphere(px - sinY * (4.0 * S), py + sp.size * 0.48 * S, pz - cosY * (4.0 * S),
-            sp.size * 0.48 * S * psGlow, sp.size * 0.56 * S * psGlow, sp.size * 0.48 * S * psGlow,
-            0.22, 0.80, 1.0, 0.24 * psGlow, 2.0);
+            bodyYaw, -0.46 + walkPitch, -0.34 + walkRoll, sp.size * 0.66 * S);
         }
       }
 
@@ -511,54 +485,54 @@ window.Kaiju3D = window.Kaiju3D || {};
       renderer.pushSphere(headX + hFwdX * (0.2 * HS) + hUpX * (2.6 * HS), headY + hFwdY * (0.2 * HS) + hUpY * (2.6 * HS), headZ + hFwdZ * (0.2 * HS) + hUpZ * (2.6 * HS),
         11.2 * HS, 5.4 * HS, 11.4 * HS, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, headYaw, headPitch, headRoll);
 
+      // Goofy chubby cheeks, rounded frog-snout & puffy jowls
       for (const side of SIDE_PAIR) {
         renderer.pushSphere(
-          headX + hRightX * (side * 5.4 * HS) - hFwdX * (1.6 * HS) - hUpX * (1.0 * HS),
-          headY - hFwdY * (1.6 * HS) - hUpY * (1.0 * HS),
-          headZ + hRightZ * (side * 5.4 * HS) - hFwdZ * (1.6 * HS) - hUpZ * (1.0 * HS),
-          7.4 * HS, 5.6 * HS, 10.8 * HS, DARK_R, DARK_G, DARK_B, 1, SKIN, headYaw - side * 0.14, headPitch, headRoll
+          headX + hRightX * (side * 5.8 * HS) - hFwdX * (1.0 * HS) - hUpX * (1.0 * HS),
+          headY - hFwdY * (1.0 * HS) - hUpY * (1.0 * HS),
+          headZ + hRightZ * (side * 5.8 * HS) - hFwdZ * (1.0 * HS) - hUpZ * (1.0 * HS),
+          8.4 * HS, 6.2 * HS, 10.6 * HS, HIDE_R * 0.92, HIDE_G * 0.92, HIDE_B * 0.92, 1, SKIN, headYaw - side * 0.14, headPitch, headRoll
         );
       }
 
-      const snoutX = headX + hFwdX * (7.6 * HS) - hUpX * (0.7 * HS);
-      const snoutY = headY + hFwdY * (7.6 * HS) - hUpY * (0.7 * HS);
-      const snoutZ = headZ + hFwdZ * (7.6 * HS) - hUpZ * (0.7 * HS);
-      renderer.pushHiSphere(snoutX, snoutY, snoutZ, 9.2 * HS, 5.2 * HS, 11.2 * HS, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, headYaw, headPitch, headRoll);
-      renderer.pushSphere(snoutX + hFwdX * (1.0 * HS) + hUpX * (1.4 * HS), snoutY + hFwdY * (1.0 * HS) + hUpY * (1.4 * HS), snoutZ + hFwdZ * (1.0 * HS) + hUpZ * (1.4 * HS),
-        3.6 * HS, 2.8 * HS, 8.6 * HS, SCUTE_R, SCUTE_G, SCUTE_B, 1, SKIN, headYaw, headPitch, headRoll);
+      const snoutX = headX + hFwdX * (7.0 * HS) - hUpX * (0.7 * HS);
+      const snoutY = headY + hFwdY * (7.0 * HS) - hUpY * (0.7 * HS);
+      const snoutZ = headZ + hFwdZ * (7.0 * HS) - hUpZ * (0.7 * HS);
+      renderer.pushHiSphere(snoutX, snoutY, snoutZ, 10.2 * HS, 5.4 * HS, 10.4 * HS, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, headYaw, headPitch, headRoll);
+      renderer.pushSphere(snoutX + hFwdX * (0.8 * HS) + hUpX * (1.4 * HS), snoutY + hFwdY * (0.8 * HS) + hUpY * (1.4 * HS), snoutZ + hFwdZ * (0.8 * HS) + hUpZ * (1.4 * HS),
+        4.2 * HS, 2.9 * HS, 7.8 * HS, SCUTE_R, SCUTE_G, SCUTE_B, 1, SKIN, headYaw, headPitch, headRoll);
       for (const side of SIDE_PAIR) {
-        renderer.pushSphere(snoutX + hFwdX * (4.6 * HS) + hRightX * (side * 1.8 * HS) + hUpX * (1.5 * HS),
-          snoutY + hFwdY * (4.6 * HS) + hUpY * (1.5 * HS),
-          snoutZ + hFwdZ * (4.6 * HS) + hRightZ * (side * 1.8 * HS) + hUpZ * (1.5 * HS),
-          1.6 * HS, 1.15 * HS, 1.6 * HS, 0.05, 0.06, 0.05, 1, 0, headYaw, headPitch, headRoll);
+        renderer.pushSphere(snoutX + hFwdX * (4.0 * HS) + hRightX * (side * 2.0 * HS) + hUpX * (1.6 * HS),
+          snoutY + hFwdY * (4.0 * HS) + hUpY * (1.6 * HS),
+          snoutZ + hFwdZ * (4.0 * HS) + hRightZ * (side * 2.0 * HS) + hUpZ * (1.6 * HS),
+          1.75 * HS, 1.25 * HS, 1.75 * HS, 0.05, 0.06, 0.05, 1, 0, headYaw, headPitch, headRoll);
       }
 
-      // Expressive Showa thick arched brow ridges & big white-sclera eyes (glowing Cherenkov blue during breath!)
+      // Goofy wide-eyed 1965/1970s Showa face: cheerfully arched brows, big round white sclera & slightly cross-eyed pupils!
       const mouthCharge = (beamFiring || flyBlend > 0.1)
         ? 1.0
         : beamRecovering
           ? Math.max(0, (beamRatio - 0.12) / 0.88)
           : (beamRatio > 0.25 ? Math.min(1, (beamRatio - 0.25) / 0.72) : 0);
       const beamGlow = (beamRatio > 0.005 || flyBlend > 0.1) ? mouthCharge : 0;
-      const eyeR = beamGlow > 0.20 ? 0.45 : 0.96;
-      const eyeG = beamGlow > 0.20 ? 0.94 : 0.96;
-      const eyeB = beamGlow > 0.20 ? 1.0 : 0.92;
-      const eyeEm = beamGlow > 0.20 ? 0.85 : 0.22;
-      const browUp = (3.1 + roarAmt * 0.35) * HS;
-      const eyeUp = (2.0 + roarAmt * 0.2) * HS;
+      const browUp = (3.4 + roarAmt * 0.45) * HS;
+      const eyeUp = (2.15 + roarAmt * 0.25) * HS;
       for (const side of SIDE_PAIR) {
-        renderer.pushSphere(headX + hFwdX * (5.2 * HS) + hRightX * (side * 3.2 * HS) + hUpX * browUp,
-          headY + hFwdY * (5.2 * HS) + hUpY * browUp,
-          headZ + hFwdZ * (5.2 * HS) + hRightZ * (side * 3.2 * HS) + hUpZ * browUp,
-          4.0 * HS, 1.8 * HS, 5.0 * HS, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, headYaw - side * 0.18, 0.10 + headPitch, side * 0.28 + headRoll);
-        renderer.pushSphere(headX + hFwdX * (6.2 * HS) + hRightX * (side * 3.25 * HS) + hUpX * eyeUp,
-          headY + hFwdY * (6.2 * HS) + hUpY * eyeUp,
-          headZ + hFwdZ * (6.2 * HS) + hRightZ * (side * 3.25 * HS) + hUpZ * eyeUp,
-          2.05 * HS, 1.55 * HS, 2.05 * HS, eyeR, eyeG, eyeB, 1, eyeEm, headYaw - side * 0.12, headPitch);
-        renderer.pushSphere(headX + hFwdX * (7.1 * HS) + hRightX * (side * 3.2 * HS) + hUpX * eyeUp,
-          headY + hFwdY * (7.1 * HS) + hUpY * eyeUp,
-          headZ + hFwdZ * (7.1 * HS) + hRightZ * (side * 3.2 * HS) + hUpZ * eyeUp,
-          0.95 * HS, 1.15 * HS, 0.95 * HS, 0.03, 0.03, 0.04, 1, 0, headYaw - side * 0.12, headPitch);
+        // Cheerfully arched/surprised round brows (tilted upward instead of angry scowl)
+        renderer.pushSphere(headX + hFwdX * (5.0 * HS) + hRightX * (side * 3.1 * HS) + hUpX * browUp,
+          headY + hFwdY * (5.0 * HS) + hUpY * browUp,
+          headZ + hFwdZ * (5.0 * HS) + hRightZ * (side * 3.1 * HS) + hUpZ * browUp,
+          4.2 * HS, 1.85 * HS, 4.6 * HS, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, headYaw - side * 0.12, 0.06 + headPitch, -side * 0.16 + headRoll);
+        // Big expressive round white sclera
+        renderer.pushSphere(headX + hFwdX * (5.9 * HS) + hRightX * (side * 3.15 * HS) + hUpX * eyeUp,
+          headY + hFwdY * (5.9 * HS) + hUpY * eyeUp,
+          headZ + hFwdZ * (5.9 * HS) + hRightZ * (side * 3.15 * HS) + hUpZ * eyeUp,
+          2.65 * HS, 2.20 * HS, 2.35 * HS, 0.98, 0.98, 0.94, 1, 0.26, headYaw - side * 0.10, headPitch);
+        // Big slightly inward-looking goofy Showa pupils
+        renderer.pushSphere(headX + hFwdX * (6.9 * HS) + hRightX * (side * 2.82 * HS) + hUpX * eyeUp,
+          headY + hFwdY * (6.9 * HS) + hUpY * eyeUp,
+          headZ + hFwdZ * (6.9 * HS) + hRightZ * (side * 2.82 * HS) + hUpZ * eyeUp,
+          1.15 * HS, 1.30 * HS, 1.10 * HS, 0.02, 0.02, 0.03, 1, 0, headYaw - side * 0.10, headPitch);
       }
 
       // Upper fangs + hinged rounded lower jaw + glowing throat during Atomic Ray / Hedorah Flight!
@@ -622,7 +596,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         );
       }
 
-      // 8. 1971 GODZILLA VS. HEDORAH CONTINUOUS ATOMIC BREATH FLIGHT THRUSTER STREAM!
+      // 8. 1971 GODZILLA VS. HEDORAH CONTINUOUS COMPRESSED-AIR ATOMIC BREATH FLIGHT STREAM!
       if (flyBlend > 0.08 && !beamFiring && renderer.pushGlowSphere) {
         const jetDirX = hFwdX;
         const jetDirY = hFwdY - 0.36;
@@ -631,42 +605,44 @@ window.Kaiju3D = window.Kaiju3D || {};
         const ux = jetDirX / jLen, uy = jetDirY / jLen, uz = jetDirZ / jLen;
         const jetYaw = Math.atan2(ux, uz);
         const jetPitch = Math.atan2(Math.hypot(ux, uz), uy);
-        const streamLen = (235 + Math.min(85, Math.hypot(kaiju.vx, kaiju.vz) * 0.7)) * flyBlend;
-        const pulse = 1 + Math.sin(time * 44) * 0.14;
-        const baseRad = 22 * pulse * flyBlend;
+        const streamLen = (255 + Math.min(85, Math.hypot(kaiju.vx, kaiju.vz) * 0.7)) * flyBlend;
+        const pulse = 1 + Math.sin(time * 40) * 0.12;
+        const baseRad = 24 * pulse * flyBlend;
 
         const segs = 12;
         for (let i = 0; i < segs; i++) {
           const u0 = i / segs;
           const u1 = (i + 1) / segs;
-          const t0 = Math.pow(u0, 1.40);
-          const t1 = Math.pow(u1, 1.40);
+          const t0 = Math.pow(u0, 1.35);
+          const t1 = Math.pow(u1, 1.35);
           const tm = (t0 + t1) * 0.5;
-          const capLen = Math.max(12, streamLen * (t1 - t0) * 2.1);
+          const capLen = Math.max(14, streamLen * (t1 - t0) * 2.2);
           const distOut = streamLen * tm;
-          const taper = 0.12 + 0.88 * Math.min(1, Math.pow(distOut / 64, 0.88));
-          const flare = (1.0 + tm * 0.55) * (1 - tm * 0.28);
-          const sc = taper * flare;
+          const taper = 0.12 + 0.88 * Math.min(1, Math.pow(distOut / 58, 0.82));
+          const expand = taper * (1.0 + tm * 1.45);
+          const fade = 1 - tm * 0.45;
 
           const px = mouthX + ux * distOut;
           const py = mouthY + uy * distOut;
           const pz = mouthZ + uz * distOut;
-          const fade = 1 - tm * 0.45;
 
-          renderer.pushGlowSphere(px, py, pz, baseRad * 1.65 * sc, capLen * 1.15, baseRad * 1.65 * sc, 0.18, 0.76, 1.0, 0.24 * fade, 2.0, jetYaw, jetPitch, 0);
-          renderer.pushGlowSphere(px, py, pz, baseRad * 0.92 * sc, capLen * 1.08, baseRad * 0.92 * sc, 0.24, 0.86, 1.0, 0.46 * fade, 2.0, jetYaw, jetPitch, 0);
-          renderer.pushGlowSphere(px, py, pz, baseRad * 0.40 * (0.28 + 0.72 * taper), capLen * 1.04, baseRad * 0.40 * (0.28 + 0.72 * taper), 0.95, 0.99, 1.0, 0.82 * fade, 2.0, jetYaw, jetPitch, 0);
+          // Billowing misty white-pale-blue pressurized compressed-air vapor cone
+          renderer.pushGlowSphere(px, py, pz, baseRad * 2.05 * expand, capLen * 1.25, baseRad * 2.05 * expand, 0.84, 0.92, 0.99, 0.16 * fade, 2.0, jetYaw, jetPitch, 0);
+          renderer.pushGlowSphere(px, py, pz, baseRad * 1.10 * expand, capLen * 1.15, baseRad * 1.10 * expand, 0.92, 0.97, 1.0, 0.28 * fade, 2.0, jetYaw, jetPitch, 0);
+          renderer.pushGlowSphere(px, py, pz, baseRad * 0.44 * (0.28 + 0.72 * taper) * (1 + tm * 0.45), capLen * 1.06, baseRad * 0.44 * (0.28 + 0.72 * taper) * (1 + tm * 0.45), 0.96, 0.99, 1.0, 0.44 * fade, 2.0, jetYaw, jetPitch, 0);
         }
 
-        // Swirling nuclear jet exhaust rings racing along the propulsion plume
-        const phase = (time * 8.5) % 1;
-        for (let k = 0; k < 6; k++) {
-          const kt = 0.08 + ((k / 6 + phase) % 1) * 0.88;
-          const kx = mouthX + ux * (streamLen * kt);
-          const ky = mouthY + uy * (streamLen * kt);
-          const kz = mouthZ + uz * (streamLen * kt);
-          const kr = baseRad * (0.65 + kt * 0.85);
-          renderer.pushGlowSphere(kx, ky, kz, kr, kr * 1.25, kr, 0.22, 0.84, 1.0, 0.34 * (1 - kt * 0.5), 2.0, jetYaw, jetPitch, 0);
+        // Swirling misty compressed-air vapor clouds billowing down the wake
+        const phase = (time * 9.0) % 1;
+        const jRightX = Math.cos(jetYaw), jRightZ = -Math.sin(jetYaw);
+        for (let k = 0; k < 8; k++) {
+          const kt = 0.06 + ((k / 8 + phase) % 1) * 0.88;
+          const wob = Math.sin(time * 22 + k * 2.3) * baseRad * (0.22 + kt * 0.85);
+          const kx = mouthX + ux * (streamLen * kt) + jRightX * wob;
+          const ky = mouthY + uy * (streamLen * kt) + Math.cos(time * 18 + k) * baseRad * 0.3;
+          const kz = mouthZ + uz * (streamLen * kt) + jRightZ * wob;
+          const kr = baseRad * (0.45 + kt * 1.65);
+          renderer.pushGlowSphere(kx, ky, kz, kr * 1.2, kr * 1.4, kr * 1.2, 0.88, 0.95, 1.0, 0.22 * (1 - kt * 0.45), 2.0, jetYaw, jetPitch, 0);
         }
       }
     }
