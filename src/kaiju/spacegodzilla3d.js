@@ -57,12 +57,13 @@ window.Kaiju3D = window.Kaiju3D || {};
     abilities: {
       beam: {
         kind: 'beam',
-        beamStyle: 'lightning',
+        beamStyle: 'auroraCorona',
+        beamAudioStyle: 'lightning',
         beamCount: 1,
         key: 'B',
         id: 'corona-beam',
         name: 'Corona Beam',
-        description: 'Focus cosmic shoulder-crystal energy into a jagged plasma-orange Corona Beam from his jaws.',
+        description: 'Focus cosmic shoulder-crystal energy into an undulating, shimmering Aurora Borealis Corona Beam from his jaws.',
         cooldown: 1.0,
         energyCost: 12,
         energyDrain: 14,
@@ -71,8 +72,8 @@ window.Kaiju3D = window.Kaiju3D || {};
         range: 860,
         beamRadius: 24,
         dps: 350,
-        coreRgb: [1.0, 0.96, 0.88],
-        glowRgb: [1.0, 0.42, 0.14]
+        coreRgb: [0.92, 1.0, 0.96],
+        glowRgb: [0.20, 0.94, 0.72]
       },
       sweep: {
         kind: 'crystalEruption',

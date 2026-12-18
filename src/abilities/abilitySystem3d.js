@@ -1939,6 +1939,36 @@ window.Kaiju3D.Abilities = (function () {
         }
         world.vfx.spawnShockwave(ex, 4, ez, 52, 0.38, 0.96, 0.16, 0.26);
       }
+    } else if (ability.beamStyle === 'auroraCorona') {
+      // Rising prismatic aurora borealis curtain wisps drifting gently off SpaceGodzilla's Corona Beam
+      for (let a = 0; a < 3; a++) {
+        const u = 0.08 + Math.random() * 0.76;
+        const spreadR = 14 + u * 36;
+        const pYaw = Math.atan2(ex - sx, ez - sz);
+        const rgtX = Math.cos(pYaw), rgtZ = -Math.sin(pYaw);
+        const lat = (Math.random() - 0.5) * spreadR;
+        const hueIdx = (a + Math.floor(beam.elapsed * 7)) % 3;
+        const ar = hueIdx === 0 ? 0.16 : hueIdx === 1 ? 0.78 : 1.0;
+        const ag = hueIdx === 0 ? 0.98 : hueIdx === 1 ? 0.28 : 0.60;
+        const ab = hueIdx === 0 ? 0.66 : hueIdx === 1 ? 1.0 : 0.22;
+        world.vfx.spawnParticle({
+          x: sx + (ex - sx) * u + rgtX * lat,
+          y: Math.max(6, sy + (ey - sy) * u + (Math.random() - 0.25) * 18),
+          z: sz + (ez - sz) * u + rgtZ * lat,
+          vx: dx * 280 + rgtX * (Math.random() - 0.5) * 55,
+          vy: 38 + Math.random() * 52,
+          vz: dz * 280 + rgtZ * (Math.random() - 0.5) * 55,
+          gravity: -28,
+          size: 9 + Math.random() * 6,
+          endSize: 22 + Math.random() * 10,
+          r: ar, g: ag, b: ab,
+          a: 0.48,
+          emissive: 0.95,
+          life: 0.34 + Math.random() * 0.22,
+          drag: 0.96,
+          shape: 'sphere'
+        });
+      }
     } else {
       // Standard plasma / deep-purple laser stream particles
       for (let f = 0; f < 3; f++) {
@@ -2869,6 +2899,101 @@ window.Kaiju3D.Abilities = (function () {
       }
       pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 2.4, baseRad * 2.4, baseRad * 2.4, gc[0], gc[1], gc[2], 0.54, 2.0);
       pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 1.15, baseRad * 1.15, baseRad * 1.15, cc[0], cc[1], cc[2], 0.90, 2.0);
+      return;
+    }
+
+    if (ability.beamStyle === 'auroraCorona') {
+      // SpaceGodzilla: Shimmering, undulating Aurora Borealis Corona Beam curtains & prismatic ribbons!
+      const dx = beam.ex - beam.sx;
+      const dy = beam.ey - beam.sy;
+      const dz = beam.ez - beam.sz;
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1) return;
+
+      const fwdX = dx / len, fwdY = dy / len, fwdZ = dz / len;
+      const beamYaw = Math.atan2(dx, dz);
+      const beamPitch = Math.atan2(Math.hypot(dx, dz), dy);
+      const rightX = Math.cos(beamYaw);
+      const rightZ = -Math.sin(beamYaw);
+      const baseRad = ability.beamRadius ?? 24;
+
+      // 1. Flowing sinuous aurora-mint core stream (smooth wave, no jagged lightning elbows!)
+      const coreSegs = 20;
+      for (let i = 0; i < coreSegs; i++) {
+        const t0 = i / coreSegs;
+        const t1 = (i + 1) / coreSegs;
+        const tm = (t0 + t1) * 0.5;
+        const segLen = Math.max(14, len * (t1 - t0) * 1.9);
+        const distOut = len * tm;
+        const mouthTaper = 0.14 + 0.86 * Math.min(1, Math.pow(distOut / 58, 0.85));
+        const env = Math.sin(tm * Math.PI);
+        const waveArg = tm * 7.8 - time * 8.4;
+        const latOff = Math.sin(waveArg) * baseRad * 0.36 * env * mouthTaper;
+        const upOff = Math.cos(waveArg * 0.78) * baseRad * 0.22 * env * mouthTaper;
+
+        const cx = beam.sx + dx * tm + rightX * latOff;
+        const cy = beam.sy + dy * tm + upOff;
+        const cz = beam.sz + dz * tm + rightZ * latOff;
+
+        // Luminous emerald-cyan glow shell + mint-white shimmering center core
+        pushGlowSph(cx, cy, cz, baseRad * 0.92 * mouthTaper, segLen, baseRad * 0.92 * mouthTaper,
+          0.18, 0.95, 0.74, 0.42, 2.0, beamYaw, beamPitch, 0);
+        pushGlowSph(cx, cy, cz, baseRad * 0.36 * mouthTaper, segLen * 0.96, baseRad * 0.36 * mouthTaper,
+          0.90, 1.0, 0.97, 0.86, 2.0, beamYaw, beamPitch, 0);
+      }
+
+      // 2. Three intertwined undulating Aurora Borealis vertical-curtain veils (Emerald, Violet-Magenta, Cyan/Corona-Gold)
+      const veilSegs = 18;
+      for (let c = 0; c < 3; c++) {
+        for (let i = 0; i < veilSegs; i++) {
+          const t0 = i / veilSegs;
+          const t1 = (i + 1) / veilSegs;
+          const tm = (t0 + t1) * 0.5;
+          const segLen = Math.max(18, len * (t1 - t0) * 1.95);
+          const distOut = len * tm;
+          const mouthTaper = 0.16 + 0.84 * Math.min(1, Math.pow(distOut / 64, 0.85));
+          const wavePhase = tm * 6.8 - time * 6.4 + c * 2.094;
+          const ripple = Math.sin(wavePhase);
+          const shimmer = 0.5 + 0.5 * Math.cos(tm * 9.5 - time * 10.2 + c * 1.7);
+
+          const latOff = ripple * baseRad * (0.78 + c * 0.16) * mouthTaper;
+          const vertShift = (0.32 + 0.28 * shimmer) * baseRad * mouthTaper * (c === 1 ? 0.65 : 1.0);
+          const rx = beam.sx + dx * tm + rightX * latOff;
+          const ry = beam.sy + dy * tm + vertShift;
+          const rz = beam.sz + dz * tm + rightZ * latOff;
+
+          // Prismatic color transition along the curtain: Emerald-Teal / Violet-Magenta / Cyan->Solar-Corona Gold
+          let vr, vg, vb;
+          if (c === 0) {
+            vr = 0.12 + 0.10 * shimmer;
+            vg = 0.94 + 0.06 * shimmer;
+            vb = 0.56 + 0.28 * (1 - shimmer);
+          } else if (c === 1) {
+            vr = 0.66 + 0.28 * shimmer;
+            vg = 0.20 + 0.18 * (1 - shimmer);
+            vb = 0.98;
+          } else {
+            // Cyan shimmering into warm cosmic Corona-Gold crests
+            vr = 0.22 + 0.78 * shimmer;
+            vg = 0.82 - 0.22 * shimmer;
+            vb = 1.0 - 0.76 * shimmer;
+          }
+
+          // Tall vertically-stretched silky ribbon pleats aligned softly along the ray
+          const curYaw = beamYaw + Math.cos(wavePhase) * 0.22;
+          const veilW = baseRad * 0.42 * mouthTaper;
+          const veilH = baseRad * (1.55 + 0.65 * shimmer) * mouthTaper;
+          pushGlowSph(rx, ry, rz, veilW, segLen * 1.15, veilH,
+            vr, vg, vb, 0.28 + 0.14 * shimmer, 2.0, curYaw, beamPitch, 0);
+        }
+      }
+
+      // 3. Soft aurora core inside jaws & layered emerald/violet/mint-white impact aurora bloom
+      pushGlowSph(beam.sx + fwdX * 2, beam.sy + fwdY * 2, beam.sz + fwdZ * 2,
+        baseRad * 0.22, baseRad * 0.28, baseRad * 0.22, 0.86, 1.0, 0.94, 0.92, 2.0);
+      pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 2.5, baseRad * 2.1, baseRad * 2.5, 0.16, 0.96, 0.68, 0.42, 2.0);
+      pushGlowSph(beam.ex, beam.ey + baseRad * 0.45, beam.ez, baseRad * 1.75, baseRad * 2.4, baseRad * 1.75, 0.76, 0.28, 1.0, 0.36, 2.0);
+      pushGlowSph(beam.ex, beam.ey, beam.ez, baseRad * 1.05, baseRad * 1.05, baseRad * 1.05, 0.92, 1.0, 0.96, 0.84, 2.0);
       return;
     }
 
