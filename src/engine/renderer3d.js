@@ -237,6 +237,223 @@ window.Kaiju3D.Renderer = (function () {
     return { verts, indices: new Uint16Array(indices) };
   }
 
+  // Shared surface point helper for Megalon's curved beetle elytron shell & flush chevron stripes
+  function sampleElytronPoint(u, v, isOuter, zLift = 0, thickMul = 1.0) {
+    const halfW = 0.50 * (0.48 + 0.52 * Math.sin(Math.pow(v, 0.70) * Math.PI * 0.88)) * (1.0 - 0.84 * Math.pow(v, 3.0));
+    const y = -v;
+    const archZ = -0.34 * Math.sin(v * Math.PI * 0.90);
+    const bellySin = Math.sin(Math.min(1, v * 1.12) * Math.PI * 0.90);
+    const uSq = u * u;
+    const x = u * halfW;
+    const edgePinch = 1.0 - uSq;
+    const rib = 0.018 * Math.cos(u * Math.PI * 4.0) * edgePinch * bellySin;
+    const dome = -(0.36 * edgePinch * bellySin) - rib;
+    const z = archZ + dome - zLift + (isOuter ? 0 : 0.095 * thickMul * (0.35 + 0.65 * Math.sqrt(Math.max(0, edgePinch))));
+    return [x, y, z];
+  }
+
+  // Flush 4-band burnt-orange beetle chevron carapace stripes matching createElytronGeometry curvature
+  function createElytronStripesGeometry() {
+    const US = 14;
+    const bandVS = 4;
+    const bands = [
+      [0.14, 0.25],
+      [0.34, 0.46],
+      [0.54, 0.66],
+      [0.74, 0.85]
+    ];
+    const vertsPerSidePerBand = (US + 1) * (bandVS + 1);
+    const vertsPerBand = vertsPerSidePerBand * 2;
+    const totalVerts = bands.length * vertsPerBand;
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const indices = [];
+
+    function accumTri(a, b, c) {
+      const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
+      const ux = pos[b * 3] - ax, uy = pos[b * 3 + 1] - ay, uz = pos[b * 3 + 2] - az;
+      const vx = pos[c * 3] - ax, vy = pos[c * 3 + 1] - ay, vz = pos[c * 3 + 2] - az;
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      norm[a * 3] += nx; norm[a * 3 + 1] += ny; norm[a * 3 + 2] += nz;
+      norm[b * 3] += nx; norm[b * 3 + 1] += ny; norm[b * 3 + 2] += nz;
+      norm[c * 3] += nx; norm[c * 3 + 1] += ny; norm[c * 3 + 2] += nz;
+      indices.push(a, b, c);
+    }
+
+    const row = US + 1;
+    for (let bi = 0; bi < bands.length; bi++) {
+      const [vStart, vEnd] = bands[bi];
+      const bOff = bi * vertsPerBand;
+      for (let s = 0; s < 2; s++) {
+        const isOuter = s === 0;
+        const sOff = bOff + s * vertsPerSidePerBand;
+        for (let iv = 0; iv <= bandVS; iv++) {
+          const tv = iv / bandVS;
+          for (let iu = 0; iu <= US; iu++) {
+            const u = -0.92 + (iu / US) * 1.84;
+            // Subtle beetle chevron curve dipping gently down toward outer edge
+            const chevronShift = 0.045 * Math.abs(u);
+            const v = Math.min(0.96, vStart + (vEnd - vStart) * tv + chevronShift);
+            const pt = sampleElytronPoint(u, v, isOuter, 0.022, 0.32);
+            const idx = (sOff + iv * row + iu) * 3;
+            pos[idx] = pt[0];
+            pos[idx + 1] = pt[1];
+            pos[idx + 2] = pt[2];
+          }
+        }
+      }
+
+      for (let iv = 0; iv < bandVS; iv++) {
+        for (let iu = 0; iu < US; iu++) {
+          const a0 = bOff + iv * row + iu;
+          const b0 = a0 + row;
+          const d0 = a0 + 1;
+          const e0 = b0 + 1;
+          accumTri(a0, d0, e0);
+          accumTri(a0, e0, b0);
+
+          const a1 = bOff + vertsPerSidePerBand + iv * row + iu;
+          const b1 = a1 + row;
+          const d1 = a1 + 1;
+          const e1 = b1 + 1;
+          accumTri(a1, e1, d1);
+          accumTri(a1, b1, e1);
+        }
+      }
+      // Close top/bottom bevel lips of each band so there are zero paper-thin cutouts
+      for (let iu = 0; iu < US; iu++) {
+        const t0 = bOff + iu, t1 = t0 + 1;
+        accumTri(t0, vertsPerSidePerBand + t1, t1);
+        accumTri(t0, vertsPerSidePerBand + t0, vertsPerSidePerBand + t1);
+        const bm0 = bOff + bandVS * row + iu, bm1 = bm0 + 1;
+        accumTri(bm0, bm1, vertsPerSidePerBand + bm1);
+        accumTri(bm0, vertsPerSidePerBand + bm1, vertsPerSidePerBand + bm0);
+      }
+    }
+
+    const verts = new Float32Array(totalVerts * 6);
+    for (let i = 0; i < totalVerts; i++) {
+      const pOff = i * 3;
+      const vOff = i * 6;
+      const len = Math.hypot(norm[pOff], norm[pOff + 1], norm[pOff + 2]) || 1;
+      verts[vOff] = pos[pOff];
+      verts[vOff + 1] = pos[pOff + 1];
+      verts[vOff + 2] = pos[pOff + 2];
+      verts[vOff + 3] = norm[pOff] / len;
+      verts[vOff + 4] = norm[pOff + 1] / len;
+      verts[vOff + 5] = norm[pOff + 2] / len;
+    }
+    return { verts, indices: new Uint16Array(indices) };
+  }
+
+  // Curved beetle wing-case (elytron) shell anchored at top hinge (0,0,0), sweeping downward (0..-1 in Y) with convex outer dome & concave inner shell
+  function createElytronGeometry() {
+    const US = 14;
+    const VS = 16;
+    const gridVerts = (US + 1) * (VS + 1);
+    const totalVerts = gridVerts * 2;
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const indices = [];
+
+    for (let s = 0; s < 2; s++) {
+      const baseOff = s * gridVerts;
+      const isOuter = s === 0;
+      for (let iv = 0; iv <= VS; iv++) {
+        const v = iv / VS; // 0 = top shoulder hinge, 1 = rounded lower rear tip
+        const halfW = 0.50 * (0.48 + 0.52 * Math.sin(Math.pow(v, 0.70) * Math.PI * 0.88)) * (1.0 - 0.84 * Math.pow(v, 3.0));
+        const y = -v;
+        const archZ = -0.34 * Math.sin(v * Math.PI * 0.90);
+        const bellySin = Math.sin(Math.min(1, v * 1.12) * Math.PI * 0.90);
+        for (let iu = 0; iu <= US; iu++) {
+          const u = -1.0 + (iu / US) * 2.0; // -1..+1 across shell width
+          const uSq = u * u;
+          const x = u * halfW;
+          const edgePinch = 1.0 - uSq;
+          const rib = 0.022 * Math.cos(u * Math.PI * 4.0) * edgePinch * bellySin;
+          const dome = -(0.36 * edgePinch * bellySin) - rib;
+          const z = archZ + dome + (isOuter ? 0 : 0.095 * (0.35 + 0.65 * Math.sqrt(Math.max(0, edgePinch))));
+          const idx = (baseOff + iv * (US + 1) + iu) * 3;
+          pos[idx] = x;
+          pos[idx + 1] = y;
+          pos[idx + 2] = z;
+        }
+      }
+    }
+
+    function accumTri(a, b, c) {
+      const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
+      const ux = pos[b * 3] - ax, uy = pos[b * 3 + 1] - ay, uz = pos[b * 3 + 2] - az;
+      const vx = pos[c * 3] - ax, vy = pos[c * 3 + 1] - ay, vz = pos[c * 3 + 2] - az;
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      norm[a * 3] += nx; norm[a * 3 + 1] += ny; norm[a * 3 + 2] += nz;
+      norm[b * 3] += nx; norm[b * 3 + 1] += ny; norm[b * 3 + 2] += nz;
+      norm[c * 3] += nx; norm[c * 3 + 1] += ny; norm[c * 3 + 2] += nz;
+      indices.push(a, b, c);
+    }
+
+    const row = US + 1;
+    for (let iv = 0; iv < VS; iv++) {
+      for (let iu = 0; iu < US; iu++) {
+        // Outer shell faces -Z (back of Megalon): look at -Z -> +X right, -Y down -> CCW = a -> d -> e -> b! Wait:
+        // (x+dx, y) is right (+X), (x, y-dy) is down (-Y). From -Z looking toward +Z, +X is LEFT! So (a -> b(down) -> e(left-down)) is CW; (a -> e -> d) is CCW!
+        // Verify cross(pos[e]-pos[a], pos[b]-pos[a]): pos[e]-pos[a] = (+dx, -dy, 0), pos[b]-pos[a] = (0, -dy, 0) -> (+dx*-dy - 0) -> -Z!
+        const a0 = iv * row + iu;
+        const b0 = a0 + row;
+        const d0 = a0 + 1;
+        const e0 = b0 + 1;
+        accumTri(a0, d0, e0);
+        accumTri(a0, e0, b0);
+
+        // Inner concave shell faces +Z (opposite winding)
+        const a1 = gridVerts + a0;
+        const b1 = gridVerts + b0;
+        const d1 = gridVerts + d0;
+        const e1 = gridVerts + e0;
+        accumTri(a1, e1, d1);
+        accumTri(a1, b1, e1);
+      }
+    }
+
+    // Stitch perimeter walls cleanly along left/right & top/bottom edges
+    for (let iv = 0; iv < VS; iv++) {
+      const l0 = iv * row, l1 = (iv + 1) * row;
+      accumTri(l0, l1, gridVerts + l1);
+      accumTri(l0, gridVerts + l1, gridVerts + l0);
+
+      const r0 = iv * row + US, r1 = (iv + 1) * row + US;
+      accumTri(r0, gridVerts + r1, r1);
+      accumTri(r0, gridVerts + r0, gridVerts + r1);
+    }
+    for (let iu = 0; iu < US; iu++) {
+      const t0 = iu, t1 = iu + 1;
+      accumTri(t0, gridVerts + t1, t1);
+      accumTri(t0, gridVerts + t0, gridVerts + t1);
+
+      const bm0 = VS * row + iu, bm1 = VS * row + iu + 1;
+      accumTri(bm0, bm1, gridVerts + bm1);
+      accumTri(bm0, gridVerts + bm1, gridVerts + bm0);
+    }
+
+    const verts = new Float32Array(totalVerts * 6);
+    for (let i = 0; i < totalVerts; i++) {
+      const pOff = i * 3;
+      const vOff = i * 6;
+      const len = Math.hypot(norm[pOff], norm[pOff + 1], norm[pOff + 2]) || 1;
+      verts[vOff] = pos[pOff];
+      verts[vOff + 1] = pos[pOff + 1];
+      verts[vOff + 2] = pos[pOff + 2];
+      verts[vOff + 3] = norm[pOff] / len;
+      verts[vOff + 4] = norm[pOff + 1] / len;
+      verts[vOff + 5] = norm[pOff + 2] / len;
+    }
+    return { verts, indices: new Uint16Array(indices) };
+  }
+
   // Unit cube (-0.5..0.5) with crisp per-face flat normals (24 verts, 36 indices)
   function createBoxGeometry() {
     const p = [
@@ -587,6 +804,8 @@ window.Kaiju3D.Renderer = (function () {
         hiSphere: new InstancedBatch(gl, createSphereGeometry(20, 32), 256),
         tohoFin: new InstancedBatch(gl, createTohoFinGeometry(), 320),
         showaFin: new InstancedBatch(gl, createShowaFinGeometry(), 320),
+        elytron: new InstancedBatch(gl, createElytronGeometry(), 128),
+        elytronStripes: new InstancedBatch(gl, createElytronStripesGeometry(), 64),
         claw: new InstancedBatch(gl, createClawGeometry(6, 8), 512),
         wingTri: new InstancedBatch(gl, createWingTriGeometry(4), 256),
         glowCylinder: new InstancedBatch(gl, createCylinderGeometry(24), 128),
@@ -637,6 +856,8 @@ window.Kaiju3D.Renderer = (function () {
       this.batches.hiSphere.reset();
       this.batches.tohoFin.reset();
       this.batches.showaFin.reset();
+      this.batches.elytron.reset();
+      this.batches.elytronStripes.reset();
       this.batches.claw.reset();
       this.batches.wingTri.reset();
       this.batches.glowCylinder.reset();
@@ -662,6 +883,14 @@ window.Kaiju3D.Renderer = (function () {
 
     pushShowaFin(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
       this.pushShape('showaFin', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushElytron(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
+      this.pushShape('elytron', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushElytronStripes(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
+      this.pushShape('elytronStripes', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
     }
 
     pushClaw(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
@@ -726,6 +955,8 @@ window.Kaiju3D.Renderer = (function () {
       this.batches.hiSphere.flush();
       this.batches.tohoFin.flush();
       this.batches.showaFin.flush();
+      this.batches.elytron.flush();
+      this.batches.elytronStripes.flush();
       this.batches.claw.flush();
       this.batches.wingTri.flush();
 
