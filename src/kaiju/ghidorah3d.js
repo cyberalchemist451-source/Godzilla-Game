@@ -418,7 +418,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       ramImpactDamage: 180,
       ramImpactCooldown: 0.34,
       ramShake: 6.5,
-      walkCadence: 2.9,
+      walkCadence: Math.PI,
       radius: 58,
       height: 184,
       mouthHeight: 152,

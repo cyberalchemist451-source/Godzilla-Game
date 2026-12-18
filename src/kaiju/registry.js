@@ -740,29 +740,48 @@ window.Kaiju3D.KaijuRegistry = (function () {
         if (this.blastDamage > 0.04 && world && world.vfx) {
           this.healSteamTimer -= dt;
           if (this.healSteamTimer <= 0) {
-            this.healSteamTimer = Math.max(0.075, 0.16 - this.blastDamage * 0.08);
+            this.healSteamTimer = Math.max(0.055, 0.12 - this.blastDamage * 0.065);
             const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
             const rX = cosY, rZ = -sinY;
-            const isEmber = Math.random() < (this.blastDamage * 0.45);
-            const onFace = Math.random() < 0.42;
-            const px = this.x + sinY * (onFace ? 36 : 16) + rX * (onFace ? 14 : (Math.random() - 0.3) * 32);
-            const py = this.y + (onFace ? (this.def.stats.mouthHeight ?? 112) + 4 : 42 + Math.random() * 68);
-            const pz = this.z + cosY * (onFace ? 36 : 16) + rZ * (onFace ? 14 : (Math.random() - 0.3) * 32);
+            const isEmber = Math.random() < (this.blastDamage * 0.48);
+            const zone = Math.random();
+            let px, py, pz;
+            if (zone < 0.28) {
+              // Head, snout, jaw & neck wounds
+              const sideOff = (Math.random() < 0.72 ? 1 : -1) * (8 + Math.random() * 10);
+              px = this.x + sinY * (24 + Math.random() * 16) + rX * sideOff;
+              py = this.y + (this.def.stats.mouthHeight ?? 112) - 8 + Math.random() * 18;
+              pz = this.z + cosY * (24 + Math.random() * 16) + rZ * sideOff;
+            } else if (zone < 0.76) {
+              // Torso, flanks, shoulders & arms
+              const fwdOff = (Math.random() - 0.35) * 44;
+              const sideOff = (Math.random() - 0.45) * 56;
+              px = this.x + sinY * fwdOff + rX * sideOff;
+              py = this.y + 38 + Math.random() * 64;
+              pz = this.z + cosY * fwdOff + rZ * sideOff;
+            } else {
+              // Thighs, legs & tail
+              const fwdOff = -10 - Math.random() * 48;
+              const sideOff = (Math.random() - 0.5) * 48;
+              px = this.x + sinY * fwdOff + rX * sideOff;
+              py = this.y + 18 + Math.random() * 44;
+              pz = this.z + cosY * fwdOff + rZ * sideOff;
+            }
             world.vfx.spawnParticle({
               x: px, y: py, z: pz,
-              vx: (Math.random() - 0.5) * 28,
-              vy: isEmber ? (55 + Math.random() * 55) : (36 + Math.random() * 38),
-              vz: (Math.random() - 0.5) * 28,
-              gravity: -16,
-              size: isEmber ? (4.0 + Math.random() * 3.0) : (12 + Math.random() * 8),
-              endSize: isEmber ? 1.0 : 30,
-              r: isEmber ? 1.0 : 0.78,
-              g: isEmber ? (0.28 + Math.random() * 0.25) : 0.76,
-              b: isEmber ? 0.14 : 0.74,
-              a: isEmber ? 0.90 : (0.26 + this.blastDamage * 0.18),
-              emissive: isEmber ? 0.95 : 0.08,
-              life: isEmber ? 0.48 : 0.78,
-              drag: 0.96
+              vx: (Math.random() - 0.5) * 24,
+              vy: isEmber ? (60 + Math.random() * 60) : (48 + Math.random() * 40),
+              vz: (Math.random() - 0.5) * 24,
+              gravity: -18,
+              size: isEmber ? (3.2 + Math.random() * 2.4) : (4.8 + Math.random() * 3.4),
+              endSize: isEmber ? 0.8 : 13,
+              r: isEmber ? 1.0 : 0.70,
+              g: isEmber ? (0.28 + Math.random() * 0.25) : 0.72,
+              b: isEmber ? 0.12 : 0.74,
+              a: isEmber ? 0.90 : (0.14 + this.blastDamage * 0.12),
+              emissive: isEmber ? 0.95 : 0.05,
+              life: isEmber ? 0.45 : 0.65,
+              drag: 0.95
             });
           }
         }
@@ -1054,7 +1073,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
         }
 
         const prevPhase = this.walkPhase;
-        const cadence = this.def.stats.walkCadence ?? 8.2;
+        const cadence = this.def.stats.walkCadence ?? Math.PI; // 60 BPM universal step rate (1 step = pi rad)
         const sprintCadenceMult = wantsSprint ? (this.def.stats.sprintCadenceMultiplier ?? 1.55) : 1;
         this.walkPhase += dt * (this.activeBeam ? cadence * 0.55 : cadence) * sprintCadenceMult;
         // Fire footstep shake, thud SFX, and dust burst right when swinging foot plants flat (pi/2, 3*pi/2, ...)
