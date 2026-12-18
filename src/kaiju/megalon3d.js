@@ -199,50 +199,50 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // 1. Compact tucked segmented beetle abdomen nested completely beneath closed elytra (no worm tail protruding)
+      // 1. Compact tucked segmented beetle abdomen nested beneath closed elytra
       Wings.drawTailChain(renderer, kaiju, {
-        anchorX: bodyX + sinY * (1.5 * S),
-        anchorY: baseY + 15.5 * SY,
-        anchorZ: bodyZ + cosY * (1.5 * S),
+        anchorX: bodyX + sinY * (1.8 * S),
+        anchorY: baseY + 16.5 * SY,
+        anchorZ: bodyZ + cosY * (1.8 * S),
         heaveY: verticalHeave,
-        baseR: 9.2 * S,
-        tipR: 4.2 * S,
+        baseR: 7.0 * S,
+        tipR: 3.2 * S,
         r: CHITIN_R, g: CHITIN_G, b: CHITIN_B,
         emissive: SKIN,
         onSegment: (nx, ny, nz, sYaw, rad, i, t, len) => {
-          renderer.pushSphere(nx, ny - rad * 0.1, nz, rad * 1.15, rad * 0.72, rad * 1.0, ELYTRA_R, ELYTRA_G, ELYTRA_B, 1, 0, sYaw);
+          renderer.pushSphere(nx, ny - rad * 0.1, nz, rad * 1.10, rad * 0.72, rad * 0.96, ELYTRA_R, ELYTRA_G, ELYTRA_B, 1, 0, sYaw);
         }
       });
 
-      // 2. Heavy armored 1973 beetle pillar legs, knee plates & 3-toed metal claws
+      // 2. Slimmer-hipped armored 1973 beetle legs, knee plates & 3-toed metal claws
       for (const side of SIDE_PAIR) {
         const lStride = side === -1 ? stride : -stride;
         const swingFrac = Math.pow(Math.max(0, side === -1 ? swingVel : -swingVel), 0.78) * walkInt;
         const liftY = swingFrac * 6.0 * S;
-        const hipX = bodyX + rightX * (side * 12.6 * S);
-        const hipZ = bodyZ + rightZ * (side * 12.6 * S);
+        const hipX = bodyX + rightX * (side * 10.6 * S);
+        const hipZ = bodyZ + rightZ * (side * 10.6 * S);
         const outYaw = bodyYaw + side * 0.08;
         const thighX = hipX + sinY * (lStride * 4.2 * S), thighY = baseY + 20.5 * SY + liftY * 0.3, thighZ = hipZ + cosY * (lStride * 4.2 * S);
-        renderer.pushHiSphere(thighX, thighY, thighZ, 15.6 * S, 23.0 * SY, 20.4 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, outYaw, -lStride * 0.24, 0);
+        renderer.pushHiSphere(thighX, thighY, thighZ, 12.8 * S, 21.8 * SY, 16.4 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, outYaw, -lStride * 0.24, 0);
         const footX = hipX + sinY * (lStride * 7.0 + 4.2) * S, footY = baseY + 2.8 * SY + liftY, footZ = hipZ + cosY * (lStride * 7.0 + 4.2) * S;
-        Wings.drawBone(renderer, thighX, thighY, thighZ, footX, footY, footZ, 5.2 * S, CHITIN_R, CHITIN_G, CHITIN_B, SKIN);
+        Wings.drawBone(renderer, thighX, thighY, thighZ, footX, footY, footZ, 4.6 * S, CHITIN_R, CHITIN_G, CHITIN_B, SKIN);
         // Golden beetle knee crest
-        renderer.pushWedge((thighX + footX) * 0.5 + sinY * (4.2 * S), (thighY + footY) * 0.5 + 1.8 * SY, (thighZ + footZ) * 0.5 + cosY * (4.2 * S),
-          outYaw, 0.52, 0, 5.0 * S, 6.2 * SY, 5.4 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0);
-        renderer.pushSphere(footX, footY, footZ, 12.8 * S, 8.4 * SY, 16.0 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, outYaw);
+        renderer.pushWedge((thighX + footX) * 0.5 + sinY * (3.8 * S), (thighY + footY) * 0.5 + 1.8 * SY, (thighZ + footZ) * 0.5 + cosY * (3.8 * S),
+          outYaw, 0.52, 0, 4.4 * S, 5.8 * SY, 4.8 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0);
+        renderer.pushSphere(footX, footY, footZ, 11.4 * S, 7.8 * SY, 14.8 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, outYaw);
         for (let toe = -1; toe <= 1; toe++) {
           const tYaw = outYaw + toe * 0.22;
-          renderer.pushClaw(footX + Math.sin(tYaw) * (6.4 * S), footY - 1.2 * SY, footZ + Math.cos(tYaw) * (6.4 * S),
-            tYaw, 1.55, 0, 1.8 * S, 4.6 * S, 1.8 * S, STEEL_R, STEEL_G, STEEL_B, 1, 0);
+          renderer.pushClaw(footX + Math.sin(tYaw) * (5.8 * S), footY - 1.2 * SY, footZ + Math.cos(tYaw) * (5.8 * S),
+            tYaw, 1.55, 0, 1.65 * S, 4.4 * S, 1.65 * S, STEEL_R, STEEL_G, STEEL_B, 1, 0);
         }
       }
 
-      // 3. Broad Armored Beetle Thorax/Abdomen, Gold Ventral Armor Plates, Neck Fur Ruff & Striped Hinged Elytra Wing Carapace!
+      // 3. Slimmer-Waisted Beetle Thorax/Abdomen, V-Tapered Gold Sternum Plates, Neck Fur Ruff & Striped Hinged Elytra Wing Carapace!
       const upperFwd = (sprintInt * 4.5 + quakeAmt * 4.2 + burrowDepthFrac * 8.0) * S;
       const uOffX = rightX * (walkRoll * 10 * S) + sinY * upperFwd;
       const uOffZ = rightZ * (walkRoll * 10 * S) + cosY * upperFwd;
-      renderer.pushHiSphere(bodyX, baseY + 21.8 * SY, bodyZ, 25.4 * S, 24.0 * SY, 26.2 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(bodyX + uOffX, baseY + 36.6 * SY, bodyZ + uOffZ, 28.0 * S, 21.2 * SY, 25.6 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX, baseY + 21.8 * SY, bodyZ, 20.4 * S, 22.8 * SY, 21.6 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX + uOffX, baseY + 36.6 * SY, bodyZ + uOffZ, 27.0 * S, 21.0 * SY, 24.4 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       // Heavy beetle pronotum upper thorax shell & dark neck-fur collar
       renderer.pushHiSphere(bodyX + uOffX - sinY * (1.4 * S), baseY + 43.8 * SY, bodyZ + uOffZ - cosY * (1.4 * S),
         24.6 * S, 11.0 * SY, 21.8 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
@@ -264,12 +264,12 @@ window.Kaiju3D = window.Kaiju3D || {};
           4.8 * S, 6.2 * SY, 4.6 * S, 0.08, 0.08, 0.07, 1, SKIN);
       }
 
-      // 5 crisp segmented golden ventral chitin plates with dark inter-segment seams
+      // 5 crisp V-tapered segmented golden ventral chitin plates with dark inter-segment seams
       for (let rIdx = 0; rIdx < 5; rIdx++) {
         const t = rIdx / 4;
-        const ry = baseY + (18.2 + rIdx * 5.6) * SY;
-        const rFwd = (13.2 - Math.abs(t - 0.48) * 1.5) * S + upperFwd * (0.2 + t * 0.65);
-        const rw = (14.8 + Math.sin(t * Math.PI) * 3.6) * S;
+        const ry = baseY + (18.4 + rIdx * 5.6) * SY;
+        const rFwd = (10.8 + t * 2.4) * S + upperFwd * (0.2 + t * 0.65);
+        const rw = (11.2 + Math.sin(t * Math.PI * 0.72) * 5.4) * S;
         renderer.pushSphere(bodyX + uOffX * (0.2 + t * 0.65) + sinY * rFwd, ry, bodyZ + uOffZ * (0.2 + t * 0.65) + cosY * rFwd,
           rw, 2.5 * SY, 4.2 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, walkPitch, walkRoll);
         if (rIdx < 4) {
@@ -282,13 +282,13 @@ window.Kaiju3D = window.Kaiju3D || {};
       // + TRANSLUCENT VEINED AMBER INSECT HINDWINGS UNFURLING WHEN FIRING HORN LIGHTNING (B) OR ROARING (R)!
       const wingOpen = Math.min(1, Math.max(roarAmt, beamGather * 0.68, beamBrace, sprintInt * 0.22));
       const wingFlap = wingOpen > 0.04 ? Math.sin(time * 42) * 0.16 * wingOpen : 0;
-      const eScaleW = 18.2 * S;
-      const eScaleH = 40.5 * SY;
-      const eScaleD = 17.5 * S;
+      const eScaleW = 16.8 * S;
+      const eScaleH = 39.5 * SY;
+      const eScaleD = 16.4 * S;
 
       for (const side of SIDE_PAIR) {
         // Shoulder hinge on upper-back edge of thorax carapace
-        const hX = bodyX + uOffX * 0.85 + rightX * (side * (7.4 + wingOpen * 4.2) * S) - sinY * ((7.4 - wingOpen * 1.4) * S);
+        const hX = bodyX + uOffX * 0.85 + rightX * (side * (6.8 + wingOpen * 4.2) * S) - sinY * ((7.0 - wingOpen * 1.4) * S);
         const hY = baseY + (44.2 + wingOpen * 2.2) * SY + side * walkRoll * 4 * SY;
         const hZ = bodyZ + uOffZ * 0.85 + rightZ * (side * (7.4 + wingOpen * 4.2) * S) - cosY * ((7.4 - wingOpen * 1.4) * S);
 
@@ -384,37 +384,37 @@ window.Kaiju3D = window.Kaiju3D || {};
         const dRightX = Math.cos(drillYaw), dRightZ = -Math.sin(drillYaw);
         const dUpX = dDirY * dRightZ, dUpY = dDirZ * dRightX - dDirX * dRightZ, dUpZ = -dDirY * dRightX;
 
-        // Flared gold mechanical drill socket cuff (roll=0 so axis stays strictly aligned along forearm!)
+        // Flared gold mechanical drill socket cuff (slimmer 1973 suit hand-drill proportions)
         renderer.pushCylinder(
-          wx + dDirX * (2.6 * S), wy + dDirY * (2.6 * S), wz + dDirZ * (2.6 * S),
+          wx + dDirX * (2.2 * S), wy + dDirY * (2.2 * S), wz + dDirZ * (2.2 * S),
           drillYaw, drillPitch, 0,
-          12.4 * S, 5.4 * S, 12.4 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0
+          9.2 * S, 4.6 * S, 9.2 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0
         );
-        // Heavy stepped metallic drill base collar + solid straight pointed steel cone (27.5*S long!)
+        // Sleek stepped metallic drill base collar + thinner tapered steel cone (28.5*S long!)
         renderer.pushCylinder(
-          wx + dDirX * (6.2 * S), wy + dDirY * (6.2 * S), wz + dDirZ * (6.2 * S),
+          wx + dDirX * (5.2 * S), wy + dDirY * (5.2 * S), wz + dDirZ * (5.2 * S),
           drillYaw, drillPitch, 0,
-          13.2 * S, 5.6 * S, 13.2 * S, STEEL_R * 0.92, STEEL_G * 0.92, STEEL_B * 0.92, 1, 0
+          9.6 * S, 4.6 * S, 9.6 * S, STEEL_R * 0.92, STEEL_G * 0.92, STEEL_B * 0.92, 1, 0
         );
-        const coneBaseX = wx + dDirX * (5.6 * S);
-        const coneBaseY = wy + dDirY * (5.6 * S);
-        const coneBaseZ = wz + dDirZ * (5.6 * S);
+        const coneBaseX = wx + dDirX * (4.8 * S);
+        const coneBaseY = wy + dDirY * (4.8 * S);
+        const coneBaseZ = wz + dDirZ * (4.8 * S);
         renderer.pushWedge(
           coneBaseX, coneBaseY, coneBaseZ,
           drillYaw, drillPitch, 0,
-          12.6 * S, 28.0 * S, 12.6 * S, STEEL_R * 1.12, STEEL_G * 1.12, STEEL_B * 1.12, 1, 0
+          9.0 * S, 28.5 * S, 9.0 * S, STEEL_R * 1.12, STEEL_G * 1.12, STEEL_B * 1.12, 1, 0
         );
-        // Stepped concentric dark steel rings + spinning helical auger nodules spiraling down the cone
+        // Stepped concentric dark steel rings + spinning helical auger nodules spiraling down the thinner cone
         for (let ring = 0; ring < 3; ring++) {
-          const tRing = 10.2 + ring * 5.6;
-          const rSize = (10.4 - ring * 2.5) * S;
+          const tRing = 9.4 + ring * 5.8;
+          const rSize = (7.4 - ring * 1.8) * S;
           const rX = wx + dDirX * (tRing * S);
           const rY = wy + dDirY * (tRing * S);
           const rZ = wz + dDirZ * (tRing * S);
           renderer.pushCylinder(
             rX, rY, rZ,
             drillYaw, drillPitch, 0,
-            rSize, 1.4 * S, rSize, CHITIN_R * 1.6, CHITIN_G * 1.6, CHITIN_B * 1.6, 1, 0
+            rSize, 1.2 * S, rSize, CHITIN_R * 1.6, CHITIN_G * 1.6, CHITIN_B * 1.6, 1, 0
           );
           const helixRad = rSize * 0.50;
           for (let h = 0; h < 2; h++) {
@@ -425,7 +425,7 @@ window.Kaiju3D = window.Kaiju3D || {};
               rX + dRightX * ca + dUpX * sa,
               rY + dUpY * sa,
               rZ + dRightZ * ca + dUpZ * sa,
-              2.6 * S, 2.2 * S, 2.6 * S, STEEL_R * 1.25, STEEL_G * 1.25, STEEL_B * 1.25, 1, 0, drillYaw, drillPitch, 0
+              2.0 * S, 1.8 * S, 2.0 * S, STEEL_R * 1.25, STEEL_G * 1.25, STEEL_B * 1.25, 1, 0, drillYaw, drillPitch, 0
             );
           }
         }
