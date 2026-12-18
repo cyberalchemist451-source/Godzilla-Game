@@ -32,7 +32,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       maxAltitude: 230,
       cruiseAltitude: 168,
       ascendSpeed: 165,
-      flySpeedMultiplier: 1.85
+      flySpeedMultiplier: 2.48,
+      flySprintMultiplier: 1.25
     },
     stats: {
       weightClass: 'heavy',
@@ -197,6 +198,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const spinKickYaw = (mStyle === 'kickSpin') ? (meleeP * Math.PI * 2.0) : 0;
 
       const flyBlend = Math.min(1, kaiju.y / 38) * (1 - ssBlend);
+      const flySprint = (kaiju.sprintIntensity || 0) * flyBlend;
       const grounded = 1 - Math.min(1, kaiju.y / 38);
       const rawWalkInt = (kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0)) * grounded * (1 - ssBlend);
       const rawStride = Math.sin(kaiju.walkPhase);
@@ -239,7 +241,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         + spinKickJump + sideKickHop
         - (ssLanded ? 16.5 * JSY * ssBlend : 0);
       // Clean athletic sprinter forward drive (~10 deg from hips) rather than heavy kaiju hunch
-      const basePitch = 0.04 * legWalkInt + sprintInt * 0.17 + bm * 0.10 + flyBlend * 1.24 - heroPoseBlend * 0.08 + stationaryPunchStep * 0.08;
+      const basePitch = 0.04 * legWalkInt + sprintInt * 0.17 + bm * 0.10 + flyBlend * (1.24 + flySprint * 0.14) - heroPoseBlend * 0.08 + stationaryPunchStep * 0.08;
       const somersaultPitch = ss ? (ssLanded ? 0.56 * ssBlend : ssFlightU * Math.PI * 2.18) : 0;
       const kickSideTilt = (mStyle === 'kickSide') ? (-0.34 * meleeWave) : 0;
       const bodyPitch = ss ? somersaultPitch : basePitch;
@@ -520,14 +522,14 @@ window.Kaiju3D = window.Kaiju3D || {};
         let wrL = side * (12.8 - sprintInt * (3.2 + Math.max(0, aStride) * 1.2)) * JS;
 
         if (flyBlend > 0.04) {
-          // Spacebar Superhero Flight: arms stretched heroically forward ahead of head!
+          // Spacebar Superhero Flight: arms stretched heroically forward ahead of head (tightens when Shift-boosting!)
           const fb = flyBlend;
           elF = elF * (1 - fb) + (3.0 * JS) * fb;
           elU = elU * (1 - fb) + (35.5 * JSY) * fb;
-          elL = elL * (1 - fb) + (side * 10.5 * JS) * fb;
+          elL = elL * (1 - fb) + (side * (10.5 - flySprint * 1.2) * JS) * fb;
           wrF = wrF * (1 - fb) + (4.5 * JS) * fb;
-          wrU = wrU * (1 - fb) + (47.0 * JSY) * fb;
-          wrL = wrL * (1 - fb) + (side * 7.8 * JS) * fb;
+          wrU = wrU * (1 - fb) + ((47.0 + flySprint * 3.0) * JSY) * fb;
+          wrL = wrL * (1 - fb) + (side * (7.8 - flySprint * 2.2) * JS) * fb;
         } else if (ss) {
           if (!ssLanded) {
             // Mid-somersault: right arm cocked overhead ready to ground-punch, left arm tucked across chest

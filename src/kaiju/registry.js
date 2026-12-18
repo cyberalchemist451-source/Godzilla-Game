@@ -1202,10 +1202,11 @@ window.Kaiju3D.KaijuRegistry = (function () {
         mx /= rawMag;
         mz /= rawMag;
         const flyMult = this.isAirborne() ? (this.def.capabilities?.flySpeedMultiplier ?? 1.45) : 1;
+        const flySprintMult = (this.isAirborne() && wantsSprint) ? (this.def.capabilities?.flySprintMultiplier ?? 1) : 1;
         const burrowMult = this.isBurrowedNow() ? (this.def.capabilities?.burrowSpeedMultiplier ?? 1.55) : 1;
         const beamMult = this.activeBeam ? 0.42 : 1;
         const sprintMult = wantsSprint ? (this.def.stats.sprintSpeedMultiplier ?? 1.75) : 1;
-        const speed = (this.def.stats.speed ?? 195) * flyMult * burrowMult * beamMult * sprintMult * moveScale;
+        const speed = (this.def.stats.speed ?? 195) * flyMult * flySprintMult * burrowMult * beamMult * sprintMult * moveScale;
 
         this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 10));
         this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 10));
