@@ -803,10 +803,10 @@ window.Kaiju3D.Abilities = (function () {
         const gc = ability.glowRgb ?? [1.0, 0.78, 0.18];
         kaiju.activeHornSlash = {
           elapsed: 0,
-          duration: 0.24,
+          duration: 0.34,
           aimYaw,
           sideSign: kaiju.clawSide || 1,
-          range: range + 35,
+          range: range + 42,
           coreRgb: ability.coreRgb ?? [1.0, 0.98, 0.85],
           glowRgb: gc
         };
@@ -2429,25 +2429,28 @@ window.Kaiju3D.Abilities = (function () {
       }
     }
 
-    // Destoroyah glowing Laser Horn energy saber sweep (Left Click)
+    // Destoroyah glowing Variable Slicer Laser Horn energy saber sweep (Left Click)
     if (kaiju.activeHornSlash) {
       const hs = kaiju.activeHornSlash;
       const t = Math.min(1, hs.elapsed / hs.duration);
       const fade = Math.sin(t * Math.PI);
       const origin = kaiju.hornPos || kaiju.mouthPos || { x: kaiju.x, y: kaiju.y + 150, z: kaiju.z };
-      const sweepYaw = hs.aimYaw + (t - 0.5) * 1.48 * (hs.sideSign || 1);
-      const bLen = hs.range * (0.65 + 0.35 * fade);
+      const sweepYaw = hs.aimYaw + (t - 0.5) * 1.56 * (hs.sideSign || 1);
+      const bLen = hs.range * (0.68 + 0.38 * fade);
       const tipX = origin.x + Math.sin(sweepYaw) * bLen;
-      const tipY = Math.max(8, origin.y - 34);
+      const tipY = Math.max(8, origin.y - 38);
       const tipZ = origin.z + Math.cos(sweepYaw) * bLen;
       const dx = tipX - origin.x, dy = tipY - origin.y, dz = tipZ - origin.z;
       const len = Math.hypot(dx, dy, dz) || 1;
       const bYaw = Math.atan2(dx, dz);
       const bPitch = Math.atan2(Math.hypot(dx, dz), dy);
       const gc = hs.glowRgb, cc = hs.coreRgb;
-      pushGlowCyl((origin.x + tipX) * 0.5, (origin.y + tipY) * 0.5, (origin.z + tipZ) * 0.5, bYaw, bPitch, 0, 14 * fade, len, 14 * fade, gc[0], gc[1], gc[2], 0.45 * fade, 2.0);
-      pushGlowCyl((origin.x + tipX) * 0.5, (origin.y + tipY) * 0.5, (origin.z + tipZ) * 0.5, bYaw, bPitch, 0, 5.5 * fade, len, 5.5 * fade, cc[0], cc[1], cc[2], 0.96 * fade, 2.0);
-      pushGlowSph(origin.x, origin.y, origin.z, 11 * fade, 11 * fade, 11 * fade, cc[0], cc[1], cc[2], 0.95 * fade, 2.0);
+      const mx = (origin.x + tipX) * 0.5, my = (origin.y + tipY) * 0.5, mz = (origin.z + tipZ) * 0.5;
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, 22 * fade, len, 22 * fade, gc[0], gc[1], gc[2], 0.36 * fade, 2.0);
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, 12 * fade, len, 12 * fade, gc[0], gc[1] * 1.05, gc[2], 0.60 * fade, 2.0);
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, 5.2 * fade, len, 5.2 * fade, cc[0], cc[1], cc[2], 0.98 * fade, 2.0);
+      pushGlowSph(origin.x, origin.y, origin.z, 16 * fade, 16 * fade, 16 * fade, cc[0], cc[1], cc[2], 0.96 * fade, 2.0);
+      pushGlowSph(tipX, tipY, tipZ, 18 * fade, 18 * fade, 18 * fade, gc[0], gc[1], gc[2], 0.72 * fade, 2.0);
     }
 
     // Shin Godzilla T: Dorsal Spine Photon Rays arcing across sky & body

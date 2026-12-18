@@ -105,8 +105,8 @@ window.Kaiju3D = window.Kaiju3D || {};
         description: 'Project a blazing golden Variable Slicer beam straight from the forehead horn instead of a claw swipe.',
         cooldown: 0.78,
         energyCost: 12,
-        animDuration: 0.44,
-        windUpRatio: 0.24,
+        animDuration: 0.52,
+        windUpRatio: 0.22,
         arcRadians: 1.48,
         range: 235,
         verticalReach: 170,
@@ -142,12 +142,37 @@ window.Kaiju3D = window.Kaiju3D || {};
         ? Math.sin((1 - kaiju.tailWhipTimer / (kaiju.def.abilities.sweep?.animDuration || 0.50)) * Math.PI)
         : 0;
 
-      // Forward neck/head lunge pitch during Laser Horn slash!
-      let hornSlashAmt = 0;
+      // Forward neck/head wind-up & wide horizontal head swing tracking the Variable Slicer Laser Horn arc!
+      const hs = kaiju.activeHornSlash;
+      const hsT = hs ? Math.max(0, Math.min(1, hs.elapsed / hs.duration)) : 0;
+      const hsActive = Boolean(hs);
+      let hornSlashAmt = hsActive ? Math.sin(hsT * Math.PI) : 0;
+      let hornHeadYawOff = 0;
+      let hornWindPitch = 0;
+      const slashSide = (hs && hs.sideSign) || kaiju.clawSide || 1;
       if (kaiju.clawTimer > 0) {
-        const p = Math.max(0, Math.min(1, 1 - kaiju.clawTimer / (kaiju.clawDuration || 0.44)));
-        hornSlashAmt = Math.sin(p * Math.PI);
+        const dur = kaiju.clawDuration || 0.52;
+        const p = Math.max(0, Math.min(1, 1 - kaiju.clawTimer / dur));
+        hornSlashAmt = Math.max(hornSlashAmt, Math.sin(p * Math.PI));
+        if (!hsActive) {
+          if (p < 0.28) {
+            const w = Math.sin((p / 0.28) * Math.PI * 0.5);
+            hornHeadYawOff = -slashSide * 0.56 * w;
+            hornWindPitch = -0.18 * w;
+          } else {
+            const sw = (p - 0.28) / 0.72;
+            const arcEase = sw * sw * (3 - 2 * sw);
+            hornHeadYawOff = slashSide * (-0.56 + 1.24 * arcEase);
+            hornWindPitch = 0.28 * Math.sin(sw * Math.PI);
+          }
+        }
       }
+      if (hsActive) {
+        const arcEnv = hsT < 0.85 ? 1.0 : Math.max(0, (1 - hsT) / 0.15);
+        hornHeadYawOff = slashSide * (-0.64 + 1.36 * hsT) * arcEnv;
+        hornWindPitch = 0.30 * Math.sin(hsT * Math.PI);
+      }
+      const hornMag = Math.min(1, hornSlashAmt * 1.15);
 
       const flyBlend = Math.min(1, kaiju.y / 44);
       const grounded = 1 - flyBlend;
@@ -167,7 +192,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const aeroPitch = horizFly * (1.14 + sprintInt * 0.14);
       const walkPitch = 0.03 * walkInt + sprintInt * 0.20 * (1 - horizFly * 0.65) + flyBlend * 0.20 * (1 - horizFly) + hornSlashAmt * 0.24;
       const torsoPitch = walkPitch + aeroPitch;
-      const bodyYaw = kaiju.yaw - stride * 0.06;
+      const bodyYaw = kaiju.yaw - stride * 0.06 + hornHeadYawOff * 0.24;
 
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
       const rightX = cosY, rightZ = -sinY;
@@ -456,109 +481,147 @@ window.Kaiju3D = window.Kaiju3D || {};
         });
       }
 
-      // 5. Armored Neck Bridge + 1995 Devil Head, Horn Crown, Crescent Variable Slicer & Mandibles
-      const hPitch = -roarAmt * 0.30 + walkPitch * 0.35 + hornSlashAmt * 0.38;
+      // 5. Armored Neck Bridge + 1995 Devil Head (swings cleanly with Variable Slicer arc!) + Energetically Magnified Horn
+      const headYaw = bodyYaw + hornHeadYawOff * 0.86;
+      const headRoll = walkRoll * 0.35 - hornHeadYawOff * 0.38;
+      const hPitch = -roarAmt * 0.30 + walkPitch * 0.35 + hornSlashAmt * 0.26 + hornWindPitch;
+      const hSinY = Math.sin(headYaw), hCosY = Math.cos(headYaw);
+      const hRightX = hCosY, hRightZ = -hSinY;
+      const headLatBend = hornHeadYawOff * 5.2 * S;
       const chestTopX = tpX(upperFwd + 3.2 * S, 18.8 * SY, upperLat);
       const chestTopY = tpY(upperFwd + 3.2 * S, 18.8 * SY);
       const chestTopZ = tpZ(upperFwd + 3.2 * S, 18.8 * SY, upperLat);
-      const midNx = tpX(upperFwd + 5.8 * S, 24.2 * SY, upperLat) + sinY * (horizFly * 3.5 * S);
+      const midNx = tpX(upperFwd + 5.8 * S, 24.2 * SY, upperLat + headLatBend * 0.45) + sinY * (horizFly * 3.5 * S);
       const midNy = tpY(upperFwd + 5.8 * S, 24.2 * SY) + horizFly * 2.5 * SY;
-      const midNz = tpZ(upperFwd + 5.8 * S, 24.2 * SY, upperLat) + cosY * (horizFly * 3.5 * S);
-      const hx = tpX(upperFwd + 9.2 * S, 29.5 * SY, upperLat) + sinY * (horizFly * 7.0 * S);
-      const hy = tpY(upperFwd + 9.2 * S, 29.5 * SY) + horizFly * 5.2 * SY;
-      const hz = tpZ(upperFwd + 9.2 * S, 29.5 * SY, upperLat) + cosY * (horizFly * 7.0 * S);
+      const midNz = tpZ(upperFwd + 5.8 * S, 24.2 * SY, upperLat + headLatBend * 0.45) + cosY * (horizFly * 3.5 * S);
+      const hx = tpX(upperFwd + 9.2 * S, 29.5 * SY, upperLat + headLatBend) + hSinY * (horizFly * 7.0 * S);
+      const hy = tpY(upperFwd + 9.2 * S, 29.5 * SY) + horizFly * 5.2 * SY - hornSlashAmt * 2.5 * SY;
+      const hz = tpZ(upperFwd + 9.2 * S, 29.5 * SY, upperLat + headLatBend) + hCosY * (horizFly * 7.0 * S);
       Wings.drawBone(renderer, chestTopX, chestTopY, chestTopZ, hx, hy - 2.0 * SY * (1 - horizFly * 0.65), hz, 7.8 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, SKIN);
-      renderer.pushHiSphere(midNx, midNy, midNz, 13.4 * S, 10.6 * SY, 13.8 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw, aeroPitch * 0.55, 0);
+      renderer.pushHiSphere(midNx, midNy, midNz, 13.4 * S, 10.6 * SY, 13.8 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, (bodyYaw + headYaw) * 0.5, aeroPitch * 0.55, headRoll * 0.4);
       // Segmented throat carapace ring + dorsal neck spines
-      renderer.pushSphere(midNx + sinY * (3.2 * S), midNy - 1.5 * SY, midNz + cosY * (3.2 * S),
-        10.2 * S, 4.6 * SY, 8.6 * S, BELLY_R, BELLY_G, BELLY_B, 1, SKIN, bodyYaw, aeroPitch * 0.55, 0);
-      renderer.pushTohoFin(midNx - sinY * (4.2 * S), midNy + 4.8 * SY, midNz - cosY * (4.2 * S),
-        bodyYaw, -0.38 + aeroPitch * 0.35, 0, 3.2 * S, 10.5 * SY, 7.5 * S, DARK_R, DARK_G, DARK_B, 1, 0);
+      renderer.pushSphere(midNx + hSinY * (3.2 * S), midNy - 1.5 * SY, midNz + hCosY * (3.2 * S),
+        10.2 * S, 4.6 * SY, 8.6 * S, BELLY_R, BELLY_G, BELLY_B, 1, SKIN, (bodyYaw + headYaw) * 0.5, aeroPitch * 0.55, headRoll * 0.4);
+      renderer.pushTohoFin(midNx - hSinY * (4.2 * S), midNy + 4.8 * SY, midNz - hCosY * (4.2 * S),
+        (bodyYaw + headYaw) * 0.5, -0.38 + aeroPitch * 0.35, headRoll * 0.4, 3.2 * S, 10.5 * SY, 7.5 * S, DARK_R, DARK_G, DARK_B, 1, 0);
 
       const HS = S * 0.84;
       const hpCos = Math.cos(hPitch), hpSin = Math.sin(hPitch);
-      const hFwdX = sinY * hpCos, hFwdY = -hpSin, hFwdZ = cosY * hpCos;
-      const hUpX = sinY * hpSin, hUpY = hpCos, hUpZ = cosY * hpSin;
+      const hFwdX = hSinY * hpCos, hFwdY = -hpSin, hFwdZ = hCosY * hpCos;
+      const hUpX = hSinY * hpSin, hUpY = hpCos, hUpZ = hCosY * hpSin;
 
       // Sculpted demonic cranium + dark chitin armored snout
-      renderer.pushHiSphere(hx, hy, hz, 11.4 * HS, 8.8 * HS, 15.2 * HS, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw, hPitch, 0);
+      renderer.pushHiSphere(hx, hy, hz, 11.4 * HS, 8.8 * HS, 15.2 * HS, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, headYaw, hPitch, headRoll);
       renderer.pushSphere(hx + hFwdX * (8.2 * HS), hy + hFwdY * (8.2 * HS), hz + hFwdZ * (8.2 * HS),
-        7.0 * HS, 5.2 * HS, 10.6 * HS, DARK_R, DARK_G, DARK_B, 1, SKIN, bodyYaw, hPitch, 0);
+        7.0 * HS, 5.2 * HS, 10.6 * HS, DARK_R, DARK_G, DARK_B, 1, SKIN, headYaw, hPitch, headRoll);
       // Sharp nasal crustacean horn spur on tip of snout
       renderer.pushClaw(hx + hFwdX * (13.4 * HS) + hUpX * (2.6 * HS),
         hy + hFwdY * (13.4 * HS) + hUpY * (2.6 * HS),
         hz + hFwdZ * (13.4 * HS) + hUpZ * (2.6 * HS),
-        bodyYaw, 0.25 + hPitch, 0, 1.5 * HS, 5.4 * HS, 1.6 * HS, DARK_R, DARK_G, DARK_B, 1, 0);
+        headYaw, 0.25 + hPitch, headRoll, 1.5 * HS, 5.4 * HS, 1.6 * HS, DARK_R, DARK_G, DARK_B, 1, 0);
 
       // Sweeping 1995 devil ear-frills, multi-horn crown, fierce brow armor & crustacean pincer mandibles
       for (const side of SIDE_PAIR) {
         // Wide flared lateral bat-winged devil ear-frill + secondary upper frill rib
-        renderer.pushWedge(hx + rightX * (side * 5.2 * HS) - hFwdX * (1.8 * HS) + hUpX * (0.4 * HS),
+        renderer.pushWedge(hx + hRightX * (side * 5.2 * HS) - hFwdX * (1.8 * HS) + hUpX * (0.4 * HS),
           hy - hFwdY * (1.8 * HS) + hUpY * (0.4 * HS),
-          hz + rightZ * (side * 5.2 * HS) - hFwdZ * (1.8 * HS) + hUpZ * (0.4 * HS),
-          bodyYaw - side * 0.28, -0.56 + hPitch, -side * 0.78, 3.8 * HS, 19.5 * HS, 11.2 * HS, DARK_R, DARK_G, DARK_B, 1, 0);
-        renderer.pushClaw(hx + rightX * (side * 6.4 * HS) - hFwdX * (2.4 * HS) + hUpX * (2.0 * HS),
+          hz + hRightZ * (side * 5.2 * HS) - hFwdZ * (1.8 * HS) + hUpZ * (0.4 * HS),
+          headYaw - side * 0.28, -0.56 + hPitch, -side * 0.78 + headRoll, 3.8 * HS, 19.5 * HS, 11.2 * HS, DARK_R, DARK_G, DARK_B, 1, 0);
+        renderer.pushClaw(hx + hRightX * (side * 6.4 * HS) - hFwdX * (2.4 * HS) + hUpX * (2.0 * HS),
           hy - hFwdY * (2.4 * HS) + hUpY * (2.0 * HS),
-          hz + rightZ * (side * 6.4 * HS) - hFwdZ * (2.4 * HS) + hUpZ * (2.0 * HS),
-          bodyYaw - side * 0.42, -0.68 + hPitch, -side * 0.72, 1.6 * HS, 13.5 * HS, 1.8 * HS, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, 0);
+          hz + hRightZ * (side * 6.4 * HS) - hFwdZ * (2.4 * HS) + hUpZ * (2.0 * HS),
+          headYaw - side * 0.42, -0.68 + hPitch, -side * 0.72 + headRoll, 1.6 * HS, 13.5 * HS, 1.8 * HS, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, 0);
 
         // Upper swept-back curved demon brow horn flanking the Variable Slicer Laser Horn
-        renderer.pushWedge(hx + rightX * (side * 3.8 * HS) - hFwdX * (0.4 * HS) + hUpX * (3.6 * HS),
+        renderer.pushWedge(hx + hRightX * (side * 3.8 * HS) - hFwdX * (0.4 * HS) + hUpX * (3.6 * HS),
           hy - hFwdY * (0.4 * HS) + hUpY * (3.6 * HS),
-          hz + rightZ * (side * 3.8 * HS) - hFwdZ * (0.4 * HS) + hUpZ * (3.6 * HS),
-          bodyYaw - side * 0.22, -0.68 + hPitch, -side * 0.42, 2.8 * HS, 15.2 * HS, 6.4 * HS, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, 0);
+          hz + hRightZ * (side * 3.8 * HS) - hFwdZ * (0.4 * HS) + hUpZ * (3.6 * HS),
+          headYaw - side * 0.22, -0.68 + hPitch, -side * 0.42 + headRoll, 2.8 * HS, 15.2 * HS, 6.4 * HS, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, 0);
 
         // Overhanging armored brow ridge framing blazing golden-orange devil eyes
-        renderer.pushSphere(hx + hFwdX * (6.2 * HS) + rightX * (side * 3.4 * HS) + hUpX * (2.7 * HS),
+        renderer.pushSphere(hx + hFwdX * (6.2 * HS) + hRightX * (side * 3.4 * HS) + hUpX * (2.7 * HS),
           hy + hFwdY * (6.2 * HS) + hUpY * (2.7 * HS),
-          hz + hFwdZ * (6.2 * HS) + rightZ * (side * 3.4 * HS) + hUpZ * (2.7 * HS),
-          3.1 * HS, 1.3 * HS, 4.8 * HS, DARK_R, DARK_G, DARK_B, 1, SKIN, bodyYaw - side * 0.22, 0.16 + hPitch, side * 0.35);
-        renderer.pushSphere(hx + hFwdX * (6.8 * HS) + rightX * (side * 3.45 * HS) + hUpX * (1.8 * HS),
+          hz + hFwdZ * (6.2 * HS) + hRightZ * (side * 3.4 * HS) + hUpZ * (2.7 * HS),
+          3.1 * HS, 1.3 * HS, 4.8 * HS, DARK_R, DARK_G, DARK_B, 1, SKIN, headYaw - side * 0.22, 0.16 + hPitch, side * 0.35 + headRoll);
+        renderer.pushSphere(hx + hFwdX * (6.8 * HS) + hRightX * (side * 3.45 * HS) + hUpX * (1.8 * HS),
           hy + hFwdY * (6.8 * HS) + hUpY * (1.8 * HS),
-          hz + hFwdZ * (6.8 * HS) + rightZ * (side * 3.45 * HS) + hUpZ * (1.8 * HS),
-          1.75 * HS, 1.15 * HS, 1.9 * HS, 1.0, 0.84, 0.12, 1, 0.96, bodyYaw - side * 0.14, hPitch, 0);
+          hz + hFwdZ * (6.8 * HS) + hRightZ * (side * 3.45 * HS) + hUpZ * (1.8 * HS),
+          1.75 * HS, 1.15 * HS, 1.9 * HS, 1.0, 0.84 + hornMag * 0.14, 0.12 + hornMag * 0.2, 1, 0.96, headYaw - side * 0.14, hPitch, headRoll);
 
         // Iconic wide inward-curving crab-pincer cheek mandibles + jagged fangs
-        renderer.pushClaw(hx + hFwdX * (6.8 * HS) + rightX * (side * 4.8 * HS) - hUpX * (1.4 * HS),
+        renderer.pushClaw(hx + hFwdX * (6.8 * HS) + hRightX * (side * 4.8 * HS) - hUpX * (1.4 * HS),
           hy + hFwdY * (6.8 * HS) + hUpY * (-1.4 * HS),
-          hz + hFwdZ * (6.8 * HS) + rightZ * (side * 4.8 * HS) - hUpZ * (1.4 * HS),
-          bodyYaw + side * 0.38, 1.48 + hPitch, -side * 0.35, 1.45 * HS, 6.4 * HS, 1.55 * HS, DARK_R, DARK_G, DARK_B, 1, 0);
-        renderer.pushClaw(hx + hFwdX * (9.2 * HS) + rightX * (side * 3.5 * HS) - hUpX * (1.6 * HS),
+          hz + hFwdZ * (6.8 * HS) + hRightZ * (side * 4.8 * HS) - hUpZ * (1.4 * HS),
+          headYaw + side * 0.38, 1.48 + hPitch, -side * 0.35 + headRoll, 1.45 * HS, 6.4 * HS, 1.55 * HS, DARK_R, DARK_G, DARK_B, 1, 0);
+        renderer.pushClaw(hx + hFwdX * (9.2 * HS) + hRightX * (side * 3.5 * HS) - hUpX * (1.6 * HS),
           hy + hFwdY * (9.2 * HS) - hUpY * (1.6 * HS),
-          hz + hFwdZ * (9.2 * HS) + rightZ * (side * 3.5 * HS) - hUpZ * (1.6 * HS),
-          bodyYaw - side * 0.32, 1.72 + hPitch, side * 0.24, 1.2 * HS, 4.6 * HS, 1.2 * HS, 0.88, 0.82, 0.68, 1, 0);
+          hz + hFwdZ * (9.2 * HS) + hRightZ * (side * 3.5 * HS) - hUpZ * (1.6 * HS),
+          headYaw - side * 0.32, 1.72 + hPitch, side * 0.24 + headRoll, 1.2 * HS, 4.6 * HS, 1.2 * HS, 0.88, 0.82, 0.68, 1, 0);
       }
 
-      // SIGNATURE 1995 LUMINOUS AMBER-GOLD CRESCENT LASER HORN (Variable Slicer)
-      const hornGlow = Math.min(1, 0.74 + hornSlashAmt * 0.26);
+      // SIGNATURE 1995 LUMINOUS AMBER-GOLD CRESCENT LASER HORN (Energetically Magnified Variable Slicer!)
+      const hornGlow = Math.min(1, 0.74 + hornMag * 0.26);
+      const magLen = 1.0 + hornMag * 0.68;
+      const magWidth = 1.0 + hornMag * 0.48;
       const hornBaseX = hx + hFwdX * (3.2 * HS) + hUpX * (3.4 * HS);
       const hornBaseY = hy + hFwdY * (3.2 * HS) + hUpY * (3.4 * HS);
       const hornBaseZ = hz + hFwdZ * (3.2 * HS) + hUpZ * (3.4 * HS);
       // Dark armored forehead socket collar gripping the crescent horn
       renderer.pushWedge(hornBaseX - hFwdX * (0.6 * HS), hornBaseY - hFwdY * (0.6 * HS) - 1.0 * HS, hornBaseZ - hFwdZ * (0.6 * HS),
-        bodyYaw, 0.35 + hPitch, 0, 4.4 * HS, 6.6 * HS, 5.4 * HS, DARK_R, DARK_G, DARK_B, 1, 0);
-      // Lower stalk + seamlessly curved forward-swept upper crescent blade
+        headYaw, 0.35 + hPitch, headRoll, 4.4 * HS, 6.6 * HS, 5.4 * HS, DARK_R, DARK_G, DARK_B, 1, 0);
+      // Lower stalk + magnified forward-swept upper Variable Slicer crescent blade
       renderer.pushWedge(hornBaseX, hornBaseY, hornBaseZ,
-        bodyYaw, 0.30 + hPitch, 0, 2.6 * HS, 14.2 * HS, 6.4 * HS, 1.0, 0.78 + hornSlashAmt * 0.2, 0.12, 1, hornGlow);
-      renderer.pushWedge(hornBaseX + hFwdX * (2.2 * HS) + hUpX * (10.4 * HS),
-        hornBaseY + hFwdY * (2.2 * HS) + hUpY * (10.4 * HS),
-        hornBaseZ + hFwdZ * (2.2 * HS) + hUpZ * (10.4 * HS),
-        bodyYaw, 0.50 + hPitch, 0, 2.0 * HS, 12.6 * HS, 5.2 * HS, 1.0, 0.88 + hornSlashAmt * 0.12, 0.22, 1, 1.0);
+        headYaw, 0.30 + hPitch, headRoll,
+        2.6 * HS * magWidth, 14.2 * HS * magLen, 6.4 * HS * magWidth,
+        1.0, 0.80 + hornMag * 0.18, 0.14 + hornMag * 0.42, 1, hornGlow);
+      const upperHornX = hornBaseX + hFwdX * (2.2 * HS * magLen) + hUpX * (10.4 * HS * magLen);
+      const upperHornY = hornBaseY + hFwdY * (2.2 * HS * magLen) + hUpY * (10.4 * HS * magLen);
+      const upperHornZ = hornBaseZ + hFwdZ * (2.2 * HS * magLen) + hUpZ * (10.4 * HS * magLen);
+      renderer.pushWedge(upperHornX, upperHornY, upperHornZ,
+        headYaw, 0.50 + hPitch, headRoll,
+        2.0 * HS * magWidth, 12.6 * HS * magLen, 5.2 * HS * magWidth,
+        1.0, 0.90 + hornMag * 0.10, 0.24 + hornMag * 0.56, 1, 1.0);
+
+      // Blinding Volumetric Golden Plasma Magnification Aura enveloping the Variable Slicer Horn during attack!
+      if (hornMag > 0.04 && renderer.pushGlowSphere) {
+        const pulse = 1.0 + Math.sin(time * 42) * 0.12;
+        renderer.pushGlowSphere(
+          hornBaseX + hFwdX * (1.8 * HS) + hUpX * (3.2 * HS),
+          hornBaseY + hFwdY * (1.8 * HS) + hUpY * (3.2 * HS),
+          hornBaseZ + hFwdZ * (1.8 * HS) + hUpZ * (3.2 * HS),
+          (7.5 + hornMag * 6.5) * HS * pulse, (7.5 + hornMag * 6.5) * HS * pulse, (7.5 + hornMag * 6.5) * HS * pulse,
+          1.0, 0.86, 0.26, 0.78 * hornMag, 2.0
+        );
+        renderer.pushGlowSphere(
+          hornBaseX + hFwdX * (3.8 * HS * magLen) + hUpX * (9.5 * HS * magLen),
+          hornBaseY + hFwdY * (3.8 * HS * magLen) + hUpY * (9.5 * HS * magLen),
+          hornBaseZ + hFwdZ * (3.8 * HS * magLen) + hUpZ * (9.5 * HS * magLen),
+          (6.5 + hornMag * 5.5) * HS * pulse, (24.0 + hornMag * 20.0) * HS * pulse, (11.0 + hornMag * 8.5) * HS * pulse,
+          1.0, 0.82, 0.16, 0.58 * hornMag, 2.0, headYaw, 0.42 + hPitch, headRoll
+        );
+        renderer.pushGlowSphere(
+          hornBaseX + hFwdX * (5.2 * HS * magLen) + hUpX * (11.0 * HS * magLen),
+          hornBaseY + hFwdY * (5.2 * HS * magLen) + hUpY * (11.0 * HS * magLen),
+          hornBaseZ + hFwdZ * (5.2 * HS * magLen) + hUpZ * (11.0 * HS * magLen),
+          (3.6 + hornMag * 2.8) * HS, (18.5 + hornMag * 18.0) * HS * pulse, (6.8 + hornMag * 5.2) * HS,
+          1.0, 0.97, 0.76, 0.86 * hornMag, 2.0, headYaw, 0.45 + hPitch, headRoll
+        );
+      }
 
       if (kaiju.hornPos) {
-        kaiju.hornPos.x = hornBaseX + hFwdX * (10.5 * HS) + hUpX * (9.5 * HS);
-        kaiju.hornPos.y = hornBaseY + hFwdY * (10.5 * HS) + hUpY * (9.5 * HS);
-        kaiju.hornPos.z = hornBaseZ + hFwdZ * (10.5 * HS) + hUpZ * (9.5 * HS);
+        kaiju.hornPos.x = hornBaseX + hFwdX * (10.5 * HS * magLen) + hUpX * (9.5 * HS * magLen);
+        kaiju.hornPos.y = hornBaseY + hFwdY * (10.5 * HS * magLen) + hUpY * (9.5 * HS * magLen);
+        kaiju.hornPos.z = hornBaseZ + hFwdZ * (10.5 * HS * magLen) + hUpZ * (9.5 * HS * magLen);
       }
 
       // Hinged armored lower jaw + glowing magenta Micro-Oxygen throat gullet
       const jawOpen = Math.max(0.24, beamRatio * 1.10, roarAmt * 1.05);
       const jawPitch = hPitch + jawOpen * 0.45;
       renderer.pushSphere(hx + hFwdX * (5.6 * HS), hy - (2.2 + jawOpen * 2.6) * HS, hz + hFwdZ * (5.6 * HS),
-        6.4 * HS, 2.8 * HS, 12.6 * HS, DARK_R, DARK_G, DARK_B, 1, SKIN, bodyYaw, jawPitch, 0);
+        6.4 * HS, 2.8 * HS, 12.6 * HS, DARK_R, DARK_G, DARK_B, 1, SKIN, headYaw, jawPitch, headRoll);
       if (beamRatio > 0.05 || roarAmt > 0.12) {
         renderer.pushSphere(hx + hFwdX * (5.2 * HS), hy - (1.2 + jawOpen * 1.2) * HS, hz + hFwdZ * (5.2 * HS),
-          3.6 * HS, 1.8 * HS, 6.2 * HS, 1.0, 0.22, 0.62, 1, Math.min(1, 0.35 + beamRatio * 0.65 + roarAmt * 0.35), bodyYaw, jawPitch, 0);
+          3.6 * HS, 1.8 * HS, 6.2 * HS, 1.0, 0.22, 0.62, 1, Math.min(1, 0.35 + beamRatio * 0.65 + roarAmt * 0.35), headYaw, jawPitch, headRoll);
       }
 
       if (kaiju.mouthPos) {
