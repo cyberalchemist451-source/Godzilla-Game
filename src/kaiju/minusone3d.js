@@ -35,8 +35,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       return { ext: 0, glow: beamRatio * 0.65 };
     }
     if (beamRatio > 0.005) {
-      // Slow 2x sequential tail-to-neck mechanical hydraulic pop-out over 3.10s inhale buildup
-      const triggerAt = orderFrac * 0.90;
+      // Sequential tail-to-neck hydraulic pop-out peaking at ~0.85 right as head lifts & jaw snaps shut!
+      const triggerAt = orderFrac * 0.78;
       const u = Math.max(0, Math.min(1, (beamRatio - triggerAt) / 0.055));
       const smooth = u * u * (3 - 2 * u);
       const clickBounce = u > 0.65 && u < 1.0 ? Math.sin(((u - 0.65) / 0.35) * Math.PI) * 0.14 : 0;
@@ -89,12 +89,12 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
   }
 
-  function computeArmPose(kaiju, side, roarAmt, stride, walkInt, beamInhale, beamBrace, sprintInt, breathIn) {
+  function computeArmPose(kaiju, side, roarAmt, stride, walkInt, beamInhale, beamBrace, sprintInt, breathIn, headLiftSnap = 0) {
     let lungeAmt = -side * stride * 0.22 * walkInt + sprintInt * 0.16 + breathIn * 0.04;
-    let raiseAmt = roarAmt * 9.5 + Math.abs(stride) * 1.2 * walkInt + beamInhale * 6.4 + beamBrace * 3.2 + sprintInt * 1.6 + breathIn * 1.4;
-    let swingYaw = side * (0.55 * roarAmt + beamInhale * 0.52 + beamBrace * 0.94 - sprintInt * 0.12 + breathIn * 0.04);
-    if (beamInhale > 0 || beamBrace > 0) {
-      lungeAmt += beamBrace * 0.18 - beamInhale * 0.36;
+    let raiseAmt = roarAmt * 9.5 + Math.abs(stride) * 1.2 * walkInt + beamInhale * 6.8 + headLiftSnap * 7.8 + beamBrace * 4.8 + sprintInt * 1.6 + breathIn * 1.4;
+    let swingYaw = side * (0.55 * roarAmt + beamInhale * 0.48 + headLiftSnap * 0.42 + beamBrace * 0.74 - sprintInt * 0.12 + breathIn * 0.04);
+    if (beamInhale > 0 || beamBrace > 0 || headLiftSnap > 0) {
+      lungeAmt += beamBrace * 0.62 - beamInhale * 0.38 - headLiftSnap * 0.42;
     }
     if (kaiju.clawTimer > 0 && kaiju.clawSide === side) {
       const dur = kaiju.clawDuration || 0.44;
@@ -305,7 +305,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
   }
 
-  function drawHeavyLeg(renderer, kaiju, side, legStride, swingFrac, hipShiftX, hipShiftZ, hipDropY, walkYaw, scarAmt, rawWound, time, hideR, hideG, hideB) {
+  function drawHeavyLeg(renderer, kaiju, side, legStride, swingFrac, hipShiftX, hipShiftZ, hipDropY, walkYaw, scarAmt, rawWound, time, hideR, hideG, hideB, beamStance = 0) {
     const sinY = Math.sin(walkYaw), cosY = Math.cos(walkYaw);
     const rightX = cosY, rightZ = -sinY;
     const baseY = kaiju.y;
@@ -313,26 +313,27 @@ window.Kaiju3D = window.Kaiju3D || {};
     const swingArc = Math.sin(swingFrac * Math.PI * 0.5);
     const liftY = swingFrac * 6.4 * S;
     const toePitch = -swingArc * 0.18;
-    const thighPitch = -legStride * 0.24;
-    const outYaw = walkYaw + side * 0.09;
+    const braceStagger = beamStance * (side === -1 ? 3.4 : -4.2);
+    const thighPitch = -legStride * 0.24 + beamStance * (side === -1 ? -0.18 : 0.24);
+    const outYaw = walkYaw + side * (0.09 + beamStance * 0.18);
 
-    // Massive 2023 Minus One thunder-thighs and heavy lower-gravity pillar stance
-    const hipX = kaiju.x + hipShiftX * 0.85 + rightX * (side * 12.2 * S) - sinY * (1.2 * S);
-    const hipZ = kaiju.z + hipShiftZ * 0.85 + rightZ * (side * 12.2 * S) - cosY * (1.2 * S);
+    // Massive 2023 Minus One thunder-thighs and heavy lower-gravity pillar stance (widens & plants aggressively during Heat Ray!)
+    const hipX = kaiju.x + hipShiftX * 0.85 + rightX * (side * (12.2 + beamStance * 2.2) * S) - sinY * (1.2 * S);
+    const hipZ = kaiju.z + hipShiftZ * 0.85 + rightZ * (side * (12.2 + beamStance * 2.2) * S) - cosY * (1.2 * S);
 
-    const thighX = hipX + sinY * ((legStride * 4.2 + swingArc * 0.7 + 0.8) * S);
-    const thighY = baseY + 21.8 * SY + hipDropY * 0.65 + liftY * 0.30;
-    const thighZ = hipZ + cosY * ((legStride * 4.2 + swingArc * 0.7 + 0.8) * S);
+    const thighX = hipX + sinY * ((legStride * 4.2 + swingArc * 0.7 + 0.8 + braceStagger * 0.45) * S) + rightX * (side * beamStance * 2.2 * S);
+    const thighY = baseY + 21.8 * SY + hipDropY * 0.78 + liftY * 0.30;
+    const thighZ = hipZ + cosY * ((legStride * 4.2 + swingArc * 0.7 + 0.8 + braceStagger * 0.45) * S) + rightZ * (side * beamStance * 2.2 * S);
     renderer.pushHiSphere(thighX, thighY, thighZ, 16.0 * S, 25.8 * SY, 22.2 * S, hideR, hideG, hideB, 1, SKIN, outYaw, thighPitch, 0);
 
-    const kneeX = hipX + sinY * ((legStride * 7.0 + swingArc * 2.1 + 3.8) * S);
-    const kneeY = baseY + 13.4 * SY + hipDropY * 0.35 + liftY * 0.82;
-    const kneeZ = hipZ + cosY * ((legStride * 7.0 + swingArc * 2.1 + 3.8) * S);
+    const kneeX = hipX + sinY * ((legStride * 7.0 + swingArc * 2.1 + 3.8 + braceStagger * 0.75 + beamStance * 2.4) * S) + rightX * (side * beamStance * 3.4 * S);
+    const kneeY = baseY + (13.4 - beamStance * 1.6) * SY + hipDropY * 0.42 + liftY * 0.82;
+    const kneeZ = hipZ + cosY * ((legStride * 7.0 + swingArc * 2.1 + 3.8 + braceStagger * 0.75 + beamStance * 2.4) * S) + rightZ * (side * beamStance * 3.4 * S);
     renderer.pushHiSphere(kneeX, kneeY, kneeZ, 13.0 * S, 15.2 * SY, 15.8 * S, hideR, hideG, hideB, 1, SKIN, outYaw);
 
-    const calfX = hipX + sinY * ((legStride * 7.0 - swingArc * 0.8 + 3.2) * S);
+    const calfX = hipX + sinY * ((legStride * 7.0 - swingArc * 0.8 + 3.2 + braceStagger * 0.90) * S) + rightX * (side * beamStance * 4.0 * S);
     const calfY = baseY + 6.4 * SY + liftY * 0.90;
-    const calfZ = hipZ + cosY * ((legStride * 7.0 - swingArc * 0.8 + 3.2) * S);
+    const calfZ = hipZ + cosY * ((legStride * 7.0 - swingArc * 0.8 + 3.2 + braceStagger * 0.90) * S) + rightZ * (side * beamStance * 4.0 * S);
     renderer.pushHiSphere(calfX, calfY, calfZ, 12.8 * S, 15.2 * SY, 15.6 * S, hideR, hideG, hideB, 1, SKIN, outYaw, toePitch * 0.4, 0);
 
     if (scarAmt > 0.02) {
@@ -381,18 +382,22 @@ window.Kaiju3D = window.Kaiju3D || {};
       );
     }
 
-    const footX = hipX + sinY * ((legStride * 7.6 - swingArc * 0.5 + 4.4) * S);
+    const fSideShift = side * beamStance * 4.2 * S;
+    const fStagger = braceStagger * S;
+    const footX = hipX + sinY * ((legStride * 7.6 - swingArc * 0.5 + 4.4) * S + fStagger) + rightX * fSideShift;
     const footY = baseY + 2.5 * SY + liftY;
-    const footZ = hipZ + cosY * ((legStride * 7.6 - swingArc * 0.5 + 4.4) * S);
+    const footZ = hipZ + cosY * ((legStride * 7.6 - swingArc * 0.5 + 4.4) * S + fStagger) + rightZ * fSideShift;
+    const fSin = Math.sin(outYaw), fCos = Math.cos(outYaw);
+    const fRightX = fCos, fRightZ = -fSin;
     renderer.pushSphere(footX, footY, footZ, 13.4 * S, 9.0 * SY, 17.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, outYaw, toePitch, 0);
-    renderer.pushSphere(footX + sinY * (3.6 * S), baseY + 1.75 * SY + liftY * 0.94, footZ + cosY * (3.6 * S),
+    renderer.pushSphere(footX + fSin * (3.6 * S), baseY + 1.75 * SY + liftY * 0.94, footZ + fCos * (3.6 * S),
       12.8 * S, 7.5 * SY, 12.2 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, outYaw, toePitch, 0);
 
     for (let toe = -1.5; toe <= 1.5; toe += 1) {
       const toeYaw = outYaw + toe * 0.21;
       const tSin = Math.sin(toeYaw), tCos = Math.cos(toeYaw);
-      const tx = footX + sinY * (6.4 * S) + rightX * (toe * 2.75 * S);
-      const tz = footZ + cosY * (6.4 * S) + rightZ * (toe * 2.75 * S);
+      const tx = footX + fSin * (6.4 * S) + fRightX * (toe * 2.75 * S);
+      const tz = footZ + fCos * (6.4 * S) + fRightZ * (toe * 2.75 * S);
       const toeLift = liftY * 0.88 - swingArc * 1.1 * S;
       renderer.pushSphere(tx, baseY + 1.4 * SY + toeLift, tz, 4.2 * S, 4.2 * SY, 6.8 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, toeYaw, toePitch, 0);
       renderer.pushClaw(tx + tSin * (2.8 * S), baseY + 1.4 * SY + toeLift, tz + tCos * (2.8 * S),
@@ -531,19 +536,33 @@ window.Kaiju3D = window.Kaiju3D || {};
       const beamRecovering = Boolean(kaiju.beamReleaseTimer > 0 && !kaiju.activeBeam);
       const isCharging = beamRatio > 0.005 && !beamFiring && !beamRecovering;
 
-      // Deep inhale gathers slowly over the full 1.55s piston charge windup, peaking right before firing!
-      const beamInhale = isCharging ? Math.sin(Math.min(1, beamRatio / 0.92) * Math.PI * 0.85) : 0;
+      // Deep vacuum inhale (0..0.82) -> Head lifts & JAW SNAPS SHUT right before release (0.82..0.985) -> Violent aggressive breath lunge on fire!
+      const inhalePeak = isCharging ? Math.sin(Math.min(1, beamRatio / 0.84) * Math.PI) : 0;
+      const beamInhale = isCharging ? Math.min(1, inhalePeak * 1.15) : 0;
+      // Head lifts high & neck arches right before release (ramps up 0.72..0.90, holds coiled through 0.98, snaps down on fire)
+      const liftBuild = isCharging
+        ? (beamRatio > 0.70 ? Math.min(1, (beamRatio - 0.70) / 0.16) : 0)
+        : 0;
+      const headLiftSnap = isCharging
+        ? liftBuild * (beamRatio > 0.975 ? Math.max(0, (1 - beamRatio) / 0.025) : 1)
+        : 0;
+      // Lower jaw snaps sharply shut around 0.82..0.89 and holds tight until 0.985 right before Heat Ray detonation!
+      const jawSnapShut = isCharging
+        ? (beamRatio > 0.82
+          ? Math.min(1, (beamRatio - 0.82) / 0.055) * (beamRatio > 0.985 ? Math.max(0, (1 - beamRatio) / 0.015) : 1)
+          : 0)
+        : 0;
       const beamBraceRaw = beamFiring
         ? 1.0
         : beamRecovering
           ? beamRatio
-          : (beamRatio > 0.84 ? Math.min(1, (beamRatio - 0.84) / 0.15) : 0);
+          : (beamRatio > 0.96 ? Math.min(1, (beamRatio - 0.96) / 0.04) : 0);
       const beamBrace = beamBraceRaw * beamBraceRaw * (3 - 2 * beamBraceRaw);
       const mouthCharge = beamFiring
         ? 1.0
         : beamRecovering
           ? Math.max(0, (beamRatio - 0.12) / 0.88)
-          : (beamRatio > 0.40 ? Math.min(1, (beamRatio - 0.40) / 0.56) : 0);
+          : (beamRatio > 0.36 ? Math.min(1, (beamRatio - 0.36) / 0.50) : 0);
 
       const walkInt = kaiju.walkIntensity ?? (Math.hypot(kaiju.vx, kaiju.vz) > 4 ? 1 : 0);
       const rawStride = Math.sin(kaiju.walkPhase);
@@ -557,22 +576,24 @@ window.Kaiju3D = window.Kaiju3D || {};
         : 0;
       const spinAmt = spinProg > 0 ? Math.sin(spinProg * Math.PI) : 0;
 
-      const idleBlend = Math.max(0, 1 - walkInt * 1.35) * Math.max(0, 1 - beamBrace - beamInhale - roarAmt - spinAmt - (kaiju.clawTimer > 0 ? 0.85 : 0));
+      const idleBlend = Math.max(0, 1 - walkInt * 1.35) * Math.max(0, 1 - beamBrace - beamInhale - headLiftSnap - roarAmt - spinAmt - (kaiju.clawTimer > 0 ? 0.85 : 0));
       const breathWave = Math.sin(time * 1.65) * 0.82 + Math.sin(time * 3.3 - 0.7) * 0.18;
       const breathIn = (breathWave * 0.5 + 0.5) * idleBlend;
-      const chestInhale = breathIn + beamInhale * 2.1;
+      const chestInhale = breathIn + beamInhale * 2.1 + headLiftSnap * 1.4;
       const breathRise = chestInhale * 1.35 * SY;
       const chestExpand = 1 + chestInhale * 0.052;
 
-      const lateralSway = -stride * 4.4 * S * (1 - beamBrace * 0.55 - spinAmt * 0.65);
+      const fireTremor = beamFiring ? Math.sin(Math.max(0, fireElapsed) * 38) * 0.025 : 0;
+      const beamLegStance = beamBrace * Math.max(0, 1 - walkInt * 0.75);
+      const lateralSway = -stride * 4.4 * S * (1 - beamBrace * 0.65 - spinAmt * 0.65);
       const strikeSettle = Math.pow(Math.abs(rawStride), 1.6);
-      const verticalHeave = (((1 - strikeSettle * 2.0) * 2.1 - 0.3) * walkInt - beamBrace * 2.6 - sprintInt * 1.6 - spinAmt * 2.6) * S;
-      const walkRoll = stride * 0.056 * (1 - beamBrace * 0.4) - (kaiju.tailSide || 1) * spinAmt * 0.07;
-      const walkPitch = strikeSettle * 0.042 * walkInt + sprintInt * 0.26 - beamInhale * 0.14 + beamBrace * 0.18 + spinAmt * 0.12 - breathIn * 0.025;
-      const walkTwist = -stride * 0.085 * (1 - beamBrace * 0.5);
+      const verticalHeave = (((1 - strikeSettle * 2.0) * 2.1 - 0.3) * walkInt - beamBrace * 6.4 - sprintInt * 1.6 - spinAmt * 2.6) * S;
+      const walkRoll = stride * 0.056 * (1 - beamBrace * 0.5) - (kaiju.tailSide || 1) * spinAmt * 0.07;
+      const walkPitch = strikeSettle * 0.042 * walkInt + sprintInt * 0.26 - beamInhale * 0.15 - headLiftSnap * 0.14 + beamBrace * 0.36 + fireTremor + spinAmt * 0.12 - breathIn * 0.025;
+      const walkTwist = -stride * 0.085 * (1 - beamBrace * 0.6);
 
-      const leftPose = computeArmPose(kaiju, -1, roarAmt, stride, walkInt, beamInhale, beamBrace, sprintInt, breathIn);
-      const rightPose = computeArmPose(kaiju, 1, roarAmt, stride, walkInt, beamInhale, beamBrace, sprintInt, breathIn);
+      const leftPose = computeArmPose(kaiju, -1, roarAmt, stride, walkInt, beamInhale, beamBrace, sprintInt, breathIn, headLiftSnap);
+      const rightPose = computeArmPose(kaiju, 1, roarAmt, stride, walkInt, beamInhale, beamBrace, sprintInt, breathIn, headLiftSnap);
       const activeArmLunge = kaiju.clawTimer > 0
         ? (kaiju.clawSide === -1 ? leftPose.lungeAmt : rightPose.lungeAmt) * (-kaiju.clawSide * 0.24)
         : 0;
@@ -648,16 +669,16 @@ window.Kaiju3D = window.Kaiju3D || {};
       // 2. Massive Minus One Thunder-Thighs & Pillar Legs
       const leftSwingFrac = Math.pow(Math.max(0, swingVel), 0.78) * walkInt;
       const rightSwingFrac = Math.pow(Math.max(0, -swingVel), 0.78) * walkInt;
-      drawHeavyLeg(renderer, kaiju, -1, stride, leftSwingFrac, kRightX * lateralSway, kRightZ * lateralSway, verticalHeave, visualYaw + walkTwist * 0.22, scarAmt, rawWound, time, bHR, bHG, bHB);
-      drawHeavyLeg(renderer, kaiju, 1, -stride, rightSwingFrac, kRightX * lateralSway, kRightZ * lateralSway, verticalHeave, visualYaw + walkTwist * 0.22, scarAmt, rawWound, time, bHR, bHG, bHB);
+      drawHeavyLeg(renderer, kaiju, -1, stride, leftSwingFrac, kRightX * lateralSway, kRightZ * lateralSway, verticalHeave, visualYaw + walkTwist * 0.22, scarAmt, rawWound, time, bHR, bHG, bHB, beamLegStance);
+      drawHeavyLeg(renderer, kaiju, 1, -stride, rightSwingFrac, kRightX * lateralSway, kRightZ * lateralSway, verticalHeave, visualYaw + walkTwist * 0.22, scarAmt, rawWound, time, bHR, bHG, bHB, beamLegStance);
 
-      // 3. Heavy scarred charcoal-basalt torso (expands dramatically during inhale!)
+      // 3. Heavy scarred charcoal-basalt torso (expands dramatically during inhale & lunges low on Heat Ray release!)
       renderer.pushHiSphere(bodyX - sinY * (2.0 * S), baseY + 21.8 * SY, bodyZ - cosY * (2.0 * S), 29.0 * S, 31.5 * SY, 33.8 * S, bHR, bHG, bHB, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.55);
       renderer.pushHiSphere(bodyX - sinY * (0.4 * S), baseY + 28.8 * SY + breathRise * 0.35, bodyZ - cosY * (0.4 * S), 28.8 * S * (1 + chestInhale * 0.025), 30.8 * SY, 32.2 * S * (1 + chestInhale * 0.032), bHR, bHG, bHB, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.80);
       renderer.pushHiSphere(bodyX + sinY * (1.8 * S), baseY + 35.8 * SY + breathRise * 0.72, bodyZ + cosY * (1.8 * S), 25.4 * S * chestExpand, 29.2 * SY * (1 + chestInhale * 0.02), 29.0 * S * chestExpand, bHR, bHG, bHB, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       renderer.pushHiSphere(bodyX + sinY * (4.8 * S) + rightX * (walkRoll * 14 * S), baseY + 44.8 * SY + breathRise, bodyZ + cosY * (4.8 * S) + rightZ * (walkRoll * 14 * S), 22.4 * S * chestExpand, 22.8 * SY * (1 + chestInhale * 0.025), 24.4 * S * chestExpand, bHR, bHG, bHB, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
 
-      const upperFwdShift = (beamBrace * 4.5 - beamInhale * 2.8 + sprintInt * 4.6 + breathIn * 0.45) * S;
+      const upperFwdShift = (beamBrace * 10.2 - beamInhale * 2.8 - headLiftSnap * 2.4 + sprintInt * 4.6 + breathIn * 0.45) * S;
       const upperOffX = rightX * (walkRoll * 15 * S) + sinY * upperFwdShift;
       const upperOffZ = rightZ * (walkRoll * 15 * S) + cosY * upperFwdShift;
 
@@ -799,8 +820,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       // 6. Thick scarred predatory neck + scattered blast burns & lacerations
       for (let n = 0; n < 7; n++) {
         const t = n / 6;
-        const neckReachFwd = (5.6 + t * (10.2 - roarAmt * 1.8 + beamBrace * 4.2 - beamInhale * 2.6 + sprintInt * 6.0 - breathIn * 0.35)) * S;
-        const neckReachY = (46.2 + t * (13.8 + roarAmt * 3.0 - beamBrace * 2.0 + beamInhale * 2.8 - sprintInt * 4.8)) * SY + breathRise;
+        const neckReachFwd = (5.6 + t * (10.2 - roarAmt * 1.8 + beamBrace * 8.4 - beamInhale * 2.6 - headLiftSnap * 2.8 + sprintInt * 6.0 - breathIn * 0.35)) * S;
+        const neckReachY = (46.2 + t * (13.8 + roarAmt * 3.0 - beamBrace * 6.2 + beamInhale * 2.8 + headLiftSnap * 4.8 - sprintInt * 4.8)) * SY + breathRise;
         const nx = bodyX + upperOffX * (0.4 + 0.6 * t) + sinY * neckReachFwd;
         const ny = baseY + neckReachY;
         const nz = bodyZ + upperOffZ * (0.4 + 0.6 * t) + cosY * neckReachFwd;
@@ -828,11 +849,11 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // 7. Fierce 2023 Minus One Predator Head (sharper jaws, sunken golden-amber eyes, extra-wide inhale maw!)
+      // 7. Fierce 2023 Minus One Predator Head (sharper jaws, head-lifted jaw-snap clench right before firing, violent forward release!)
       const HS = S * 0.78;
       const idleLookYaw = Math.sin(time * 0.62) * 0.032 * idleBlend;
       const headYaw = visualYaw + activeArmLunge * 0.6 + walkTwist * 0.35 + idleLookYaw;
-      const headPitch = -roarAmt * 0.36 - beamInhale * 0.28 + beamBrace * 0.04 + walkPitch * 0.25 + sprintInt * 0.14 - breathIn * 0.024;
+      const headPitch = -roarAmt * 0.36 - beamInhale * 0.28 - headLiftSnap * 0.36 + beamBrace * 0.14 + fireTremor * 1.5 + walkPitch * 0.25 + sprintInt * 0.14 - breathIn * 0.024;
       const headRoll = walkRoll * 0.35;
       const hSin = Math.sin(headYaw), hCos = Math.cos(headYaw);
       const hRightX = hCos, hRightZ = -hSin;
@@ -840,9 +861,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       const hFwdX = hSin * hpCos, hFwdY = -hpSin, hFwdZ = hCos * hpCos;
       const hUpX = hSin * hpSin, hUpY = hpCos, hUpZ = hCos * hpSin;
 
-      const headX = bodyX + upperOffX + sinY * ((17.8 - roarAmt * 2.2 + beamBrace * 4.4 - beamInhale * 2.6 + sprintInt * 6.4 - breathIn * 0.40) * S);
-      const headY = baseY + (61.8 + roarAmt * 4.4 - beamBrace * 2.2 + beamInhale * 3.0 - sprintInt * 4.8) * SY + breathRise * 1.05;
-      const headZ = bodyZ + upperOffZ + cosY * ((17.8 - roarAmt * 2.2 + beamBrace * 4.4 - beamInhale * 2.6 + sprintInt * 6.4 - breathIn * 0.40) * S);
+      const headX = bodyX + upperOffX + sinY * ((17.8 - roarAmt * 2.2 + beamBrace * 8.8 - beamInhale * 2.6 - headLiftSnap * 3.2 + sprintInt * 6.4 - breathIn * 0.40) * S);
+      const headY = baseY + (61.8 + roarAmt * 4.4 - beamBrace * 6.4 + beamInhale * 3.0 + headLiftSnap * 5.2 - sprintInt * 4.8) * SY + breathRise * 1.05;
+      const headZ = bodyZ + upperOffZ + cosY * ((17.8 - roarAmt * 2.2 + beamBrace * 8.8 - beamInhale * 2.6 - headLiftSnap * 3.2 + sprintInt * 6.4 - breathIn * 0.40) * S);
 
       renderer.pushHiSphere(headX - hFwdX * (2.2 * HS) + hUpX * (0.3 * HS), headY - hFwdY * (2.2 * HS) + hUpY * (0.3 * HS), headZ - hFwdZ * (2.2 * HS) + hUpZ * (0.3 * HS),
         13.0 * HS, 8.4 * HS, 15.8 * HS, bHR, bHG, bHB, 1, SKIN, headYaw, headPitch, headRoll);
@@ -935,8 +956,9 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // Lower jaw opens extra-wide during slow inhale & Heat Ray blast!
-      const jawOpenAmt = Math.max(0.38 + breathIn * 0.08, beamInhale * 1.18, mouthCharge * 1.15, roarAmt * 1.2, beamBrace * 1.15);
+      // Lower jaw inhales wide -> SNAPS SHUT tightly with head lifted right before firing -> rips wide open on Heat Ray release!
+      const rawOpen = Math.max(0.38 + breathIn * 0.08, beamInhale * 1.24, mouthCharge * 1.15, roarAmt * 1.2, beamBrace * 1.32);
+      const jawOpenAmt = rawOpen * (1 - jawSnapShut) + 0.05 * jawSnapShut;
       const jawDrop = jawOpenAmt * 6.4 * HS;
       const jawPitch = headPitch - 0.08 + jawOpenAmt * 0.46;
       const jawUp = -3.3 * HS - jawDrop * 0.56;
