@@ -1446,18 +1446,21 @@ window.Kaiju3D.Abilities = (function () {
         let sparkX = kaiju.x;
         let sparkY = kaiju.y + 65;
         let sparkZ = kaiju.z;
+        const spineProg = ability.beamStyle === 'minusOne'
+          ? (1 - Math.pow(Math.max(0, 1 - Math.min(1, Math.max(0, (ratio - 0.02) / 0.76))), 1 / 2.2))
+          : Math.min(1, ratio / 0.92);
         if (isBloomBeam && kaiju.budPos) {
           sparkX = kaiju.budPos.x;
           sparkY = kaiju.budPos.y;
           sparkZ = kaiju.budPos.z;
-        } else if (ratio < 0.50 && kaiju.tail && kaiju.tail.length > 0) {
-          const tailIdx = Math.min(kaiju.tail.length - 1, Math.max(0, Math.floor((1 - ratio / 0.50) * (kaiju.tail.length - 1))));
+        } else if (spineProg < 0.50 && kaiju.tail && kaiju.tail.length > 0) {
+          const tailIdx = Math.min(kaiju.tail.length - 1, Math.max(0, Math.floor((1 - spineProg / 0.50) * (kaiju.tail.length - 1))));
           const seg = kaiju.tail[tailIdx];
           sparkX = seg.x;
           sparkY = seg.y + 24;
           sparkZ = seg.z;
         } else {
-          const backT = Math.min(1, Math.max(0, (ratio - 0.50) / 0.42));
+          const backT = Math.min(1, Math.max(0, (spineProg - 0.50) / 0.50));
           const sinY = Math.sin(kaiju.yaw);
           const cosY = Math.cos(kaiju.yaw);
           sparkX = kaiju.x + sinY * ((-26 + backT * 52) * 1.2);

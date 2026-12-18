@@ -35,9 +35,11 @@ window.Kaiju3D = window.Kaiju3D || {};
       return { ext: 0, glow: beamRatio * 0.65 };
     }
     if (beamRatio > 0.005) {
-      // Sequential tail-to-neck hydraulic pop-out peaking at ~0.85 right as head lifts & jaw snaps shut!
-      const triggerAt = orderFrac * 0.78;
-      const u = Math.max(0, Math.min(1, (beamRatio - triggerAt) / 0.055));
+      // Accelerating tail-to-neck hydraulic pop-out: starts slow & suspenseful at tail tip, then races up his back!
+      const clappedFrac = Math.max(0, Math.min(1, orderFrac));
+      const triggerAt = 0.02 + 0.76 * (1 - Math.pow(1 - clappedFrac, 2.2));
+      const popDur = 0.085 - clappedFrac * 0.050; // Deliberate slow mechanical pop at tail tip -> crisp snap up the back!
+      const u = Math.max(0, Math.min(1, (beamRatio - triggerAt) / popDur));
       const smooth = u * u * (3 - 2 * u);
       const clickBounce = u > 0.65 && u < 1.0 ? Math.sin(((u - 0.65) / 0.35) * Math.PI) * 0.14 : 0;
       const ext = Math.min(1.12, smooth + clickBounce);
@@ -460,7 +462,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         cooldown: 1.6,
         energyCost: 18,
         energyDrain: 18,
-        chargeDuration: 3.10,
+        chargeDuration: 3.45,
         fireDuration: 2.35,
         range: 960,
         beamRadius: 24,
@@ -653,15 +655,25 @@ window.Kaiju3D = window.Kaiju3D || {};
           }
         }
 
-        if (i < tailLen - 1) {
-          const tailOrder = (1 - t) * 0.48;
-          const ps = calcPistonState(tailOrder, beamRatio, beamFiring, fireElapsed, beamRecovering, roarAmt, time);
-          const finSize = 11.8 * S * (1 - t * 0.72);
-          const tSin = Math.sin(segYaw), tCos = Math.cos(segYaw);
-          drawMinusOneFin(
-            renderer, seg.x, seg.y + r * 0.44, seg.z,
-            -tSin * 0.28, 0.96, -tCos * 0.28,
-            segYaw, -0.34, 0, finSize, ps.ext, ps.glow
+        const tailNorm = i / Math.max(1, tailLen - 1);
+        const tailOrder = (1 - tailNorm) * 0.48;
+        const ps = calcPistonState(tailOrder, beamRatio, beamFiring, fireElapsed, beamRecovering, roarAmt, time);
+        const isTailTip = i === tailLen - 1;
+        // Prominent slightly larger jagged spine at the very end of his tail so initial tail-tip ignition is unmistakable!
+        const finSize = isTailTip
+          ? 9.6 * S
+          : (12.0 * S * (1 - tailNorm * 0.56));
+        const tSin = Math.sin(segYaw), tCos = Math.cos(segYaw);
+        drawMinusOneFin(
+          renderer, seg.x, seg.y + r * (isTailTip ? 0.55 : 0.44), seg.z,
+          -tSin * (isTailTip ? 0.36 : 0.28), isTailTip ? 0.93 : 0.96, -tCos * (isTailTip ? 0.36 : 0.28),
+          segYaw, isTailTip ? -0.44 : -0.34, 0, finSize, ps.ext, ps.glow
+        );
+        if (isTailTip && ps.glow > 0.14 && renderer.pushGlowSphere) {
+          renderer.pushGlowSphere(
+            seg.x - tSin * (ps.ext * 3.5 * S), seg.y + (r * 0.55 + ps.ext * finSize * 0.58), seg.z - tCos * (ps.ext * 3.5 * S),
+            finSize * 0.72 * ps.glow, finSize * 0.84 * ps.glow, finSize * 0.72 * ps.glow,
+            0.16, 0.86, 1.0, 0.36 * ps.glow, 2.0
           );
         }
       }

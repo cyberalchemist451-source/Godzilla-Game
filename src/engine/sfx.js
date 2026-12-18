@@ -869,15 +869,16 @@ window.Kaiju3D.SFX = (function () {
       }
 
       if (style === 'minusOne') {
-        // 2023 Godzilla Minus One slow hydraulic dorsal-spine piston lock sequence + deep vacuum inhale!
-        const hushAt = now + duration * 0.93;
+        // 2023 Godzilla Minus One hydraulic dorsal-spine piston lock sequence (starts slow at tail tip & speeds up up his back!) + deep vacuum inhale
+        const hushAt = now + duration * 0.90;
         const endAt = now + duration + 0.03;
 
-        // 1. 13 staggered mechanical hydraulic dorsal-plate piston lock-out clacks climbing slowly from tail to neck!
+        // 1. 13 staggered mechanical hydraulic dorsal-plate piston lock-out clacks starting slow at tail tip & accelerating up the back!
         const clackCount = 13;
         for (let i = 0; i < clackCount; i++) {
           const frac = i / (clackCount - 1);
-          const tClack = now + frac * (duration * 0.88);
+          const accelFrac = 1 - Math.pow(1 - frac, 2.2);
+          const tClack = now + (0.02 + accelFrac * 0.76) * duration;
           const th = ctx.createOscillator();
           const thG = ctx.createGain();
           th.type = 'triangle';
