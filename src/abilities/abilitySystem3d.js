@@ -1220,7 +1220,7 @@ window.Kaiju3D.Abilities = (function () {
           dk.dustTimer = 0.036;
           // Tail-drag skid dust & friction sparks on the ground behind his hovering body
           for (let d = 0; d < 2; d++) {
-            const tailDist = 35 + Math.random() * 85;
+            const tailDist = 28 + Math.random() * 68;
             world.vfx.spawnParticle({
               x: kaiju.x - fx * tailDist + (Math.random() - 0.5) * 18,
               y: 4 + Math.random() * 6,
@@ -1245,8 +1245,8 @@ window.Kaiju3D.Abilities = (function () {
         dk.hitTick -= dt;
         if (dk.hitTick <= 0) {
           dk.hitTick = 0.085;
-          const feetX = kaiju.x + fx * 92;
-          const feetZ = kaiju.z + fz * 92;
+          const feetX = kaiju.x + fx * 64;
+          const feetZ = kaiju.z + fz * 64;
           world.city.damageInCone3D(feetX, 0, feetZ, dk.yaw, 1.35, dk.range, 165, dk.damage * 0.48, world.vfx);
           world.city.crushTreesCircle(feetX, 0, feetZ, dk.range * 0.68, world.vfx);
           if (world.military) {

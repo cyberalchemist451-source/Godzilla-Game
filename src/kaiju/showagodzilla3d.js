@@ -124,75 +124,75 @@ window.Kaiju3D = window.Kaiju3D || {};
     const rightX = cosY, rightZ = -sinY;
 
     if (kickAmt > 0.01) {
-      // Blend smoothly into twin straight-forward horizontal battering-ram dropkick legs!
-      const hipBaseX = bodyX + rightX * (side * 11.4 * S);
-      const hipBaseZ = bodyZ + rightZ * (side * 11.4 * S);
-      const gHipY = baseY + 22.0 * SY;
-      const kHipY = pivotY + 1.0 * SY;
+      // Blend smoothly into compact twin forward dropkick legs (matched to true leg length)
+      const hipBaseX = bodyX + rightX * (side * 10.2 * S);
+      const hipBaseZ = bodyZ + rightZ * (side * 10.2 * S);
+      const gHipY = baseY + 21.6 * SY;
+      const kHipY = pivotY + 0.8 * SY;
 
       const uThighX = hipBaseX + sinY * ((legStride * 3.2 + 0.6) * S);
       const uThighY = gHipY;
       const uThighZ = hipBaseZ + cosY * ((legStride * 3.2 + 0.6) * S);
-      const kThighX = hipBaseX + sinY * (13.5 * S);
-      const kThighY = kHipY + 0.6 * SY;
-      const kThighZ = hipBaseZ + cosY * (13.5 * S);
+      const kThighX = hipBaseX + sinY * (6.2 * S);
+      const kThighY = kHipY + 0.4 * SY;
+      const kThighZ = hipBaseZ + cosY * (6.2 * S);
 
       const thighX = uThighX * (1 - kickAmt) + kThighX * kickAmt;
       const thighY = uThighY * (1 - kickAmt) + kThighY * kickAmt;
       const thighZ = uThighZ * (1 - kickAmt) + kThighZ * kickAmt;
       const thighPitch = (-legStride * 0.20) * (1 - kickAmt) + (-Math.PI * 0.48) * kickAmt;
-      renderer.pushHiSphere(thighX, thighY, thighZ, 14.2 * S, 20.5 * SY, 16.2 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, walkYaw, thighPitch, 0);
+      renderer.pushHiSphere(thighX, thighY, thighZ, 13.4 * S, 18.0 * SY, 15.2 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, walkYaw, thighPitch, 0);
 
-      const kneeX = (hipBaseX + sinY * (2.4 * S)) * (1 - kickAmt) + (hipBaseX + sinY * (27.5 * S)) * kickAmt;
-      const kneeY = (baseY + 13.8 * SY) * (1 - kickAmt) + (kHipY + 0.5 * SY) * kickAmt;
-      const kneeZ = (hipBaseZ + cosY * (2.4 * S)) * (1 - kickAmt) + (hipBaseZ + cosY * (27.5 * S)) * kickAmt;
-      renderer.pushHiSphere(kneeX, kneeY, kneeZ, 12.6 * S, 13.8 * SY, 13.8 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, walkYaw, thighPitch, 0);
+      const kneeX = (hipBaseX + sinY * (2.4 * S)) * (1 - kickAmt) + (hipBaseX + sinY * (14.5 * S)) * kickAmt;
+      const kneeY = (baseY + 13.8 * SY) * (1 - kickAmt) + (kHipY + 0.6 * SY) * kickAmt;
+      const kneeZ = (hipBaseZ + cosY * (2.4 * S)) * (1 - kickAmt) + (hipBaseZ + cosY * (14.5 * S)) * kickAmt;
+      renderer.pushHiSphere(kneeX, kneeY, kneeZ, 12.2 * S, 13.2 * SY, 13.2 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, walkYaw, thighPitch, 0);
 
-      const calfX = (hipBaseX + sinY * (2.2 * S)) * (1 - kickAmt) + (hipBaseX + sinY * (40.5 * S)) * kickAmt;
+      const calfX = (hipBaseX + sinY * (2.2 * S)) * (1 - kickAmt) + (hipBaseX + sinY * (22.0 * S)) * kickAmt;
       const calfY = (baseY + 7.4 * SY) * (1 - kickAmt) + (kHipY + 1.2 * SY) * kickAmt;
-      const calfZ = (hipBaseZ + cosY * (2.2 * S)) * (1 - kickAmt) + (hipBaseZ + cosY * (40.5 * S)) * kickAmt;
-      renderer.pushHiSphere(calfX, calfY, calfZ, 12.8 * S, 14.6 * SY, 13.8 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, walkYaw, thighPitch, 0);
+      const calfZ = (hipBaseZ + cosY * (2.2 * S)) * (1 - kickAmt) + (hipBaseZ + cosY * (22.0 * S)) * kickAmt;
+      renderer.pushHiSphere(calfX, calfY, calfZ, 12.2 * S, 13.6 * SY, 13.2 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, walkYaw, thighPitch, 0);
 
-      const footX = (hipBaseX + sinY * (3.2 * S)) * (1 - kickAmt) + (hipBaseX + sinY * (51.5 * S)) * kickAmt;
-      const footY = (baseY + 2.6 * SY) * (1 - kickAmt) + (kHipY + 2.0 * SY) * kickAmt;
-      const footZ = (hipBaseZ + cosY * (3.2 * S)) * (1 - kickAmt) + (hipBaseZ + cosY * (51.5 * S)) * kickAmt;
-      const footPitch = (-1.36) * kickAmt;
-      renderer.pushSphere(footX, footY, footZ, 12.6 * S, 9.2 * SY, 15.8 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, walkYaw, footPitch, 0);
+      const footX = (hipBaseX + sinY * (3.2 * S)) * (1 - kickAmt) + (hipBaseX + sinY * (28.5 * S)) * kickAmt;
+      const footY = (baseY + 2.6 * SY) * (1 - kickAmt) + (kHipY + 1.8 * SY) * kickAmt;
+      const footZ = (hipBaseZ + cosY * (3.2 * S)) * (1 - kickAmt) + (hipBaseZ + cosY * (28.5 * S)) * kickAmt;
+      const footPitch = (-1.34) * kickAmt;
+      renderer.pushSphere(footX, footY, footZ, 12.2 * S, 8.8 * SY, 14.8 * S, DARK_R, DARK_G, DARK_B, 1, SKIN, walkYaw, footPitch, 0);
       for (let toe = -1.5; toe <= 1.5; toe += 1) {
         const toeYaw = walkYaw + toe * 0.16;
-        const tx = footX + sinY * (5.6 * S * (1 - kickAmt * 0.3)) + rightX * (toe * 2.5 * S);
-        const ty = footY + (kickAmt > 0.2 ? (1.2 * SY) : (-1.2 * SY));
-        const tz = footZ + cosY * (5.6 * S * (1 - kickAmt * 0.3)) + rightZ * (toe * 2.5 * S);
-        renderer.pushClaw(tx + Math.sin(toeYaw) * (2.4 * S), ty, tz + Math.cos(toeYaw) * (2.4 * S),
-          toeYaw, 1.54 - 1.38 * kickAmt, 0, 1.75 * S, 4.2 * S, 1.75 * S, 0.84, 0.82, 0.72, 1, 0);
+        const tx = footX + sinY * (5.2 * S * (1 - kickAmt * 0.35)) + rightX * (toe * 2.4 * S);
+        const ty = footY + (kickAmt > 0.2 ? (1.0 * SY) : (-1.2 * SY));
+        const tz = footZ + cosY * (5.2 * S * (1 - kickAmt * 0.35)) + rightZ * (toe * 2.4 * S);
+        renderer.pushClaw(tx + Math.sin(toeYaw) * (2.2 * S), ty, tz + Math.cos(toeYaw) * (2.2 * S),
+          toeYaw, 1.54 - 1.36 * kickAmt, 0, 1.7 * S, 3.8 * S, 1.7 * S, 0.84, 0.82, 0.72, 1, 0);
       }
       return;
     }
 
-    // Thick cylindrical "guy-in-a-suit" pillar legs (wider hips, shorter thigh bulge, stockier ankles)
+    // Thick cylindrical "guy-in-a-suit" pillar legs (tucked cleanly under slimmer pelvis)
     const swingArc = Math.sin(swingFrac * Math.PI * 0.5);
     const liftY = swingFrac * 6.5 * S + danceLegLift + flyBlend * 3.5 * S;
     const toePitch = -swingArc * 0.18 + flyBlend * 0.55;
     const thighPitch = -legStride * 0.22 - (danceLegLift > 1 ? 0.28 : 0) - flyBlend * 0.42;
     const outYaw = walkYaw + side * (0.06 * (1 - flyBlend * 0.6));
 
-    const hipX = bodyX + rightX * (side * (11.8 - flyBlend * 1.8) * S) - sinY * (0.6 * S);
-    const hipZ = bodyZ + rightZ * (side * (11.8 - flyBlend * 1.8) * S) - cosY * (0.6 * S);
+    const hipX = bodyX + rightX * (side * (10.4 - flyBlend * 1.4) * S) - sinY * (0.6 * S);
+    const hipZ = bodyZ + rightZ * (side * (10.4 - flyBlend * 1.4) * S) - cosY * (0.6 * S);
 
     const thighX = hipX + sinY * ((legStride * 3.8 + swingArc * 0.6 + 0.6 + flyBlend * 3.5) * S);
-    const thighY = baseY + 22.0 * SY + liftY * 0.35;
+    const thighY = baseY + 21.6 * SY + liftY * 0.35;
     const thighZ = hipZ + cosY * ((legStride * 3.8 + swingArc * 0.6 + 0.6 + flyBlend * 3.5) * S);
-    renderer.pushHiSphere(thighX, thighY, thighZ, 14.4 * S, 20.8 * SY, 16.4 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, outYaw, thighPitch, 0);
+    renderer.pushHiSphere(thighX, thighY, thighZ, 13.6 * S, 19.8 * SY, 15.6 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, outYaw, thighPitch, 0);
 
     const kneeX = hipX + sinY * ((legStride * 6.4 + swingArc * 1.8 + 2.6 + flyBlend * 7.5) * S);
     const kneeY = baseY + 14.0 * SY + liftY * 0.82;
     const kneeZ = hipZ + cosY * ((legStride * 6.4 + swingArc * 1.8 + 2.6 + flyBlend * 7.5) * S);
-    renderer.pushHiSphere(kneeX, kneeY, kneeZ, 13.0 * S, 14.2 * SY, 13.8 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, outYaw);
+    renderer.pushHiSphere(kneeX, kneeY, kneeZ, 12.4 * S, 14.0 * SY, 13.4 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, outYaw);
 
     const calfX = hipX + sinY * ((legStride * 6.4 - swingArc * 0.7 + 2.2 + flyBlend * 8.5) * S);
     const calfY = baseY + 7.4 * SY + liftY * 0.90;
     const calfZ = hipZ + cosY * ((legStride * 6.4 - swingArc * 0.7 + 2.2 + flyBlend * 8.5) * S);
-    renderer.pushHiSphere(calfX, calfY, calfZ, 13.2 * S, 15.0 * SY, 14.0 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, outYaw, toePitch * 0.4, 0);
+    renderer.pushHiSphere(calfX, calfY, calfZ, 12.6 * S, 14.8 * SY, 13.6 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, outYaw, toePitch * 0.4, 0);
 
     const footX = hipX + sinY * ((legStride * 6.8 - swingArc * 0.5 + 3.2 + flyBlend * 9.5) * S);
     const footY = baseY + 2.6 * SY + liftY;
@@ -243,9 +243,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       stompDps: 110,
       footstepShake: 4.0,
       footstepShakeDuration: 0.24,
-      tailSegments: 15,
-      tailSegmentLength: 14.8,
-      tailBaseY: 33.5,
+      tailSegments: 12,
+      tailSegmentLength: 13.0,
+      tailBaseY: 32.0,
       cameraDistanceY: 445,
       cameraDistanceZ: 395,
       cameraTargetY: 56
@@ -388,7 +388,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const rightX = cosY, rightZ = -sinY;
 
       // Rigid hip-pivot transform rotating upper suit smoothly backward during the 1973 Flying Dropkick!
-      const pivotY = baseY + (20.0 + kickAmt * 17.5) * SY;
+      const pivotY = baseY + (20.0 + kickAmt * 15.5) * SY;
       const kpCos = Math.cos(kickPitch), kpSin = Math.sin(kickPitch);
       const dpX = (f, u, l) => bodyX + sinY * (f * kpCos + u * kpSin) + rightX * l;
       const dpY = (f, u) => pivotY + (-f * kpSin + u * kpCos);
@@ -397,21 +397,21 @@ window.Kaiju3D = window.Kaiju3D || {};
       const shadowScale = Math.max(0.36, 1 - (kaiju.y + danceJumpY) / 380);
       renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 48 * S * shadowScale, 0.3, 48 * S * shadowScale, 0.03, 0.04, 0.06, 0.44 * shadowScale, 0);
 
-      // 1. Classic Rubber-Suit Tail (curves under him in Breath Flight, or drags flat on the ground in Flying Dropkick!)
+      // 1. Thinner, Shorter Showa Suit Tail (curves under him in Breath Flight, or drags flat on the ground in Flying Dropkick!)
       const tailLen = kaiju.tail.length;
-      const tailBaseY = kaiju.def.stats.tailBaseY ?? 33.5;
-      let prevTx = dpX(-4.0 * S, tailBaseY - 20.0 * SY, 0);
-      let prevTy = dpY(-4.0 * S, tailBaseY - 20.0 * SY);
-      let prevTz = dpZ(-4.0 * S, tailBaseY - 20.0 * SY, 0);
+      const tailBaseY = kaiju.def.stats.tailBaseY ?? 32.0;
+      let prevTx = dpX(-3.0 * S, tailBaseY - 20.0 * SY, 0);
+      let prevTy = dpY(-3.0 * S, tailBaseY - 20.0 * SY);
+      let prevTz = dpZ(-3.0 * S, tailBaseY - 20.0 * SY, 0);
       for (let i = 0; i < tailLen; i++) {
         const t = i / (tailLen - 1);
-        const r = 17.8 * S * (1 - t * 0.78);
+        const r = 13.4 * S * (1 - t * 0.80);
         const seg = kaiju.tail[i];
         let sx, sy, sz;
         if (kickAmt > 0.01) {
-          // 1973 Godzilla vs. Megalon tail-slide: tail drops down to the ground & drags behind his hovering hips!
-          const dragBack = (-10.0 - t * 108.0) * S;
-          const dragY = (baseY + 14.0 * SY) * Math.max(0, 1 - t * 3.8) + (kaiju.y + 4.5 + (1 - t) * 3.5) * Math.min(1, t * 3.8);
+          // 1973 Godzilla vs. Megalon tail-slide: shorter tail drops down to the ground & drags behind his hovering hips!
+          const dragBack = (-8.0 - t * 72.0) * S;
+          const dragY = (baseY + 13.0 * SY) * Math.max(0, 1 - t * 3.8) + (kaiju.y + 4.5 + (1 - t) * 3.0) * Math.min(1, t * 3.8);
           const dtx = bodyX + sinY * dragBack;
           const dtz = bodyZ + cosY * dragBack;
           sx = seg.x * (1 - kickAmt) + dtx * kickAmt;
@@ -420,45 +420,45 @@ window.Kaiju3D = window.Kaiju3D || {};
         } else if (flyBlend > 0.01) {
           // Iconic 1971 Godzilla vs. Hedorah under-slung sled tail: dips below pelvis & curves forward under tucked feet!
           const underArc = Math.sin(t * Math.PI * 0.88);
-          const alongBelly = (-6.0 + Math.pow(t, 1.05) * 44.0) * S;
-          const underY = baseY + tailBaseY * (1 - t * 0.95) - underArc * 28.0 * SY;
+          const alongBelly = (-5.0 + Math.pow(t, 1.05) * 38.0) * S;
+          const underY = baseY + tailBaseY * (1 - t * 0.95) - underArc * 23.0 * SY;
           const ftx = bodyX + sinY * alongBelly;
           const ftz = bodyZ + cosY * alongBelly;
-          const danceWag = danceActive ? Math.sin(danceProg * Math.PI * 6 - i * 0.35) * 4.5 * t * S : 0;
+          const danceWag = danceActive ? Math.sin(danceProg * Math.PI * 6 - i * 0.35) * 4.0 * t * S : 0;
           sx = seg.x * (1 - flyBlend) + ftx * flyBlend + rightX * danceWag;
           sy = (seg.y + verticalHeave) * (1 - flyBlend) + underY * flyBlend;
           sz = seg.z * (1 - flyBlend) + ftz * flyBlend + rightZ * danceWag;
         } else {
-          const danceWag = danceActive ? Math.sin(danceProg * Math.PI * 6 - i * 0.35) * 5.2 * t * S : 0;
+          const danceWag = danceActive ? Math.sin(danceProg * Math.PI * 6 - i * 0.35) * 4.8 * t * S : 0;
           sx = seg.x + rightX * danceWag;
           sy = seg.y + verticalHeave + (danceActive ? hopArc * 4.0 * (1 - t) * S : 0);
           sz = seg.z + rightZ * danceWag;
         }
         const segYaw = Math.atan2(prevTx - sx, prevTz - sz);
-        const segLenZ = Math.max(r * 2.05, 19.5 * S);
+        const segLenZ = Math.max(r * 2.0, 16.5 * S);
         if (i < 5) {
-          renderer.pushHiSphere(sx, sy, sz, r * 1.30, r * 1.24, segLenZ, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, segYaw);
+          renderer.pushHiSphere(sx, sy, sz, r * 1.16, r * 1.12, segLenZ, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, segYaw);
         } else {
-          renderer.pushSphere(sx, sy, sz, r * 1.30, r * 1.24, segLenZ, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, segYaw);
+          renderer.pushSphere(sx, sy, sz, r * 1.16, r * 1.12, segLenZ, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, segYaw);
         }
         if (i < tailLen - 1) {
           const finPitch = -0.30 + flyBlend * (t < 0.45 ? -1.4 : -2.2);
-          drawShowaFin(renderer, sx, sy + r * (0.56 - flyBlend * 0.9), sz, segYaw, finPitch, 0, 12.2 * S * (1 - t * 0.68));
+          drawShowaFin(renderer, sx, sy + r * (0.56 - flyBlend * 0.9), sz, segYaw, finPitch, 0, 9.4 * S * (1 - t * 0.70));
         }
         prevTx = sx; prevTy = sy; prevTz = sz;
       }
 
-      // 2. Cylindrical "Guy-in-a-Suit" Pillar Legs (or thrust straight forward feet-first in Dropkick!)
+      // 2. Cylindrical "Guy-in-a-Suit" Pillar Legs (or thrust forward feet-first in Dropkick!)
       const leftSwingFrac = Math.pow(Math.max(0, swingVel), 0.78) * walkInt;
       const rightSwingFrac = Math.pow(Math.max(0, -swingVel), 0.78) * walkInt;
       drawShowaLeg(renderer, bodyX, baseY, bodyZ, -1, stride, leftSwingFrac, danceActive && danceDir === 1 ? danceLegLift : danceLegLift * 0.45, flyBlend, kickAmt, pivotY, visualYaw + walkTwist * 0.2);
       drawShowaLeg(renderer, bodyX, baseY, bodyZ, 1, -stride, rightSwingFrac, danceActive && danceDir === -1 ? danceLegLift : danceLegLift * 0.45, flyBlend, kickAmt, pivotY, visualYaw + walkTwist * 0.2);
 
-      // 3. Stocky Upright "Guy-in-a-Suit" Barrel Torso & Olive-Grey Scute Plates (pivots backward on Dropkick)
-      renderer.pushHiSphere(dpX(-0.8 * S, 3.0 * SY, 0), dpY(-0.8 * S, 3.0 * SY), dpZ(-0.8 * S, 3.0 * SY, 0), 29.8 * S, 29.5 * SY, 32.0 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.55);
-      renderer.pushHiSphere(dpX(0, 10.6 * SY + breathRise * 0.35, 0), dpY(0, 10.6 * SY + breathRise * 0.35), dpZ(0, 10.6 * SY + breathRise * 0.35, 0), 28.6 * S * (1 + chestInhale * 0.02), 29.0 * SY, 30.2 * S * (1 + chestInhale * 0.025), HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.80);
-      renderer.pushHiSphere(dpX(1.2 * S, 18.4 * SY + breathRise * 0.72, 0), dpY(1.2 * S, 18.4 * SY + breathRise * 0.72), dpZ(1.2 * S, 18.4 * SY + breathRise * 0.72, 0), 26.2 * S * chestExpand, 27.6 * SY, 27.8 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(dpX(2.4 * S, 27.2 * SY + breathRise, walkRoll * 12 * S), dpY(2.4 * S, 27.2 * SY + breathRise), dpZ(2.4 * S, 27.2 * SY + breathRise, walkRoll * 12 * S), 24.4 * S * chestExpand, 21.8 * SY, 23.6 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
+      // 3. Slimmer-Hipped Upright "Guy-in-a-Suit" Torso & Olive-Grey Scute Plates (pivots backward on Dropkick)
+      renderer.pushHiSphere(dpX(-0.6 * S, 3.0 * SY, 0), dpY(-0.6 * S, 3.0 * SY), dpZ(-0.6 * S, 3.0 * SY, 0), 24.6 * S, 27.6 * SY, 27.4 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.55);
+      renderer.pushHiSphere(dpX(0, 10.6 * SY + breathRise * 0.35, 0), dpY(0, 10.6 * SY + breathRise * 0.35), dpZ(0, 10.6 * SY + breathRise * 0.35, 0), 24.6 * S * (1 + chestInhale * 0.02), 27.8 * SY, 26.8 * S * (1 + chestInhale * 0.025), HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.80);
+      renderer.pushHiSphere(dpX(1.2 * S, 18.4 * SY + breathRise * 0.72, 0), dpY(1.2 * S, 18.4 * SY + breathRise * 0.72), dpZ(1.2 * S, 18.4 * SY + breathRise * 0.72, 0), 24.2 * S * chestExpand, 26.8 * SY, 25.8 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(dpX(2.4 * S, 27.2 * SY + breathRise, walkRoll * 12 * S), dpY(2.4 * S, 27.2 * SY + breathRise), dpZ(2.4 * S, 27.2 * SY + breathRise, walkRoll * 12 * S), 24.0 * S * chestExpand, 21.8 * SY, 23.4 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
 
       const upperFwdShift = (beamBrace * 3.4 - beamInhale * 1.8 + sprintInt * 3.0 + breathIn * 0.3) * S * (1 - kickAmt);
       const upperLatShift = walkRoll * 12 * S;
@@ -481,11 +481,11 @@ window.Kaiju3D = window.Kaiju3D || {};
       for (let s = 0; s < 6; s++) {
         const t = s / 5;
         const su = (-2.0 + t * 28.0) * SY + breathRise * t;
-        const sf = (13.4 - Math.abs(t * 5.2 - 1.9) * 1.0 + chestInhale * Math.sin(t * Math.PI * 0.85) * 0.9) * S + upperFwdShift * t;
+        const sf = (11.2 - Math.abs(t * 5.0 - 2.0) * 0.8 + chestInhale * Math.sin(t * Math.PI * 0.85) * 0.9) * S + upperFwdShift * t;
         const sl = upperLatShift * t;
-        const sw = (16.8 - t * 5.4) * S * (1 + chestInhale * 0.025 * t);
+        const sw = (14.4 - t * 3.4) * S * (1 + chestInhale * 0.025 * t);
         renderer.pushSphere(dpX(sf, su, sl), dpY(sf, su), dpZ(sf, su, sl),
-          sw, 5.4 * SY, 9.2 * S, SCUTE_R, SCUTE_G, SCUTE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+          sw, 5.2 * SY, 8.6 * S, SCUTE_R, SCUTE_G, SCUTE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       }
 
       // 4. Broad Humanoid Showa Suit Arms
@@ -543,7 +543,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const HS = S * 0.82;
       const idleLookYaw = Math.sin(time * 0.65) * 0.03 * idleBlend;
       const headYaw = visualYaw + activeArmLunge * 0.6 + walkTwist * 0.35 + idleLookYaw + (danceActive ? danceDir * hopArc * 0.14 : 0);
-      const headPitch = -roarAmt * 0.16 - beamInhale * 0.20 + beamBrace * 0.04 + basePitch * 0.25 + flyBlend * 0.12 - breathIn * 0.02 + (kickPitch + 0.78 * kickAmt);
+      const headPitch = -roarAmt * 0.16 - beamInhale * 0.20 + beamBrace * 0.04 + basePitch * 0.25 + flyBlend * 0.12 - breathIn * 0.02 + (kickPitch + 0.32 * kickAmt);
       const headRoll = walkRoll * 0.35 + (danceActive ? danceDir * hopArc * 0.16 : 0);
       const hSin = Math.sin(headYaw), hCos = Math.cos(headYaw);
       const hRightX = hCos, hRightZ = -hSin;
