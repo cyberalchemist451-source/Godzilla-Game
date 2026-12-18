@@ -352,7 +352,8 @@ window.Kaiju3D.KaijuRegistry = (function () {
         }
       }
 
-      const blastR = this.def.capabilities?.meltdownRadius ?? 860;
+      const blastR = this.def.capabilities?.meltdownRadius ?? 430;
+      const blastScale = blastR / 860;
       this.activeMeltdownPulse = {
         elapsed: 0,
         duration: 1.85,
@@ -364,11 +365,11 @@ window.Kaiju3D.KaijuRegistry = (function () {
       };
 
       if (world && world.vfx) {
-        world.vfx.spawnExplosion(this.x, 48, this.z, 3.0);
+        world.vfx.spawnExplosion(this.x, 48, this.z, Math.max(1.2, 3.0 * blastScale));
         world.vfx.spawnShockwave(this.x, 18, this.z, blastR * 1.15, 1.0, 0.24, 0.04, 0.85);
         world.vfx.spawnShockwave(this.x, 76, this.z, blastR * 0.98, 1.0, 0.78, 0.24, 0.74);
         world.vfx.spawnShockwave(this.x, 134, this.z, blastR * 0.80, 1.0, 0.94, 0.65, 0.62);
-        world.vfx.spawnScorch(this.x, this.z, 240, 0.16, 0.04, 0.02);
+        world.vfx.spawnScorch(this.x, this.z, Math.round(240 * blastScale), 0.16, 0.04, 0.02);
         world.vfx.addShake(22.0, 0.95);
         for (let i = 0; i < 40; i++) {
           const ang = (i / 40) * Math.PI * 2 + Math.random() * 0.18;

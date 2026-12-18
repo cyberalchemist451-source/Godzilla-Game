@@ -267,7 +267,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       canBurn: true,
       burnAuraRadius: 195,
       burnAuraDps: 150,
-      meltdownRadius: 860,
+      meltdownRadius: 430,
       maxAltitude: 0,
       ascendSpeed: 0,
       flySpeedMultiplier: 1
