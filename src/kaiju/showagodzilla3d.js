@@ -20,10 +20,10 @@ window.Kaiju3D = window.Kaiju3D || {};
   const SCUTE_R = 0.25, SCUTE_G = 0.27, SCUTE_B = 0.22;
 
   function drawShowaFin(renderer, x, y, z, yaw, pitch, roll, size) {
-    // Classic 1960s/70s Showa dorsal plates never glow — solid weathered stone-grey with bone-white ridges
-    renderer.pushTohoFin(x, y, z, yaw, pitch, roll, size * 0.22, size, size * 0.78, 0.44, 0.46, 0.43, 1, 0);
-    if (size > 14) {
-      renderer.pushTohoFin(x, y + 1.2, z, yaw, pitch, roll, size * 0.11, size * 0.84, size * 0.46, 0.78, 0.80, 0.74, 1, 0);
+    // Classic 1964–1975 Showa broad maple-leaf coral plates (never glow): dark hide root framed by wide bone-frosted scalloped edges
+    renderer.pushTohoFin(x, y, z, yaw, pitch, roll, size * 0.23, size * 0.80, size * 1.08, 0.70, 0.72, 0.65, 1, 0);
+    if (size > 11) {
+      renderer.pushTohoFin(x, y - 0.8, z, yaw, pitch, roll, size * 0.30, size * 0.60, size * 0.88, 0.20, 0.22, 0.19, 1, 0);
     }
   }
 
@@ -84,18 +84,18 @@ window.Kaiju3D = window.Kaiju3D || {};
     const rightX = cosY, rightZ = -sinY;
     const { lungeAmt, raiseAmt, swingYaw } = pose;
 
-    // Broader, suit-actor shoulder & longer humanoid rubber-suit arms
-    renderer.pushSphere(shoulderX, shoulderY, shoulderZ, 9.6 * S, 9.4 * S, 9.4 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw);
+    // Slimmer suit-actor shoulder & proportional rubber-suit arms
+    renderer.pushSphere(shoulderX, shoulderY, shoulderZ, 7.8 * S, 7.6 * S, 7.8 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw);
 
     const armDirYaw = bodyYaw + swingYaw;
     const aSin = Math.sin(armDirYaw), aCos = Math.cos(armDirYaw);
     const aRightX = aCos, aRightZ = -aSin;
 
-    const elbowX = shoulderX + rightX * (side * 2.4 * S) + aSin * ((4.2 + lungeAmt * 5.4) * S);
-    const elbowY = shoulderY - (5.8 - raiseAmt * 0.54 - kickAmt * 2.8) * S;
-    const elbowZ = shoulderZ + rightZ * (side * 2.4 * S) + aCos * ((4.2 + lungeAmt * 5.4) * S);
+    const elbowX = shoulderX + rightX * (side * 1.8 * S) + aSin * ((4.0 + lungeAmt * 5.4) * S);
+    const elbowY = shoulderY - (5.6 - raiseAmt * 0.54 - kickAmt * 2.8) * S;
+    const elbowZ = shoulderZ + rightZ * (side * 1.8 * S) + aCos * ((4.0 + lungeAmt * 5.4) * S);
     renderer.pushSphere((shoulderX + elbowX) * 0.5, (shoulderY + elbowY) * 0.5, (shoulderZ + elbowZ) * 0.5,
-      8.0 * S, 9.4 * S, 8.4 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, armDirYaw, kickPitch * 0.4, 0);
+      7.4 * S, 9.0 * S, 7.8 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, armDirYaw, kickPitch * 0.4, 0);
 
     const handX = elbowX - aRightX * (side * 0.6 * S) + aSin * ((8.0 + lungeAmt * 11.4) * S);
     const handY = elbowY - (0.8 - raiseAmt * 0.52 - kickAmt * 2.4) * S;
@@ -234,8 +234,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       ramShake: 6.5,
       walkCadence: Math.PI,
       radius: 56,
-      height: 162,
-      mouthHeight: 122,
+      height: 168,
+      mouthHeight: 128,
       sweepHeight: 38,
       meleeHeight: 88,
       maxEnergy: 200,
@@ -442,8 +442,8 @@ window.Kaiju3D = window.Kaiju3D || {};
           renderer.pushSphere(sx, sy, sz, r * 1.16, r * 1.12, segLenZ, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, segYaw);
         }
         if (i < tailLen - 1) {
-          const finPitch = -0.30 + flyBlend * (t < 0.45 ? -1.4 : -2.2);
-          drawShowaFin(renderer, sx, sy + r * (0.56 - flyBlend * 0.9), sz, segYaw, finPitch, 0, 9.4 * S * (1 - t * 0.70));
+          const finPitch = -0.18 + flyBlend * (t < 0.45 ? -1.4 : -2.2);
+          drawShowaFin(renderer, sx, sy + r * (0.52 - flyBlend * 0.9), sz, segYaw, finPitch, 0, 8.4 * S * (1 - t * 0.70));
         }
         prevTx = sx; prevTy = sy; prevTz = sz;
       }
@@ -458,24 +458,24 @@ window.Kaiju3D = window.Kaiju3D || {};
       renderer.pushHiSphere(dpX(-0.6 * S, 3.0 * SY, 0), dpY(-0.6 * S, 3.0 * SY), dpZ(-0.6 * S, 3.0 * SY, 0), 24.6 * S, 27.6 * SY, 27.4 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.55);
       renderer.pushHiSphere(dpX(0, 10.6 * SY + breathRise * 0.35, 0), dpY(0, 10.6 * SY + breathRise * 0.35), dpZ(0, 10.6 * SY + breathRise * 0.35, 0), 24.6 * S * (1 + chestInhale * 0.02), 27.8 * SY, 26.8 * S * (1 + chestInhale * 0.025), HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.80);
       renderer.pushHiSphere(dpX(1.2 * S, 18.4 * SY + breathRise * 0.72, 0), dpY(1.2 * S, 18.4 * SY + breathRise * 0.72), dpZ(1.2 * S, 18.4 * SY + breathRise * 0.72, 0), 24.2 * S * chestExpand, 26.8 * SY, 25.8 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(dpX(2.4 * S, 27.2 * SY + breathRise, walkRoll * 12 * S), dpY(2.4 * S, 27.2 * SY + breathRise), dpZ(2.4 * S, 27.2 * SY + breathRise, walkRoll * 12 * S), 24.0 * S * chestExpand, 21.8 * SY, 23.4 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
+      renderer.pushHiSphere(dpX(2.4 * S, 26.2 * SY + breathRise, walkRoll * 12 * S), dpY(2.4 * S, 26.2 * SY + breathRise), dpZ(2.4 * S, 26.2 * SY + breathRise, walkRoll * 12 * S), 20.8 * S * chestExpand, 20.0 * SY, 21.2 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll * 1.15);
 
       const upperFwdShift = (beamBrace * 3.4 - beamInhale * 1.8 + sprintInt * 3.0 + breathIn * 0.3) * S * (1 - kickAmt);
       const upperLatShift = walkRoll * 12 * S;
 
       for (const side of SIDE_PAIR) {
         const rollY = side * walkRoll * 7 * SY + breathRise;
-        const pU = 24.6 * SY + rollY;
-        const pF = 7.4 * S + upperFwdShift;
-        const pL = upperLatShift + side * 6.0 * S;
+        const pU = 23.6 * SY + rollY;
+        const pF = 6.8 * S + upperFwdShift;
+        const pL = upperLatShift + side * 5.2 * S;
         renderer.pushSphere(dpX(pF, pU, pL), dpY(pF, pU), dpZ(pF, pU, pL),
-          11.2 * S * chestExpand, 10.0 * SY, 10.8 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+          9.6 * S * chestExpand, 8.8 * SY, 9.8 * S * chestExpand, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
 
-        const trU = 30.2 * SY + rollY;
-        const trF = 3.6 * S + upperFwdShift;
-        const trL = upperLatShift + side * 7.2 * S;
+        const trU = 28.0 * SY + rollY;
+        const trF = 3.2 * S + upperFwdShift;
+        const trL = upperLatShift + side * 5.6 * S;
         renderer.pushHiSphere(dpX(trF, trU, trL), dpY(trF, trU), dpZ(trF, trU, trL),
-          12.0 * S, 11.2 * SY, 12.2 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+          9.2 * S, 7.6 * SY, 9.6 * S, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       }
 
       for (let s = 0; s < 6; s++) {
@@ -488,54 +488,55 @@ window.Kaiju3D = window.Kaiju3D || {};
           sw, 5.2 * SY, 8.6 * S, SCUTE_R, SCUTE_G, SCUTE_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       }
 
-      // 4. Broad Humanoid Showa Suit Arms
+      // 4. Slimmer-Shouldered Showa Suit Arms
       for (const side of SIDE_PAIR) {
         const pose = side === -1 ? leftPose : rightPose;
-        const sU = 25.0 * SY + breathRise + side * walkRoll * 9 * SY;
-        const sF = 4.2 * S + upperFwdShift;
-        const sL = upperLatShift + side * 10.6 * S;
+        const sU = 24.0 * SY + breathRise + side * walkRoll * 9 * SY;
+        const sF = 3.8 * S + upperFwdShift;
+        const sL = upperLatShift + side * 9.0 * S;
         drawArm(renderer, dpX(sF, sU, sL), dpY(sF, sU), dpZ(sF, sU, sL), bodyYaw, side, pose, kickAmt, kickPitch);
       }
 
-      // 5. Classic Unlit Bone-Tipped Showa 3-Row Maple-Leaf Coral Dorsal Plates (NO glow!)
+      // 5. Classic Unlit Broad Showa 3-Row Maple-Leaf Coral Dorsal Plates (more upright & scalloped, NO glow!)
       const spineLayout = [
-        { backZ: -14.2, yOff: 7.5, size: 17.0 },
-        { backZ:  -9.6, yOff: 17.5, size: 22.8 },
-        { backZ:  -4.8, yOff: 26.8, size: 26.5 },
-        { backZ:   0.2, yOff: 33.5, size: 20.5 },
-        { backZ:   4.4, yOff: 38.6, size: 14.5 },
-        { backZ:   8.0, yOff: 43.0, size: 9.8 }
+        { backZ: -12.8, yOff: 4.5,  size: 13.8 },
+        { backZ: -11.8, yOff: 11.8, size: 18.6 },
+        { backZ: -10.2, yOff: 19.2, size: 22.8 },
+        { backZ:  -7.2, yOff: 26.8, size: 20.6 },
+        { backZ:  -3.8, yOff: 33.4, size: 15.2 },
+        { backZ:  -1.1, yOff: 39.4, size: 11.0 },
+        { backZ:   1.0, yOff: 44.6, size: 7.8 }
       ];
       for (let idx = 0; idx < spineLayout.length; idx++) {
         const sp = spineLayout[idx];
-        const spineT = idx / 5;
+        const spineT = idx / (spineLayout.length - 1);
         const spF = sp.backZ * S + upperFwdShift * spineT;
         const spU = sp.yOff * SY + breathRise * (0.25 + 0.75 * spineT);
         const spL = upperLatShift * spineT;
         const px = dpX(spF, spU, spL);
         const py = dpY(spF, spU);
         const pz = dpZ(spF, spU, spL);
-        drawShowaFin(renderer, px, py, pz, bodyYaw, -0.50 + walkPitch, walkRoll, sp.size * S);
+        drawShowaFin(renderer, px, py, pz, bodyYaw, -0.22 + walkPitch, walkRoll, sp.size * S);
 
-        if (idx < 5) {
-          const sideDist = (5.0 + (idx === 2 ? 1.5 : 0)) * S;
-          drawShowaFin(renderer, dpX(spF, spU - 2.2 * SY, spL - sideDist), dpY(spF, spU - 2.2 * SY), dpZ(spF, spU - 2.2 * SY, spL - sideDist),
-            bodyYaw, -0.46 + walkPitch, 0.34 + walkRoll, sp.size * 0.66 * S);
-          drawShowaFin(renderer, dpX(spF, spU - 2.2 * SY, spL + sideDist), dpY(spF, spU - 2.2 * SY), dpZ(spF, spU - 2.2 * SY, spL + sideDist),
-            bodyYaw, -0.46 + walkPitch, -0.34 + walkRoll, sp.size * 0.66 * S);
+        if (idx >= 1 && idx <= 5) {
+          const sideDist = (3.8 + (idx === 2 ? 1.0 : 0)) * S;
+          drawShowaFin(renderer, dpX(spF + 0.8 * S, spU - 1.2 * SY, spL - sideDist), dpY(spF + 0.8 * S, spU - 1.2 * SY), dpZ(spF + 0.8 * S, spU - 1.2 * SY, spL - sideDist),
+            bodyYaw, -0.20 + walkPitch, 0.16 + walkRoll, sp.size * 0.52 * S);
+          drawShowaFin(renderer, dpX(spF + 0.8 * S, spU - 1.2 * SY, spL + sideDist), dpY(spF + 0.8 * S, spU - 1.2 * SY), dpZ(spF + 0.8 * S, spU - 1.2 * SY, spL + sideDist),
+            bodyYaw, -0.20 + walkPitch, -0.16 + walkRoll, sp.size * 0.52 * S);
         }
       }
 
-      // 6. Upright "Guy-in-a-Suit" Neck Stack
-      for (let n = 0; n < 7; n++) {
-        const t = n / 6;
-        const neckReachFwd = (2.4 + t * (4.8 - danceActive * 0.6 + beamBrace * 3.0 - beamInhale * 1.4 + sprintInt * 3.4 - flyBlend * 1.2)) * S;
-        const neckReachY = (29.0 + t * (14.2 + (danceActive ? hopArc * 2.0 : 0) - beamBrace * 1.4 - sprintInt * 3.0 - flyBlend * 3.2)) * SY + breathRise;
+      // 6. Taller, Slimmer-Shouldered Upright Showa Neck Stack
+      for (let n = 0; n < 8; n++) {
+        const t = n / 7;
+        const neckReachFwd = (2.4 + t * (4.4 - danceActive * 0.6 + beamBrace * 3.0 - beamInhale * 1.4 + sprintInt * 3.4 - flyBlend * 1.2)) * S;
+        const neckReachY = (27.5 + t * (19.5 + (danceActive ? hopArc * 2.0 : 0) - beamBrace * 1.4 - sprintInt * 3.0 - flyBlend * 3.2)) * SY + breathRise;
         const nx = dpX(upperFwdShift * (0.4 + 0.6 * t) + neckReachFwd, neckReachY, upperLatShift * (0.4 + 0.6 * t));
         const ny = dpY(upperFwdShift * (0.4 + 0.6 * t) + neckReachFwd, neckReachY);
         const nz = dpZ(upperFwdShift * (0.4 + 0.6 * t) + neckReachFwd, neckReachY, upperLatShift * (0.4 + 0.6 * t));
-        const nr = (18.4 - t * 6.8) * S;
-        const nh = (12.4 - t * 2.2) * SY;
+        const nr = (15.2 - t * 5.4) * S;
+        const nh = (11.6 - t * 2.0) * SY;
         renderer.pushSphere(nx, ny, nz, nr, nh, nr * 1.12, HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, walkPitch * 0.4, 0);
       }
 
@@ -551,8 +552,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const hFwdX = hSin * hpCos, hFwdY = -hpSin, hFwdZ = hCos * hpCos;
       const hUpX = hSin * hpSin, hUpY = hpCos, hUpZ = hCos * hpSin;
 
-      const headF = upperFwdShift + (9.6 + beamBrace * 3.2 - beamInhale * 1.6 + sprintInt * 3.6 - flyBlend * 1.2) * S;
-      const headU = (44.4 + (danceActive ? hopArc * 2.5 : 0) - beamBrace * 1.6 - sprintInt * 3.0 - flyBlend * 3.0) * SY + breathRise * 1.05;
+      const headF = upperFwdShift + (8.8 + beamBrace * 3.2 - beamInhale * 1.6 + sprintInt * 3.6 - flyBlend * 1.2) * S;
+      const headU = (48.2 + (danceActive ? hopArc * 2.5 : 0) - beamBrace * 1.6 - sprintInt * 3.0 - flyBlend * 3.0) * SY + breathRise * 1.05;
       const headX = dpX(headF, headU, upperLatShift);
       const headY = dpY(headF, headU);
       const headZ = dpZ(headF, headU, upperLatShift);
