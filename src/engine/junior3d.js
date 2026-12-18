@@ -328,14 +328,14 @@ window.Kaiju3D.Junior = (function () {
       this.x += this.vx * dt;
       this.z += this.vz * dt;
 
-      // Building interactions: knocked-back Junior crashes into buildings, damaging/shattering them!
+      // Building interactions: knocked-back Junior crashes into nearby buildings via spatial grid
       const speed = Math.hypot(this.vx, this.vz);
       const slamming = this.state === 'knocked' || speed > 135;
-      for (let i = 0; i < city.buildings.length; i++) {
-        const b = city.buildings[i];
-        if (b.destroyed) continue;
+      const hasGrid = Array.isArray(city.grid) && city.gridCols > 0 && city.cellSize > 0;
+      const checkBuilding = (b) => {
+        if (b.destroyed) return;
         const bHeight = city.getCurrentHeight(b);
-        if (this.y >= bHeight + 6) continue;
+        if (this.y >= bHeight + 6) return;
         const cx = Math.max(b.x, Math.min(this.x, b.x + b.w));
         const cz = Math.max(b.z, Math.min(this.z, b.z + b.d));
         const dx = this.x - cx;
@@ -368,6 +368,29 @@ window.Kaiju3D.Junior = (function () {
               this.wanderYaw += 0.65;
             }
           }
+        }
+      };
+      if (hasGrid) {
+        const qPad = this.radius + 32;
+        const c0 = MathUtil.clamp(Math.floor((this.x - qPad) / city.cellSize), 0, city.gridCols - 1);
+        const c1 = MathUtil.clamp(Math.floor((this.x + qPad) / city.cellSize), 0, city.gridCols - 1);
+        const r0 = MathUtil.clamp(Math.floor((this.z - qPad) / city.cellSize), 0, city.gridRows - 1);
+        const r1 = MathUtil.clamp(Math.floor((this.z + qPad) / city.cellSize), 0, city.gridRows - 1);
+        const qId = ++city._queryStamp;
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            const bList = city.grid[r * city.gridCols + c];
+            for (let i = 0; i < bList.length; i++) {
+              const b = bList[i];
+              if (b._qId === qId) continue;
+              b._qId = qId;
+              checkBuilding(b);
+            }
+          }
+        }
+      } else {
+        for (let i = 0; i < city.buildings.length; i++) {
+          checkBuilding(city.buildings[i]);
         }
       }
 

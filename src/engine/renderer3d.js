@@ -797,10 +797,10 @@ window.Kaiju3D.Renderer = (function () {
       this.uFogColor = gl.getUniformLocation(this.program, 'uFogColor');
 
       this.batches = {
-        box: new InstancedBatch(gl, createBoxGeometry(), 3200),
-        wedge: new InstancedBatch(gl, createWedgeGeometry(), 768),
-        cylinder: new InstancedBatch(gl, createCylinderGeometry(18), 1024),
-        sphere: new InstancedBatch(gl, createSphereGeometry(10, 16), 1536),
+        box: new InstancedBatch(gl, createBoxGeometry(), 5120),
+        wedge: new InstancedBatch(gl, createWedgeGeometry(), 1280),
+        cylinder: new InstancedBatch(gl, createCylinderGeometry(18), 1792),
+        sphere: new InstancedBatch(gl, createSphereGeometry(10, 16), 2048),
         hiSphere: new InstancedBatch(gl, createSphereGeometry(20, 32), 256),
         tohoFin: new InstancedBatch(gl, createTohoFinGeometry(), 320),
         showaFin: new InstancedBatch(gl, createShowaFinGeometry(), 320),

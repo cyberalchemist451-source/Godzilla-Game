@@ -145,7 +145,7 @@ window.Kaiju3D.City = (function () {
   ];
 
   class CityMap3D {
-    constructor(width = 3840, depth = 2540) {
+    constructor(width = 5760, depth = 3810) {
       this.width = width;
       this.depth = depth;
       this.bayDepth = 200;
@@ -201,9 +201,9 @@ window.Kaiju3D.City = (function () {
       for (let bx = startX; bx + this.blockSize <= this.width - 20; bx += step) {
         let blockRow = 0;
         for (let bz = startZ; bz + this.blockSize <= playableSouth; bz += step) {
-          const isSpawnPark = blockCol === 6 && blockRow === 6;
-          const isStadiumBlock = (blockCol === 4 && blockRow === 5) || (blockCol === 10 && blockRow === 3);
-          const isTowerBlock = (blockCol === 8 && blockRow === 4);
+          const isSpawnPark = blockCol === 10 && blockRow === 9;
+          const isStadiumBlock = (blockCol === 5 && blockRow === 8) || (blockCol === 15 && blockRow === 5) || (blockCol === 9 && blockRow === 2);
+          const isTowerBlock = (blockCol === 12 && blockRow === 6) || (blockCol === 5 && blockRow === 4);
           const isRandomPark = !isSpawnPark && !isStadiumBlock && !isTowerBlock && ((blockCol + blockRow * 2) % 7 === 0);
 
           if (isSpawnPark || isRandomPark) {
@@ -305,8 +305,9 @@ window.Kaiju3D.City = (function () {
       const subRows = 2;
       const cellW = (inner - 12) / subCols;
       const cellD = (inner - 12) / subRows;
-      const distDowntown = Math.hypot(col - 6.5, row - 3.8);
-      const isHarborOrIndustrial = row >= 7 || col <= 1 || col >= 12;
+      const distDowntown = Math.hypot(col - 10.0, row - 5.5);
+      const distSubHub = Math.hypot(col - 15.5, row - 8.2);
+      const isHarborOrIndustrial = row >= 11 || col <= 1 || col >= 19;
 
       for (let sc = 0; sc < subCols; sc++) {
         for (let sr = 0; sr < subRows; sr++) {
@@ -320,7 +321,7 @@ window.Kaiju3D.City = (function () {
 
           let typeKey = 'residential';
           const roll = Math.random();
-          if (distDowntown < 2.4 && roll < 0.58) {
+          if ((distDowntown < 3.4 || distSubHub < 2.1) && roll < 0.60) {
             typeKey = 'skyscraper';
           } else if (isHarborOrIndustrial) {
             if (roll < 0.34) typeKey = 'warehouse';
@@ -329,20 +330,21 @@ window.Kaiju3D.City = (function () {
             else if (roll < 0.86) typeKey = 'office';
           } else {
             if (roll < 0.11) typeKey = 'powerplant';
-            else if (roll < 0.24) typeKey = 'commercial';
-            else if (roll < 0.48) typeKey = 'office';
-            else if (roll < 0.64) typeKey = 'skyscraper';
-            else if (roll < 0.72) typeKey = 'warehouse';
+            else if (roll < 0.25) typeKey = 'commercial';
+            else if (roll < 0.49) typeKey = 'office';
+            else if (roll < 0.65) typeKey = 'skyscraper';
+            else if (roll < 0.73) typeKey = 'warehouse';
           }
 
           const spec = BUILDING_TYPES[typeKey];
           const wallColor = spec.wallColors[Math.floor(Math.random() * spec.wallColors.length)];
           const roofColor = spec.roofColors[Math.floor(Math.random() * spec.roofColors.length)];
           const height = spec.heightMin + Math.random() * (spec.heightMax - spec.heightMin);
+          const variantCount = typeKey === 'skyscraper' ? 4 : (typeKey === 'powerplant' || typeKey === 'warehouse') ? 2 : 3;
           const b = {
             id: `b_${this.buildings.length}`,
             type: typeKey,
-            variant: Math.floor(Math.random() * 3),
+            variant: Math.floor(Math.random() * variantCount),
             x, z, w, d,
             cx: x + w * 0.5,
             cz: z + d * 0.5,
@@ -826,8 +828,9 @@ window.Kaiju3D.City = (function () {
 
     render3D(renderer, time, focusX, focusZ, cullRadius) {
       const cullSq = cullRadius * cullRadius;
-      const windowCullSq = (cullRadius * 0.72) * (cullRadius * 0.72);
-      const detailCullSq = (cullRadius * 0.86) * (cullRadius * 0.86);
+      const heroDetailCullSq = (cullRadius * 0.58) * (cullRadius * 0.58);
+      const windowCullSq = (cullRadius * 0.74) * (cullRadius * 0.74);
+      const detailCullSq = (cullRadius * 0.88) * (cullRadius * 0.88);
       const landDepth = this.depth - this.bayDepth;
 
       const c0 = MathUtil.clamp(Math.floor((focusX - cullRadius - 120) / this.cellSize), 0, this.gridCols - 1);
@@ -908,7 +911,7 @@ window.Kaiju3D.City = (function () {
         }
       }
 
-      // 3D Destructible Buildings via spatial grid (with stamp deduplication)
+      // 3D Destructible Buildings via spatial grid (with stamp deduplication + 3-tier LOD)
       const qId = ++this._queryStamp;
       for (let row = r0; row <= r1; row++) {
         for (let col = c0; col <= c1; col++) {
@@ -921,7 +924,7 @@ window.Kaiju3D.City = (function () {
             const dSq = dx * dx + dz * dz;
             if (dSq > cullSq) continue;
 
-            this._renderBuilding3D(renderer, time, b, dSq <= windowCullSq, dSq <= detailCullSq);
+            this._renderBuilding3D(renderer, time, b, dSq <= windowCullSq, dSq <= detailCullSq, dSq <= heroDetailCullSq);
             if (b.moltenCuts && b.moltenCuts.length > 0) {
               this._renderMoltenScars3D(renderer, time, b);
             }
@@ -985,9 +988,17 @@ window.Kaiju3D.City = (function () {
           if (b.type === 'skyscraper' && b.variant === 2) {
             const tierScale = scarY > h * 0.82 ? 0.48 : scarY > h * 0.52 ? 0.76 : 1.0;
             fw *= tierScale; fd *= tierScale;
+          } else if (b.type === 'skyscraper' && b.variant === 3 && scarY > h * 0.84) {
+            fd *= 0.55;
           } else if (b.type === 'commercial' && scarY > h * 0.32) {
             fx += (b.variant === 1 ? -1 : b.variant === 2 ? 1 : 0) * b.w * 0.08;
             fw *= 0.78; fd *= 0.78;
+          } else if (b.type === 'warehouse' && b.variant === 1) {
+            fx -= b.w * 0.14;
+            fw *= 0.68;
+          } else if (b.type === 'residential' && b.variant === 2 && scarY > h * 0.58) {
+            fx -= b.w * 0.16;
+            fw *= 0.60; fd *= 0.82;
           } else if (b.type === 'landmark') {
             const tierScale = scarY > h * 0.72 ? 0.22 : scarY > h * 0.40 ? 0.46 : 0.82;
             fw *= tierScale; fd *= tierScale;
@@ -1012,7 +1023,7 @@ window.Kaiju3D.City = (function () {
       }
     }
 
-    _renderBuilding3D(renderer, time, b, showWindows, showDetail) {
+    _renderBuilding3D(renderer, time, b, showWindows, showDetail, showHeroDetail) {
       const h = b.curHeight;
       const flash = b.hitFlash > 0;
       const fR = flash ? 1.0 : b.wallColor[0];
@@ -1028,7 +1039,6 @@ window.Kaiju3D.City = (function () {
         const drumH = h * 0.65;
         renderer.pushCylinder(b.cx, drumH * 0.5, b.cz, 0, 0, 0, b.w * 0.92, drumH, b.d * 0.92, fR, fG, fB, 1, fEm);
         renderer.pushCylinder(b.cx, drumH + 2.5, b.cz, 0, 0, 0, b.w * 0.96, 5, b.d * 0.96, 0.24, 0.28, 0.35, 1, 0);
-        // Illuminated cable-supported arena dome cap
         renderer.pushSphere(b.cx, drumH + 2, b.cz, b.w * 0.88, h * 0.72, b.d * 0.88, rR, rG, rB, 1, flash ? 0.8 : 0.14);
         if (showWindows && !flash) {
           renderer.pushCylinder(b.cx, drumH * 0.55, b.cz, 0, 0, 0, b.w * 0.94, 4.2, b.d * 0.94, b.windowColor[0], b.windowColor[1], b.windowColor[2], 0.9, 0.75);
@@ -1040,6 +1050,13 @@ window.Kaiju3D.City = (function () {
               const pz = b.cz + sz * b.d * 0.42;
               renderer.pushCylinder(px, drumH * 0.6 + 8, pz, 0, 0, 0, 4.5, 22, 4.5, 0.5, 0.55, 0.64, 1, 0);
               renderer.pushBox(px, drumH * 0.6 + 19, pz, 12, 5, 5, 1.0, 0.96, 0.84, 1, 0.95);
+            }
+          }
+          if (showHeroDetail) {
+            // Twin illuminated entry grandstands
+            for (const ez of [-1, 1]) {
+              renderer.pushBox(b.cx, 6, b.cz + ez * b.d * 0.49, b.w * 0.34, 12, 10, 0.28, 0.32, 0.38, 1, 0);
+              renderer.pushBox(b.cx, 12.2, b.cz + ez * b.d * 0.50, b.w * 0.36, 2.2, 11, b.windowColor[0], b.windowColor[1], b.windowColor[2], 0.95, 0.6);
             }
           }
         }
@@ -1058,6 +1075,14 @@ window.Kaiju3D.City = (function () {
         renderer.pushCylinder(b.cx, baseH + midH + topH * 0.5, b.cz, 0, 0, 0, 8, topH, 8, rR, rG, rB, 1, fEm);
         const blink = (Math.sin(time * 4.5) > 0) ? 1.0 : 0.25;
         renderer.pushSphere(b.cx, h + 4, b.cz, 5.2, 5.2, 5.2, 1.0, 0.28, 0.18, 1, blink);
+        if (showHeroDetail) {
+          // Four splayed steel corner piers anchoring observation plaza
+          for (const px of [-1, 1]) {
+            for (const pz of [-1, 1]) {
+              renderer.pushBox(b.cx + px * b.w * 0.42, baseH * 0.24, b.cz + pz * b.d * 0.42, 12, baseH * 0.48, 12, fR * 0.92, fG * 0.92, fB * 0.92, 1, fEm);
+            }
+          }
+        }
         if (showWindows && !flash) {
           renderer.pushBox(b.cx, baseH + 4, b.cz, b.w * 0.98, 3.6, b.d * 0.98, b.windowColor[0], b.windowColor[1], b.windowColor[2], 0.95, 0.85);
           renderer.pushBox(b.cx, baseH + midH + 3.5, b.cz, b.w * 0.62, 3.2, b.d * 0.62, b.windowColor[0], b.windowColor[1], b.windowColor[2], 0.95, 0.85);
@@ -1076,6 +1101,11 @@ window.Kaiju3D.City = (function () {
         if (showDetail) {
           renderer.pushCylinder(b.cx, h + 15, b.cz, 0, 0, 0, 2.5, 24, 2.5, 0.68, 0.76, 0.86, 1, 0.2);
           renderer.pushSphere(b.cx, h + 27, b.cz, 4.0, 4.0, 4.0, 1.0, 0.24, 0.24, 1, 0.9);
+          if (showHeroDetail) {
+            // Mid-height dark structural mechanical belt + glowing crown collar
+            renderer.pushCylinder(b.cx, tier1H, b.cz, 0, 0, 0, rad * 1.04, 4.0, rad * 1.04, rR, rG, rB, 1, 0);
+            renderer.pushCylinder(b.cx, h - 1.5, b.cz, 0, 0, 0, rad * 0.73, 2.6, rad * 0.73, b.neonColor[0], b.neonColor[1], b.neonColor[2], 0.9, 0.7);
+          }
         }
         if (showWindows && !flash) {
           const bands = Math.min(5, Math.max(2, Math.floor(tier1H / 24)));
@@ -1100,6 +1130,9 @@ window.Kaiju3D.City = (function () {
         if (showDetail) {
           renderer.pushCylinder(b.cx, h + 14, b.cz, 0, 0, 0, 2.4, 24, 2.4, 0.68, 0.76, 0.86, 1, 0.2);
           renderer.pushSphere(b.cx, h + 26, b.cz, 4.0, 4.0, 4.0, 0.35, 0.92, 1.0, 1, 0.95);
+          if (showHeroDetail) {
+            renderer.pushBox(b.cx, 5, b.cz + b.d * 0.51, b.w * 0.46, 3.2, 6, b.windowColor[0], b.windowColor[1], b.windowColor[2], 0.9, 0.55);
+          }
         }
         if (showWindows && !flash) {
           const bands = Math.min(4, Math.max(2, Math.floor(h1 / 20)));
@@ -1115,13 +1148,63 @@ window.Kaiju3D.City = (function () {
         return;
       }
 
+      if (b.type === 'skyscraper' && b.variant === 3) {
+        // Chiseled sloped-crown corporate supertall with twin spires & vertical glass atrium spine
+        const shaftH = h * 0.84;
+        const crownH = h * 0.16;
+        renderer.pushBox(b.cx, shaftH * 0.5, b.cz, b.w, shaftH, b.d, fR, fG, fB, 1, fEm);
+        renderer.pushWedge(b.cx, shaftH + crownH * 0.5, b.cz, 0, 0, 0, b.w, crownH, b.d, rR * 1.18, rG * 1.18, rB * 1.18, 1, fEm);
+        if (showDetail) {
+          for (const sx of [-1, 1]) {
+            renderer.pushCylinder(b.cx + sx * b.w * 0.24, shaftH + 14, b.cz, 0, 0, 0, 2.0, 28, 2.0, 0.72, 0.78, 0.88, 1, 0.2);
+            renderer.pushSphere(b.cx + sx * b.w * 0.24, shaftH + 28, b.cz, 3.4, 3.4, 3.4, 1.0, 0.24, 0.24, 1, 0.9);
+          }
+        }
+        if (showWindows && !flash) {
+          const win = b.windowColor;
+          const bands = Math.min(5, Math.max(2, Math.floor(shaftH / 22)));
+          for (let band = 0; band < bands; band++) {
+            const wy = 11 + band * ((shaftH - 14) / bands);
+            renderer.pushBox(b.cx, wy, b.cz, b.w + 0.8, 3.0, b.d * 0.74, win[0], win[1], win[2], 0.85, 0.55);
+            renderer.pushBox(b.cx, wy, b.cz, b.w * 0.74, 3.0, b.d + 0.8, win[0], win[1], win[2], 0.85, 0.55);
+          }
+          if (showHeroDetail) {
+            renderer.pushBox(b.cx, shaftH * 0.5, b.cz, 5.0, shaftH * 0.88, b.d + 1.2, b.neonColor[0], b.neonColor[1], b.neonColor[2], 0.9, 0.65);
+          }
+        }
+        return;
+      }
+
       if (b.type === 'warehouse') {
-        // Industrial sawtooth / gabled factory with smokestack
+        if (b.variant === 1) {
+          // Clerestory hangar + pressurized spherical fuel storage tank
+          const hallW = b.w * 0.68;
+          const hallX = b.cx - b.w * 0.14;
+          renderer.pushBox(hallX, h * 0.5, b.cz, hallW, h, b.d, fR, fG, fB, 1, fEm);
+          renderer.pushBox(hallX, h + 3, b.cz, hallW * 0.52, 6, b.d * 0.78, rR, rG, rB, 1, 0);
+          if (showDetail) {
+            const tankR = Math.min(b.w * 0.26, b.d * 0.34);
+            const tx = b.cx + b.w * 0.30;
+            renderer.pushSphere(tx, tankR * 0.88 + 4, b.cz, tankR * 1.45, tankR * 1.35, tankR * 1.45, 0.78, 0.80, 0.84, 1, fEm);
+            if (showHeroDetail) {
+              renderer.pushCylinder(tx, 3.5, b.cz, 0, 0, 0, tankR * 0.55, 7, tankR * 0.55, 0.32, 0.35, 0.40, 1, 0);
+            }
+          }
+          if (showWindows && !flash) {
+            renderer.pushBox(hallX, h + 2.8, b.cz, hallW * 0.55, 2.4, b.d * 0.80, b.windowColor[0], b.windowColor[1], b.windowColor[2], 0.9, 0.65);
+          }
+          return;
+        }
+        // Industrial twin-bay sawtooth factory with smokestack + loading bay awning
         renderer.pushBox(b.cx, h * 0.5, b.cz, b.w, h, b.d, fR, fG, fB, 1, fEm);
-        renderer.pushWedge(b.cx, h + 5.5, b.cz, (b.variant & 1) ? 0 : Math.PI * 0.5, 0, 0, b.w + 1, 11, b.d + 1, rR, rG, rB, 1, 0);
+        renderer.pushWedge(b.cx - b.w * 0.24, h + 5.0, b.cz, 0, 0, 0, b.w * 0.52, 10, b.d + 1, rR, rG, rB, 1, 0);
+        renderer.pushWedge(b.cx + b.w * 0.24, h + 5.0, b.cz, 0, 0, 0, b.w * 0.52, 10, b.d + 1, rR, rG, rB, 1, 0);
         if (showDetail) {
           renderer.pushCylinder(b.cx + b.w * 0.28, h + 11, b.cz - b.d * 0.22, 0, 0, 0, 4.4, 22, 4.4, 0.34, 0.34, 0.38, 1, 0);
           renderer.pushCylinder(b.cx + b.w * 0.28, h + 20, b.cz - b.d * 0.22, 0, 0, 0, 4.8, 3.2, 4.8, 0.92, 0.36, 0.22, 1, 0.55);
+          if (showHeroDetail) {
+            renderer.pushBox(b.cx, h * 0.36, b.cz + b.d * 0.51, b.w * 0.72, 2.2, 5, 0.22, 0.24, 0.28, 1, 0);
+          }
         }
         if (showWindows && !flash) {
           const win = b.windowColor;
@@ -1131,8 +1214,39 @@ window.Kaiju3D.City = (function () {
         return;
       }
 
+      if (b.type === 'powerplant') {
+        // Explosive reactor / thermal industrial station (2 distinct variants)
+        const hallH = b.variant === 1 ? h * 0.66 : h;
+        renderer.pushBox(b.cx, hallH * 0.5, b.cz, b.w, hallH, b.d, fR, fG, fB, 1, fEm);
+        renderer.pushBox(b.cx, hallH + 1.2, b.cz, b.w + 2, 2.4, b.d + 2, rR, rG, rB, 1, 0);
+        if (showDetail) {
+          if (b.variant === 1) {
+            // Containment dome reactor + exhaust stack
+            const dRad = Math.min(b.w, b.d) * 0.44;
+            renderer.pushSphere(b.cx - b.w * 0.10, hallH + 2, b.cz, dRad * 1.45, h * 0.68, dRad * 1.45, 0.62, 0.60, 0.58, 1, fEm);
+            renderer.pushCylinder(b.cx + b.w * 0.28, hallH + 12, b.cz - b.d * 0.20, 0, 0, 0, 4.2, 24, 4.2, 0.78, 0.28, 0.20, 1, 0.22);
+          } else {
+            // Twin cooling stacks + interconnecting pipe + hazard beacon
+            const stackR = Math.min(b.w, b.d) * 0.30;
+            renderer.pushCylinder(b.cx - b.w * 0.18, h + 9, b.cz, 0, 0, 0, stackR, 16, stackR, 0.78, 0.28, 0.22, 1, 0.18);
+            renderer.pushCylinder(b.cx + b.w * 0.18, h + 7.5, b.cz, 0, 0, 0, stackR * 0.86, 13, stackR * 0.86, 0.68, 0.26, 0.20, 1, 0.18);
+            if (showHeroDetail) {
+              renderer.pushCylinder(b.cx - b.w * 0.18, h + 17.5, b.cz, 0, 0, 0, stackR * 1.06, 2.2, stackR * 1.06, 0.28, 0.86, 1.0, 1, 0.75);
+              renderer.pushCylinder(b.cx + b.w * 0.18, h + 14.5, b.cz, 0, 0, 0, stackR * 0.90, 2.0, stackR * 0.90, 0.28, 0.86, 1.0, 1, 0.75);
+            }
+          }
+          renderer.pushBox(b.cx, hallH + 14.5, b.cz - b.d * 0.22, Math.min(b.w, b.d) * 0.26, 2.2, Math.min(b.w, b.d) * 0.26, 1.0, 0.82, 0.4, 1, 0.75);
+        }
+        if (showWindows && !flash) {
+          const win = b.windowColor;
+          renderer.pushBox(b.cx, hallH * 0.54, b.cz, b.w + 0.8, 3.4, b.d * 0.68, win[0], win[1], win[2], 0.88, 0.60);
+          renderer.pushBox(b.cx, hallH * 0.54, b.cz, b.w * 0.68, 3.4, b.d + 0.8, win[0], win[1], win[2], 0.88, 0.60);
+        }
+        return;
+      }
+
       if (b.type === 'commercial') {
-        // Wide podium + offset upper hotel/retail block with glowing neon marquee
+        // Wide podium + offset upper hotel/retail block with vibrant neon signage
         const podH = h * 0.32;
         const upH = h - podH;
         const offX = (b.variant === 1 ? -1 : b.variant === 2 ? 1 : 0) * b.w * 0.08;
@@ -1149,34 +1263,100 @@ window.Kaiju3D.City = (function () {
             renderer.pushBox(b.cx + offX, wy, b.cz, b.w * 0.80, 2.8, b.d * 0.56, win[0], win[1], win[2], 0.85, 0.55);
             renderer.pushBox(b.cx + offX, wy, b.cz, b.w * 0.56, 2.8, b.d * 0.80, win[0], win[1], win[2], 0.85, 0.55);
           }
+          if (showHeroDetail) {
+            if (b.variant === 1) {
+              // Vertical neon blade sign on side facade
+              renderer.pushBox(b.cx + offX + b.w * 0.42, podH + upH * 0.52, b.cz + b.d * 0.24, 3.2, upH * 0.65, 5.2, nc[0], nc[1], nc[2], 0.95, 0.9);
+            } else if (b.variant === 2) {
+              // Glowing glass rooftop arcade monitor
+              renderer.pushBox(b.cx + offX, h + 4.5, b.cz, b.w * 0.50, 4.2, b.d * 0.50, nc[0], nc[1], nc[2], 0.9, 0.6);
+            } else {
+              // Storefront marquee awning
+              renderer.pushBox(b.cx, 5.0, b.cz + b.d * 0.52, b.w * 0.62, 2.6, 5.5, nc[0], nc[1], nc[2], 0.92, 0.7);
+            }
+          }
         }
         return;
       }
 
-      // Main building tower (standard skyscraper variant 0, office, powerplant, residential)
+      if (b.type === 'office' && b.variant === 2) {
+        // Brutalist Twin-Wing Office joined by an elevated glowing skybridge
+        const wingW = b.w * 0.36;
+        const offX = b.w * 0.28;
+        renderer.pushBox(b.cx - offX, h * 0.5, b.cz, wingW, h, b.d, fR, fG, fB, 1, fEm);
+        renderer.pushBox(b.cx + offX, h * 0.5, b.cz, wingW, h, b.d, fR, fG, fB, 1, fEm);
+        renderer.pushBox(b.cx, h * 0.58, b.cz, b.w * 0.36, 12, b.d * 0.58, rR * 1.12, rG * 1.12, rB * 1.12, 1, fEm);
+        renderer.pushBox(b.cx - offX, h + 1.2, b.cz, wingW + 2, 2.4, b.d + 2, rR, rG, rB, 1, 0);
+        renderer.pushBox(b.cx + offX, h + 1.2, b.cz, wingW + 2, 2.4, b.d + 2, rR, rG, rB, 1, 0);
+        if (showWindows && !flash) {
+          const win = b.windowColor;
+          renderer.pushBox(b.cx, h * 0.58, b.cz, b.w * 0.36, 4.2, b.d * 0.61, win[0], win[1], win[2], 0.9, 0.65);
+          const bands = Math.min(4, Math.max(2, Math.floor(h / 22)));
+          for (let band = 0; band < bands; band++) {
+            const wy = 11 + band * ((h - 14) / bands);
+            renderer.pushBox(b.cx - offX, wy, b.cz, wingW + 0.8, 3.0, b.d * 0.72, win[0], win[1], win[2], 0.85, 0.55);
+            renderer.pushBox(b.cx + offX, wy, b.cz, wingW + 0.8, 3.0, b.d * 0.72, win[0], win[1], win[2], 0.85, 0.55);
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'residential' && b.variant === 2) {
+        // Asymmetric terrace courtyard mid-rise
+        const lowH = h * 0.58;
+        const highW = b.w * 0.60;
+        const offX = -b.w * 0.16;
+        renderer.pushBox(b.cx, lowH * 0.5, b.cz, b.w, lowH, b.d, fR * 0.94, fG * 0.94, fB * 0.94, 1, fEm);
+        renderer.pushBox(b.cx + offX, h * 0.5, b.cz, highW, h, b.d * 0.82, fR * 1.04, fG * 1.04, fB * 1.04, 1, fEm);
+        renderer.pushBox(b.cx + offX, h + 1.2, b.cz, highW + 1.6, 2.2, b.d * 0.84, rR, rG, rB, 1, 0);
+        if (showDetail) {
+          renderer.pushBox(b.cx + b.w * 0.22, lowH + 2.5, b.cz, 9, 4, 8, 0.34, 0.38, 0.44, 1, 0);
+        }
+        if (showWindows && !flash) {
+          const win = b.windowColor;
+          renderer.pushBox(b.cx, lowH * 0.45, b.cz, b.w + 0.8, 3.2, b.d * 0.70, win[0], win[1], win[2], 0.85, 0.50);
+          renderer.pushBox(b.cx + offX, h * 0.76, b.cz, highW + 0.8, 3.2, b.d * 0.64, win[0], win[1], win[2], 0.85, 0.55);
+        }
+        return;
+      }
+
+      // Standard tower massing (skyscraper variant 0, office variants 0/1, residential variants 0/1)
       renderer.pushBox(b.cx, h * 0.5, b.cz, b.w, h, b.d, fR, fG, fB, 1, fEm);
       renderer.pushBox(b.cx, h + 1.2, b.cz, b.w + 2, 2.4, b.d + 2, rR, rG, rB, 1, 0);
 
-      // Rooftop details (skipped past 86% cull radius)
+      // Rooftop & facade architectural details (scaled across detailCullSq / heroDetailCullSq)
       if (showDetail) {
-        if (b.explosive) {
-          // Twin nuclear/thermal reactor cooling stacks + hazard beacon
-          const stackR = Math.min(b.w, b.d) * 0.28;
-          renderer.pushCylinder(b.cx - b.w * 0.16, h + 8, b.cz, 0, 0, 0, stackR, 12, stackR, 0.82, 0.28, 0.22, 1, 0.2);
-          renderer.pushCylinder(b.cx + b.w * 0.18, h + 6.5, b.cz, 0, 0, 0, stackR * 0.82, 9, stackR * 0.82, 0.72, 0.26, 0.20, 1, 0.2);
-          renderer.pushBox(b.cx, h + 14.5, b.cz - b.d * 0.18, Math.min(b.w, b.d) * 0.28, 2.2, Math.min(b.w, b.d) * 0.28, 1.0, 0.82, 0.4, 1, 0.75);
-        } else if (b.type === 'skyscraper') {
+        if (b.type === 'skyscraper') {
           renderer.pushBox(b.cx, h + 6, b.cz, b.w * 0.52, 8, b.d * 0.52, rR * 1.1, rG * 1.1, rB * 1.1, 1, 0);
           renderer.pushCylinder(b.cx, h + 19, b.cz, 0, 0, 0, 2.5, 20, 2.5, 0.65, 0.72, 0.82, 1, 0.15);
           renderer.pushSphere(b.cx, h + 29, b.cz, 4.2, 4.2, 4.2, 1.0, 0.25, 0.25, 1, 0.9);
+          if (showHeroDetail) {
+            // Facade mullions & rooftop perimeter accent
+            renderer.pushBox(b.cx, h * 0.5, b.cz, 4.5, h * 0.94, b.d + 1.2, rR * 1.15, rG * 1.15, rB * 1.15, 1, 0);
+          }
         } else if (b.type === 'residential' && b.variant === 1) {
-          // Sloped pitched townhouse roof
+          // Sloped pitched townhouse roof + brick chimney + warm porch awning
           renderer.pushWedge(b.cx, h + 5.5, b.cz, 0, 0, 0, b.w + 1, 9, b.d + 1, rR * 1.15, rG * 1.05, rB * 1.05, 1, 0);
+          if (showHeroDetail) {
+            renderer.pushBox(b.cx + b.w * 0.24, h + 9, b.cz - b.d * 0.18, 5, 7, 5, 0.36, 0.24, 0.22, 1, 0);
+          }
+        } else if (b.type === 'office' && b.variant === 1) {
+          // Rooftop Helipad corporate building + lobby awning
+          renderer.pushCylinder(b.cx, h + 2.8, b.cz, 0, 0, 0, Math.min(b.w, b.d) * 0.52, 1.6, Math.min(b.w, b.d) * 0.52, 0.28, 0.34, 0.42, 1, 0);
+          if (showHeroDetail) {
+            renderer.pushCylinder(b.cx, h + 3.8, b.cz, 0, 0, 0, Math.min(b.w, b.d) * 0.34, 0.8, Math.min(b.w, b.d) * 0.34, 1.0, 0.78, 0.24, 0.9, 0.65);
+          }
         } else {
-          // Rooftop HVAC & stairwell penthouse
+          // Rooftop stairwell penthouse & cylindrical water tank (residential) or twin HVAC array (office)
           renderer.pushBox(b.cx - b.w * 0.18, h + 4, b.cz - b.d * 0.15, 10, 4, 8, 0.34, 0.38, 0.44, 1, 0);
           if (b.type === 'office') {
             renderer.pushBox(b.cx + b.w * 0.16, h + 3.2, b.cz + b.d * 0.16, 8, 2.6, 8, 0.28, 0.34, 0.42, 1, 0);
+            if (showHeroDetail) {
+              renderer.pushBox(b.cx, 5.2, b.cz + b.d * 0.51, b.w * 0.48, 2.6, 5, b.windowColor[0], b.windowColor[1], b.windowColor[2], 0.88, 0.50);
+            }
+          } else if (showHeroDetail) {
+            // Classic rooftop cylindrical water tank on Japanese manshon apartments
+            renderer.pushCylinder(b.cx + b.w * 0.20, h + 6.5, b.cz + b.d * 0.18, 0, 0, 0, 4.4, 7.2, 4.4, 0.64, 0.68, 0.74, 1, 0);
           }
         }
       }
