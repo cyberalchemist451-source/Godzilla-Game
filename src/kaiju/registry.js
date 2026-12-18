@@ -125,6 +125,9 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.isBloomed = false;
       this.bloomBlend = 0;
       this.isFlying = false;
+      this._breathFlightAudioActive = false;
+      this._breathFlightTick = 0;
+      this._danceHopIdx = 0;
       this.isBurrowed = false;
       this.burrowDustTimer = 0;
       this.perchedBuilding = null;
@@ -203,7 +206,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
         this.targetAltitude = 0;
       }
       if (world && world.vfx) {
-        const gc = this.def.capabilities?.jetpack
+        const gc = (this.def.capabilities?.jetpack || this.def.capabilities?.breathFlight)
           ? [0.35, 0.86, 1.0]
           : this.def.capabilities?.levitates
             ? [0.35, 0.92, 1.0]
@@ -211,6 +214,19 @@ window.Kaiju3D.KaijuRegistry = (function () {
               ? [1.0, 0.78, 0.22]
               : [0.7, 0.85, 1.0];
         world.vfx.spawnShockwave(this.x, Math.max(4, this.y), this.z, this.radius * 2.4, gc[0], gc[1], gc[2], 0.38);
+        if (this.def.capabilities?.breathFlight && this.isFlying) {
+          world.vfx.spawnShockwave(this.x, Math.max(8, this.y + 10), this.z, this.radius * 2.1, 0.24, 0.88, 1.0, 0.42);
+          for (let j = 0; j < 14; j++) {
+            const ang = (j / 14) * Math.PI * 2 + Math.random() * 0.3;
+            world.vfx.spawnParticle({
+              x: this.x + Math.cos(ang) * 18, y: Math.max(6, this.y + 20), z: this.z + Math.sin(ang) * 18,
+              vx: Math.cos(ang) * (95 + Math.random() * 110), vy: -45 + Math.random() * 45, vz: Math.sin(ang) * (95 + Math.random() * 110),
+              gravity: -18, size: 12 + Math.random() * 7, endSize: 28,
+              r: j % 2 === 0 ? 0.35 : 0.92, g: j % 2 === 0 ? 0.92 : 0.98, b: 1.0,
+              a: 0.82, emissive: 0.95, life: 0.44 + Math.random() * 0.20
+            });
+          }
+        }
         if (this.def.capabilities?.jetpack && this.isFlying) {
           world.vfx.spawnShockwave(this.x, Math.max(8, this.y + 8), this.z, this.radius * 1.8, 1.0, 0.62, 0.16, 0.32);
           for (let j = 0; j < 12; j++) {
@@ -865,14 +881,29 @@ window.Kaiju3D.KaijuRegistry = (function () {
 
       if (this.roarTimer > 0) {
         this.roarTimer = Math.max(0, this.roarTimer - dt);
-        this.roarWaveTimer -= dt;
-        if (this.roarWaveTimer <= 0 && this.roarTimer > 0.25) {
-          this.roarWaveTimer = 0.28;
-          const mouthY = this.y + (this.def.stats.mouthHeight ?? 103);
-          const mx = this.x + Math.sin(this.yaw) * (this.radius * 0.85);
-          const mz = this.z + Math.cos(this.yaw) * (this.radius * 0.85);
-          world.vfx.spawnShockwave(mx, mouthY, mz, this.radius * 3.4, 0.72, 0.90, 1.0, 0.42);
+        if (this.def.abilities?.roar?.isDanceEmote) {
+          const prog = 1 - this.roarTimer / (this.roarDuration || 2.4);
+          const hopIdx = Math.min(3, Math.floor(prog * 3));
+          if (hopIdx > this._danceHopIdx) {
+            this._danceHopIdx = hopIdx;
+            if (world.vfx) {
+              world.vfx.spawnShockwave(this.x, 4, this.z, this.radius * 1.8, 0.75, 0.82, 0.88, 0.26);
+              world.vfx.addShake(2.8, 0.14);
+            }
+            if (world.sfx) world.sfx.playFootstep();
+          }
+        } else {
+          this.roarWaveTimer -= dt;
+          if (this.roarWaveTimer <= 0 && this.roarTimer > 0.25) {
+            this.roarWaveTimer = 0.28;
+            const mouthY = this.y + (this.def.stats.mouthHeight ?? 103);
+            const mx = this.x + Math.sin(this.yaw) * (this.radius * 0.85);
+            const mz = this.z + Math.cos(this.yaw) * (this.radius * 0.85);
+            world.vfx.spawnShockwave(mx, mouthY, mz, this.radius * 3.4, 0.72, 0.90, 1.0, 0.42);
+          }
         }
+      } else {
+        this._danceHopIdx = 0;
       }
 
       if (this.activeBeam) {
@@ -949,12 +980,66 @@ window.Kaiju3D.KaijuRegistry = (function () {
         this.wingFlapIntensity = MathUtil.lerp(this.wingFlapIntensity, airborneNow ? 1 : 0, Math.min(1, dt * 6));
         if (airborneNow) {
           const prevWing = this.wingPhase;
-          const isLevitator = Boolean(cap && (cap.levitates || cap.jetpack));
+          const isLevitator = Boolean(cap && (cap.levitates || cap.jetpack || cap.breathFlight));
           const flapSpeed = (this.vy > 18 ? 7.4 : 5.6) * (this.isSprinting ? 1.24 : 1);
           this.wingPhase += dt * (isLevitator ? 3.2 : flapSpeed);
-          // Trigger downstroke wing-flap audio right as wings sweep down past horizontal (skip for wingless levitation & jetpacks)
+          // Trigger downstroke wing-flap audio right as wings sweep down past horizontal (skip for wingless levitation, jetpacks & breath flight)
           if (!isLevitator && Math.floor((prevWing + Math.PI * 1.15) / (Math.PI * 2)) !== Math.floor((this.wingPhase + Math.PI * 1.15) / (Math.PI * 2))) {
             if (world.sfx && typeof world.sfx.playWingFlap === 'function') world.sfx.playWingFlap(0.85);
+          }
+          // 1971 Showa Godzilla continuous backward Atomic Breath propulsion while flying
+          if (cap && cap.breathFlight) {
+            if (!this.activeBeam) {
+              if (!this._breathFlightAudioActive) {
+                this._breathFlightAudioActive = true;
+                if (world.sfx && typeof world.sfx.startBeamAudio === 'function') {
+                  world.sfx.startBeamAudio('atomic');
+                }
+              }
+              this.jetTrailTimer = (this.jetTrailTimer || 0) - dt;
+              if (this.jetTrailTimer <= 0 && world && world.vfx) {
+                this.jetTrailTimer = this.isSprinting ? 0.032 : 0.05;
+                const bSin = Math.sin(this.yaw), bCos = Math.cos(this.yaw);
+                const mp = this.mouthPos;
+                const sx = mp ? mp.x : (this.x - bSin * 36);
+                const sy = mp ? mp.y : (this.y + 92);
+                const sz = mp ? mp.z : (this.z - bCos * 36);
+                const isVapor = Math.random() < 0.35;
+                world.vfx.spawnParticle({
+                  x: sx - bSin * 18 + (Math.random() - 0.5) * 14,
+                  y: sy - 8 + (Math.random() - 0.5) * 10,
+                  z: sz - bCos * 18 + (Math.random() - 0.5) * 14,
+                  vx: -bSin * (260 + Math.random() * 140) + (Math.random() - 0.5) * 40,
+                  vy: -115 - Math.random() * 75,
+                  vz: -bCos * (260 + Math.random() * 140) + (Math.random() - 0.5) * 40,
+                  gravity: isVapor ? -20 : 12,
+                  size: isVapor ? 14 : 9 + Math.random() * 6,
+                  endSize: isVapor ? 34 : 2,
+                  r: isVapor ? 0.78 : 0.30,
+                  g: isVapor ? 0.94 : 0.90,
+                  b: 1.0,
+                  a: isVapor ? 0.38 : 0.92,
+                  emissive: isVapor ? 0.25 : 1.0,
+                  life: isVapor ? 0.55 : 0.34,
+                  drag: 0.95
+                });
+              }
+              this._breathFlightTick -= dt;
+              if (this._breathFlightTick <= 0) {
+                this._breathFlightTick = 0.22;
+                const backYaw = this.yaw + Math.PI;
+                const jetX = this.x - Math.sin(this.yaw) * 48;
+                const jetZ = this.z - Math.cos(this.yaw) * 48;
+                if (world && world.city) {
+                  world.city.damageInCone3D(jetX, Math.max(0, this.y - 45), jetZ, backYaw, 0.52, 235, 190, 34, world.vfx);
+                }
+                if (world && world.military) {
+                  world.military.destroyInRadius3D(jetX - Math.sin(this.yaw) * 90, Math.max(12, this.y - 35), jetZ - Math.cos(this.yaw) * 90, 95, 120, world);
+                }
+              }
+            } else if (this._breathFlightAudioActive) {
+              this._breathFlightAudioActive = false;
+            }
           }
           // Continuous jetpack exhaust sparks & contrail smoke while Kiryu is airborne
           if (cap && cap.jetpack && world && world.vfx) {
@@ -984,6 +1069,11 @@ window.Kaiju3D.KaijuRegistry = (function () {
                 drag: 0.95
               });
             }
+          }
+        } else if (this._breathFlightAudioActive) {
+          this._breathFlightAudioActive = false;
+          if (!this.activeBeam && world.sfx && typeof world.sfx.stopBeamAudio === 'function') {
+            world.sfx.stopBeamAudio(0.14);
           }
         }
         // Impact dust + stomp shake on landing touch-down (ground or rooftop perch)

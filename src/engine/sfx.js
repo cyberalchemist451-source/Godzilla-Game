@@ -2328,6 +2328,58 @@ window.Kaiju3D.SFX = (function () {
         return;
       }
 
+      if (kaijuId === 'showagodzilla') {
+        // 1965 Monster Zero celebratory Showa Godzilla jumping dance call + rhythmic hop thuds!
+        const dur = 1.65;
+        this._duckMusic(0.46, 1.85, 0.55);
+        const bus = ctx.createGain();
+        bus.gain.value = 1.0;
+        bus.connect(out);
+        if (this.sfxHallSend) bus.connect(this.sfxHallSend);
+        if (this.roarEchoIn) bus.connect(this.roarEchoIn);
+
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1180, now);
+        bp.frequency.exponentialRampToValueAtTime(760, now + dur);
+        bp.Q.value = 1.6;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, now);
+        env.gain.linearRampToValueAtTime(0.24, now + 0.05);
+        env.gain.linearRampToValueAtTime(0.19, now + 0.95);
+        env.gain.linearRampToValueAtTime(0, now + dur);
+        bp.connect(env);
+        env.connect(bus);
+
+        for (const [f0, f1, f2] of [[250, 385, 195], [375, 575, 290]]) {
+          const o = ctx.createOscillator();
+          o.type = 'sawtooth';
+          o.frequency.setValueAtTime(f0, now);
+          o.frequency.exponentialRampToValueAtTime(f1, now + 0.24);
+          o.frequency.exponentialRampToValueAtTime(f2, now + dur);
+          o.connect(bp);
+          o.start(now);
+          o.stop(now + dur + 0.04);
+        }
+
+        // Bouncy hop-jump spring whoops aligned with the 3 victory hops
+        for (let h = 0; h < 3; h++) {
+          const th = now + h * 0.78;
+          const hop = ctx.createOscillator();
+          const hopG = ctx.createGain();
+          hop.type = 'triangle';
+          hop.frequency.setValueAtTime(115, th);
+          hop.frequency.exponentialRampToValueAtTime(215, th + 0.14);
+          hop.frequency.exponentialRampToValueAtTime(75, th + 0.34);
+          hopG.gain.setValueAtTime(0.001, th);
+          hopG.gain.linearRampToValueAtTime(0.14, th + 0.04);
+          hopG.gain.exponentialRampToValueAtTime(0.001, th + 0.36);
+          hop.connect(hopG); hopG.connect(out);
+          hop.start(th); hop.stop(th + 0.38);
+        }
+        return;
+      }
+
       if (kaijuId === 'ghidorah') {
         // Signature Showa/Heisei King Ghidorah "Bidibidibidi" alien metallic trill & multi-head shriek
         const dur = 2.05;
