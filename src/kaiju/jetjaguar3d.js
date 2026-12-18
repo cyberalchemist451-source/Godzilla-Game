@@ -12,13 +12,14 @@ window.Kaiju3D = window.Kaiju3D || {};
   const SY = S * V;
   const SIDE_PAIR = [-1, 1];
 
-  // Authentic 1973 Jet Jaguar vibrant silver, crimson red, ultramarine navy, and golden yellow palette
-  const SILVER_R = 0.78, SILVER_G = 0.81, SILVER_B = 0.87;
-  const DARK_SIL_R = 0.56, DARK_SIL_G = 0.60, DARK_SIL_B = 0.68;
-  const RED_R = 0.86, RED_G = 0.13, RED_B = 0.12;
-  const NAVY_R = 0.10, NAVY_G = 0.20, NAVY_B = 0.58;
-  const GOLD_R = 0.98, GOLD_G = 0.82, GOLD_B = 0.14;
-  const SOLE_R = 0.16, SOLE_G = 0.17, SOLE_B = 0.20;
+  // Authentic 1973 Jet Jaguar matte silver, crimson red, cobalt blue, and golden yellow palette
+  const SILVER_R = 0.83, SILVER_G = 0.85, SILVER_B = 0.88;
+  const DARK_SIL_R = 0.44, DARK_SIL_G = 0.48, DARK_SIL_B = 0.54;
+  const RED_R = 0.84, RED_G = 0.14, RED_B = 0.14;
+  const BLUE_R = 0.15, BLUE_G = 0.27, BLUE_B = 0.64;
+  const GOLD_R = 0.97, GOLD_G = 0.73, GOLD_B = 0.12;
+  const EYE_R = 0.05, EYE_G = 0.09, EYE_B = 0.22;
+  const SOLE_R = 0.56, SOLE_G = 0.58, SOLE_B = 0.62;
 
   window.Kaiju3D.KaijuRegistry.register({
     id: 'jetjaguar',
@@ -323,53 +324,72 @@ window.Kaiju3D = window.Kaiju3D || {};
         const kx = bpX(kneeF, kneeU, kneeL), ky = bpY(kneeF, kneeU, kneeL), kz = bpZ(kneeF, kneeU, kneeL);
         const ax = bpX(ankleF, ankleU, ankleL), ay = bpY(ankleF, ankleU, ankleL), az = bpZ(ankleF, ankleU, ankleL);
 
-        // Silver thigh & navy knee cuff
-        renderer.pushHiSphere(hx, hy, hz, 8.6 * JS, 8.6 * JSY, 8.6 * JS, NAVY_R, NAVY_G, NAVY_B, 1, 0, bodyYaw);
-        Wings.drawBone(renderer, hx, hy, hz, kx, ky, kz, 4.6 * JS, SILVER_R, SILVER_G, SILVER_B, 0);
-        renderer.pushSphere(kx, ky, kz, 7.6 * JS, 7.4 * JSY, 8.0 * JS, NAVY_R, NAVY_G, NAVY_B, 1, 0, bodyYaw);
+        // Silver thighs, rounded golden-yellow kneecaps, silver upper shin cuff, ribbed cobalt-blue shinguards & silver/blue shoes!
+        renderer.pushHiSphere(hx, hy, hz, 8.6 * JS, 8.6 * JSY, 8.6 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw);
+        Wings.drawBone(renderer, hx, hy, hz, kx, ky, kz, 4.7 * JS, SILVER_R, SILVER_G, SILVER_B, 0);
 
-        // Silver shin upper + bold red Jet Jaguar boot cuff & boot foot
-        const midLegX = (kx + ax) * 0.5, midLegY = (ky + ay) * 0.5, midLegZ = (kz + az) * 0.5;
-        Wings.drawBone(renderer, kx, ky, kz, midLegX, midLegY, midLegZ, 4.2 * JS, SILVER_R, SILVER_G, SILVER_B, 0);
-        Wings.drawBone(renderer, midLegX, midLegY, midLegZ, ax, ay, az, 4.5 * JS, RED_R, RED_G, RED_B, 0);
-        renderer.pushSphere(midLegX, midLegY, midLegZ, 7.4 * JS, 3.2 * JSY, 7.6 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw);
+        const legDx = ax - kx, legDy = ay - ky, legDz = az - kz;
+        const legYaw = Math.atan2(legDx, legDz);
+        const legPitch = Math.atan2(Math.hypot(legDx, legDz), legDy);
+        // Rounded golden-yellow kneepad over front of knee
+        renderer.pushSphere(kx, ky, kz, 7.6 * JS, 7.0 * JSY, 7.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw);
+        renderer.pushSphere(kx + sinY * (2.2 * JS), ky + 0.6 * JSY, kz + cosY * (2.2 * JS),
+          7.4 * JS, 6.6 * JSY, 6.6 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
 
+        // 2 short silver upper-shin cuff rings below knee + 5 cobalt-blue accordion-ribbed boot coils down to ankle
+        Wings.drawBone(renderer, kx, ky, kz, ax, ay, az, 4.0 * JS, BLUE_R, BLUE_G, BLUE_B, 0);
+        for (let sr = 0; sr < 2; sr++) {
+          const t = 0.13 + sr * 0.10;
+          renderer.pushCylinder(kx + legDx * t, ky + legDy * t, kz + legDz * t, legYaw, legPitch, 0,
+            7.6 * JS, 1.8 * JSY, 7.6 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
+        }
+        for (let br = 0; br < 5; br++) {
+          const t = 0.34 + br * 0.14;
+          renderer.pushCylinder(kx + legDx * t, ky + legDy * t, kz + legDz * t, legYaw, legPitch, 0,
+            (8.0 - br * 0.22) * JS, 2.2 * JSY, (8.0 - br * 0.22) * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0);
+        }
+
+        // Silver hero shoe with cobalt-blue front instep wedge & silver/grey sole
         const footF = ankleF + (mStyle && side === 1 && (mStyle === 'kickSide' || mStyle === 'kickSpin') ? 2.5 * JS * meleeWave : 3.2 * JS * (1 - flyBlend));
         const footU = ankleU - 2.0 * JSY * (1 - flyBlend * 0.6);
         const fx = bpX(footF, footU, ankleL), fy = bpY(footF, footU, ankleL), fz = bpZ(footF, footU, ankleL);
-        renderer.pushSphere(fx, fy, fz, 8.4 * JS, 5.2 * JSY, 13.0 * JS, RED_R, RED_G, RED_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+        renderer.pushSphere(fx, fy, fz, 8.4 * JS, 5.0 * JSY, 13.0 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+        renderer.pushWedge(bpX(footF + 1.4 * JS, footU + 1.8 * JSY, ankleL), bpY(footF + 1.4 * JS, footU + 1.8 * JSY, ankleL), bpZ(footF + 1.4 * JS, footU + 1.8 * JSY, ankleL),
+          bodyYaw, 0.55 + bodyPitch, bodyRoll, 4.4 * JS, 5.2 * JSY, 4.6 * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0);
         renderer.pushSphere(bpX(footF, footU - 1.2 * JSY, ankleL), bpY(footF, footU - 1.2 * JSY, ankleL), bpZ(footF, footU - 1.2 * JSY, ankleL),
-          8.6 * JS, 2.2 * JSY, 13.2 * JS, SOLE_R, SOLE_G, SOLE_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+          8.6 * JS, 2.0 * JSY, 13.2 * JS, SOLE_R, SOLE_G, SOLE_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
       }
 
-      // 2. Classic 1973 Jet Jaguar Heroic Robot Torso (Navy Trunks, Red Belt, Gold Emblem, Silver Midriff & Red/Navy Chest V!)
+      // 2. Authentic 1973 Torso: Golden-Yellow V-Trunks, Red Ribbed Waist Coils + Hip Flaps, Silver Wing Buckle, Silver Mid-Chest & Red Chest Bib!
       const pelvisX = bpX(0, 1.5 * JSY, 0), pelvisY = bpY(0, 1.5 * JSY, 0), pelvisZ = bpZ(0, 1.5 * JSY, 0);
-      renderer.pushHiSphere(pelvisX, pelvisY, pelvisZ, 19.6 * JS, 14.5 * JSY, 17.5 * JS, NAVY_R, NAVY_G, NAVY_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
-      // Red belt & gold hexagonal belt buckle
-      renderer.pushSphere(bpX(0.4 * JS, 5.2 * JSY, 0), bpY(0.4 * JS, 5.2 * JSY, 0), bpZ(0.4 * JS, 5.2 * JSY, 0),
-        19.8 * JS, 4.6 * JSY, 18.0 * JS, RED_R, RED_G, RED_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
-      renderer.pushBox(bpX(9.2 * JS, 5.2 * JSY, 0), bpY(9.2 * JS, 5.2 * JSY, 0), bpZ(9.2 * JS, 5.2 * JSY, 0),
-        4.6 * JS, 3.8 * JSY, 2.2 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+      renderer.pushHiSphere(pelvisX, pelvisY, pelvisZ, 19.0 * JS, 14.5 * JSY, 17.0 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
 
-      // Tapered athletic silver abdomen & upper chest ribcage
-      renderer.pushHiSphere(bpX(0.6 * JS, 13.0 * JSY, 0), bpY(0.6 * JS, 13.0 * JSY, 0), bpZ(0.6 * JS, 13.0 * JSY, 0),
-        19.2 * JS, 16.5 * JSY, 17.4 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
-      renderer.pushHiSphere(bpX(1.2 * JS, 22.8 * JSY, 0), bpY(1.2 * JS, 22.8 * JSY, 0), bpZ(1.2 * JS, 22.8 * JSY, 0),
-        23.2 * JS, 16.8 * JSY, 19.6 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
-
-      // Bold Red/Navy/Gold V-Shaped Toho Superhero Chest Armor & Dorsal Armor Fin
-      renderer.pushSphere(bpX(2.4 * JS, 23.2 * JSY, 0), bpY(2.4 * JS, 23.2 * JSY, 0), bpZ(2.4 * JS, 23.2 * JSY, 0),
-        21.8 * JS, 13.0 * JSY, 17.2 * JS, RED_R, RED_G, RED_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
-      for (const side of SIDE_PAIR) {
-        // Navy chest flank plates & bright yellow collar V-stripes
-        renderer.pushSphere(bpX(5.2 * JS, 22.4 * JSY, side * 5.6 * JS), bpY(5.2 * JS, 22.4 * JSY, side * 5.6 * JS), bpZ(5.2 * JS, 22.4 * JSY, side * 5.6 * JS),
-          8.6 * JS, 9.8 * JSY, 9.2 * JS, NAVY_R, NAVY_G, NAVY_B, 1, 0, bodyYaw - side * 0.18, bodyPitch, bodyRoll);
-        renderer.pushBox(bpX(9.4 * JS, 22.5 * JSY, side * 3.8 * JS), bpY(9.4 * JS, 22.5 * JSY, side * 3.8 * JS), bpZ(9.4 * JS, 22.5 * JSY, side * 3.8 * JS),
-          2.2 * JS, 9.5 * JSY, 2.2 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, bodyPitch, bodyRoll - side * 0.36);
+      // 3 stacked crimson-red ribbed waist/belt coils wrapping abdomen + red outer hip flaps
+      for (let wr = 0; wr < 3; wr++) {
+        const wu = (6.2 + wr * 2.5) * JSY;
+        renderer.pushSphere(bpX(0.2 * JS, wu, 0), bpY(0.2 * JS, wu, 0), bpZ(0.2 * JS, wu, 0),
+          (18.6 - wr * 0.4) * JS, 3.0 * JSY, (16.8 - wr * 0.3) * JS, RED_R, RED_G, RED_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
       }
-      // Center yellow chest emblem triangle
-      renderer.pushWedge(bpX(9.8 * JS, 19.8 * JSY, 0), bpY(9.8 * JS, 19.8 * JSY, 0), bpZ(9.8 * JS, 19.8 * JSY, 0),
-        bodyYaw, 0.35 + bodyPitch, bodyRoll, 4.8 * JS, 6.2 * JSY, 2.4 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0.15);
+      // Golden center solar-plexus panel + silver winged V-buckle at front of waist
+      renderer.pushSphere(bpX(4.8 * JS, 11.4 * JSY, 0), bpY(4.8 * JS, 11.4 * JSY, 0), bpZ(4.8 * JS, 11.4 * JSY, 0),
+        10.2 * JS, 8.2 * JSY, 10.6 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+      renderer.pushWedge(bpX(9.4 * JS, 7.6 * JSY, 0), bpY(9.4 * JS, 7.6 * JSY, 0), bpZ(9.4 * JS, 7.6 * JSY, 0),
+        bodyYaw, 0.28 + bodyPitch, bodyRoll, 6.2 * JS, 4.4 * JSY, 2.2 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
+
+      // Sleek silver chest armor + bold crimson-red upper chest bib dipping into sternum point
+      renderer.pushHiSphere(bpX(1.0 * JS, 18.8 * JSY, 0), bpY(1.0 * JS, 18.8 * JSY, 0), bpZ(1.0 * JS, 18.8 * JSY, 0),
+        22.2 * JS, 13.8 * JSY, 18.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+      renderer.pushHiSphere(bpX(1.0 * JS, 24.4 * JSY, 0), bpY(1.0 * JS, 24.4 * JSY, 0), bpZ(1.0 * JS, 24.4 * JSY, 0),
+        23.0 * JS, 10.2 * JSY, 19.2 * JS, RED_R, RED_G, RED_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+      // Central scalloped red chest-bib diamond point dropping seamlessly from upper red yoke over silver sternum
+      renderer.pushWedge(bpX(9.6 * JS, 23.2 * JSY, 0), bpY(9.6 * JS, 23.2 * JSY, 0), bpZ(9.6 * JS, 23.2 * JSY, 0),
+        bodyYaw, Math.PI + bodyPitch, bodyRoll, 7.2 * JS, 5.4 * JSY, 2.8 * JS, RED_R, RED_G, RED_B, 1, 0);
+
+      for (const side of SIDE_PAIR) {
+        // Tapered red hip side-plates flanking golden V-trunks
+        renderer.pushWedge(bpX(0, 3.2 * JSY, side * 8.4 * JS), bpY(0, 3.2 * JSY, side * 8.4 * JS), bpZ(0, 3.2 * JSY, side * 8.4 * JS),
+          bodyYaw, Math.PI + bodyPitch, bodyRoll + side * 0.14, 4.6 * JS, 10.5 * JSY, 9.6 * JS, RED_R, RED_G, RED_B, 1, 0);
+      }
 
       // 3. Articulated Hero Arms & Red Gauntlets (Flight Stretch / 4-Move Martial Combo / Wrist Beams / Somersault Punch / Salute!)
       const leftWristPos = { x: bodyX, y: baseY + 90 * shrinkScale, z: bodyZ };
@@ -472,34 +492,52 @@ window.Kaiju3D = window.Kaiju3D || {};
         const ex = bpX(elF, elU, elL), ey = bpY(elF, elU, elL), ez = bpZ(elF, elU, elL);
         const wx = bpX(wrF, wrU, wrL), wy = bpY(wrF, wrU, wrL), wz = bpZ(wrF, wrU, wrL);
 
-        // Red armored shoulder cap + trim ring + silver bicep + red hero forearm gauntlet + fist
-        renderer.pushSphere(sx, sy, sz, 8.6 * JS, 8.2 * JSY, 8.6 * JS, RED_R, RED_G, RED_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
-        Wings.drawBone(renderer, sx, sy, sz, ex, ey, ez, 3.8 * JS, SILVER_R, SILVER_G, SILVER_B, 0);
-        renderer.pushSphere(ex, ey, ez, 6.2 * JS, 6.2 * JSY, 6.2 * JS, DARK_SIL_R, DARK_SIL_G, DARK_SIL_B, 1, 0, bodyYaw);
-        Wings.drawBone(renderer, ex, ey, ez, wx, wy, wz, 4.0 * JS, RED_R, RED_G, RED_B, 0);
+        // Golden-yellow rounded shoulder cap + 3 silver bicep rings + cobalt-blue elbow + 4 silver gauntlet rings + silver hand!
+        renderer.pushSphere(sx, sy, sz, 9.0 * JS, 8.2 * JSY, 9.0 * JS, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
 
-        // Glowing cyan-blue Unleashed wrist beam ring around forearm gauntlet when charging/firing B!
+        const uDx = ex - sx, uDy = ey - sy, uDz = ez - sz;
+        const uYaw = Math.atan2(uDx, uDz);
+        const uPitch = Math.atan2(Math.hypot(uDx, uDz), uDy);
+        Wings.drawBone(renderer, sx, sy, sz, ex, ey, ez, 3.3 * JS, SILVER_R, SILVER_G, SILVER_B, 0);
+        for (let ar = 0; ar < 3; ar++) {
+          const t = 0.28 + ar * 0.24;
+          renderer.pushCylinder(sx + uDx * t, sy + uDy * t, sz + uDz * t, uYaw, uPitch, 0,
+            7.2 * JS, 2.0 * JSY, 7.2 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
+        }
+
+        // Dark cobalt-blue inner elbow sleeve
+        renderer.pushSphere(ex, ey, ez, 6.4 * JS, 6.4 * JSY, 6.4 * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0, bodyYaw);
+
         const wDirX = wx - ex, wDirY = wy - ey, wDirZ = wz - ez;
         const wLen = Math.hypot(wDirX, wDirY, wDirZ) || 1;
         const wrYaw = Math.atan2(wDirX, wDirZ);
         const wrPitch = Math.atan2(Math.hypot(wDirX, wDirZ), wDirY);
-        const cuffX = ex + wDirX * 0.78, cuffY = ey + wDirY * 0.78, cuffZ = ez + wDirZ * 0.78;
-        const wristGlow = beamRatio > 0.05 ? Math.min(1, beamRatio * 1.2) : 0;
-        renderer.pushCylinder(cuffX, cuffY, cuffZ, wrYaw, wrPitch, 0,
-          7.6 * JS, 2.2 * JS, 7.6 * JS,
-          wristGlow > 0.05 ? 0.35 : GOLD_R, wristGlow > 0.05 ? 0.90 : GOLD_G, wristGlow > 0.05 ? 1.0 : GOLD_B,
-          1, wristGlow);
+        Wings.drawBone(renderer, ex, ey, ez, wx, wy, wz, 3.4 * JS, BLUE_R, BLUE_G, BLUE_B, 0);
+        // 4 stacked silver accordion-ribbed forearm gauntlets
+        for (let fr = 0; fr < 4; fr++) {
+          const t = 0.22 + fr * 0.22;
+          const rad = (7.2 - fr * 0.28) * JS;
+          renderer.pushCylinder(ex + wDirX * t, ey + wDirY * t, ez + wDirZ * t, wrYaw, wrPitch, 0,
+            rad, 2.2 * JSY, rad, SILVER_R, SILVER_G, SILVER_B, 1, 0);
+        }
 
-        // Fist + Heroic Thumbs-Up finger on right hand during R Hero Pose!
+        const cuffX = ex + wDirX * 0.88, cuffY = ey + wDirY * 0.88, cuffZ = ez + wDirZ * 0.88;
+        const wristGlow = beamRatio > 0.05 ? Math.min(1, beamRatio * 1.2) : 0;
+        if (wristGlow > 0.05) {
+          renderer.pushCylinder(cuffX, cuffY, cuffZ, wrYaw, wrPitch, 0,
+            7.6 * JS, 2.0 * JS, 7.6 * JS, 0.35, 0.90, 1.0, 1, wristGlow);
+        }
+
+        // Matte silver gloved hand + upright fingers / karate chop + heroic Thumbs-Up finger on R Pose!
         const handX = wx + (wDirX / wLen) * (2.6 * JS);
         const handY = wy + (wDirY / wLen) * (2.6 * JS);
         const handZ = wz + (wDirZ / wLen) * (2.6 * JS);
-        renderer.pushSphere(handX, handY, handZ, 6.0 * JS, 5.8 * JSY, 6.4 * JS, RED_R, RED_G, RED_B, 1, 0, wrYaw);
+        renderer.pushSphere(handX, handY, handZ, 5.4 * JS, 5.2 * JSY, 6.0 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, wrYaw);
 
         if (heroPoseBlend > 0.35 && side === 1) {
           renderer.pushCylinder(
             handX + rightX * (1.2 * JS), handY + 4.4 * JSY * heroPoseBlend, handZ + rightZ * (1.2 * JS),
-            bodyYaw, 0.12, -0.18, 2.0 * JS, 5.2 * JSY, 2.0 * JS, RED_R, RED_G, RED_B, 1, 0
+            bodyYaw, 0.12, -0.18, 1.8 * JS, 5.0 * JSY, 1.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0
           );
         }
 
@@ -529,57 +567,65 @@ window.Kaiju3D = window.Kaiju3D || {};
         kaiju.mouthPos.z = (leftWristPos.z + rightWristPos.z) * 0.5;
       }
 
-      // 4. Classic 1973 Jet Jaguar Head (Silver Mask Dome, Crimson Crest Fin, Extended Antennas, Glowing Round Eyes & Iconic Grin!)
+      // 4. Classic 1973 Jet Jaguar Head (Ribbed Blue Neck Collar, All-Silver Crest & Wing Ears, Dark Eye Visors & Grin Grille!)
       const hF = (1.6 + heroPoseBlend * 0.6) * JS;
-      const hU = 35.6 * JSY;
+      const hU = 35.8 * JSY;
       const headX = bpX(hF, hU, 0), headY = bpY(hF, hU, 0), headZ = bpZ(hF, hU, 0);
-      const neckX = bpX(1.2 * JS, 30.8 * JSY, 0), neckY = bpY(1.2 * JS, 30.8 * JSY, 0), neckZ = bpZ(1.2 * JS, 30.8 * JSY, 0);
       Wings.drawBone(renderer, bpX(1.2 * JS, 26.5 * JSY, 0), bpY(1.2 * JS, 26.5 * JSY, 0), bpZ(1.2 * JS, 26.5 * JSY, 0),
-        headX, headY, headZ, 4.2 * JS, SILVER_R * 0.9, SILVER_G * 0.9, SILVER_B * 0.9, 0);
-      renderer.pushSphere(neckX, neckY, neckZ, 8.2 * JS, 4.4 * JSY, 8.2 * JS, NAVY_R, NAVY_G, NAVY_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+        headX, headY, headZ, 4.0 * JS, BLUE_R, BLUE_G, BLUE_B, 0);
+      for (let nr = 0; nr < 3; nr++) {
+        const nu = (28.2 + nr * 1.8) * JSY;
+        renderer.pushCylinder(bpX(1.2 * JS, nu, 0), bpY(1.2 * JS, nu, 0), bpZ(1.2 * JS, nu, 0),
+          bodyYaw, bodyPitch, bodyRoll, (9.4 - nr * 0.55) * JS, 1.7 * JSY, (9.4 - nr * 0.55) * JS, BLUE_R, BLUE_G, BLUE_B, 1, 0);
+      }
 
       const headPitch = bodyPitch - heroPoseBlend * 0.14 - (ssLanded ? 0.52 * ssBlend : 0) - flyBlend * 0.92;
       const hpC = Math.cos(headPitch), hpS = Math.sin(headPitch);
       const hFwdX = sinY * hpC, hFwdY = -hpS, hFwdZ = cosY * hpC;
       const hUpX = sinY * hpS, hUpY = hpC, hUpZ = cosY * hpS;
 
-      // Brushed-silver skull & slightly pointed chin/cheek contours
-      renderer.pushHiSphere(headX, headY, headZ, 12.2 * JS, 14.2 * JS, 13.4 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, headPitch, bodyRoll);
-      // Crimson central Toho hero head fin running front-to-back over crown
-      renderer.pushWedge(headX + hUpX * (4.8 * JS) - hFwdX * (0.4 * JS), headY + hUpY * (4.8 * JS) - hFwdY * (0.4 * JS), headZ + hUpZ * (4.8 * JS) - hFwdZ * (0.4 * JS),
-        bodyYaw, -0.18 + headPitch, bodyRoll, 2.4 * JS, 7.6 * JS, 10.8 * JS, RED_R, RED_G, RED_B, 1, 0);
+      // Sculpted silver helmet mask & strong squared robotic chin/jaw
+      renderer.pushHiSphere(headX, headY, headZ, 11.4 * JS, 13.8 * JS, 12.6 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, headPitch, bodyRoll);
+      renderer.pushBox(headX + hFwdX * (1.2 * JS) + hUpX * (-2.6 * JS), headY + hFwdY * (1.2 * JS) + hUpY * (-2.6 * JS), headZ + hFwdZ * (1.2 * JS) + hUpZ * (-2.6 * JS),
+        7.8 * JS, 5.4 * JS, 8.6 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, headPitch, bodyRoll);
 
-      // Navy-blue side ear pods + telescoping antennae (pop tall upward on flight & R hero pose!)
-      const antExtend = 1.0 + flyBlend * 1.15 + heroPoseBlend * 0.85 + beamBrace * 0.55;
+      // Tall swept-back SILVER central shark-fin crest + thin red back-seam stripe
+      renderer.pushWedge(headX + hUpX * (5.2 * JS) - hFwdX * (1.6 * JS), headY + hUpY * (5.2 * JS) - hFwdY * (1.6 * JS), headZ + hUpZ * (5.2 * JS) - hFwdZ * (1.6 * JS),
+        bodyYaw, -0.44 + headPitch, bodyRoll, 2.2 * JS, 11.8 * JS, 12.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
+      renderer.pushBox(headX - hFwdX * (5.4 * JS) + hUpX * (1.2 * JS), headY - hFwdY * (5.4 * JS) + hUpY * (1.2 * JS), headZ - hFwdZ * (5.4 * JS) + hUpZ * (1.2 * JS),
+        1.4 * JS, 8.6 * JS, 2.0 * JS, RED_R, RED_G, RED_B, 1, 0, bodyYaw, -0.22 + headPitch, bodyRoll);
+
+      // Pointed swept-back SILVER ear-wing fins, brow ridge & dark recessed eye visor sockets!
       for (const side of SIDE_PAIR) {
-        const ex = headX + rightX * (side * 6.4 * JS);
-        const ey = headY;
-        const ez = headZ + rightZ * (side * 6.4 * JS);
-        renderer.pushCylinder(ex, ey, ez, bodyYaw, headPitch, side * 1.57 + bodyRoll, 3.6 * JS, 3.8 * JS, 3.6 * JS, NAVY_R, NAVY_G, NAVY_B, 1, 0);
-        const antTipX = ex + rightX * (side * 1.4 * JS) + hUpX * (8.4 * JS * antExtend);
-        const antTipY = ey + hUpY * (8.4 * JS * antExtend);
-        const antTipZ = ez + rightZ * (side * 1.4 * JS) + hUpZ * (8.4 * JS * antExtend);
-        Wings.drawBone(renderer, ex + rightX * (side * 0.8 * JS), ey, ez + rightZ * (side * 0.8 * JS), antTipX, antTipY, antTipZ, 0.72 * JS, SILVER_R, SILVER_G, SILVER_B, 0);
-        renderer.pushSphere(antTipX, antTipY, antTipZ, 1.8 * JS, 1.8 * JS, 1.8 * JS, RED_R, RED_G, RED_B, 1, 0.35);
-
-        // Big glowing pale-yellow / icy-cream round robot eye lenses framed in navy orbital trim!
-        const eyeBase = {
-          x: headX + hFwdX * (5.8 * JS) + rightX * (side * 2.8 * JS) + hUpX * (1.2 * JS),
-          y: headY + hFwdY * (5.8 * JS) + hUpY * (1.2 * JS),
-          z: headZ + hFwdZ * (5.8 * JS) + rightZ * (side * 2.8 * JS) + hUpZ * (1.2 * JS)
-        };
-        renderer.pushSphere(eyeBase.x, eyeBase.y, eyeBase.z, 3.2 * JS, 3.2 * JS, 1.8 * JS, NAVY_R, NAVY_G, NAVY_B, 1, 0, bodyYaw, headPitch, bodyRoll);
-        renderer.pushSphere(eyeBase.x + hFwdX * (0.4 * JS), eyeBase.y + hFwdY * (0.4 * JS), eyeBase.z + hFwdZ * (0.4 * JS),
-          2.65 * JS, 2.65 * JS, 1.6 * JS, 1.0, 0.96, 0.64, 1, 0.94, bodyYaw, headPitch, bodyRoll);
+        renderer.pushWedge(
+          headX + rightX * (side * 5.4 * JS) - hFwdX * (1.2 * JS) + hUpX * (2.2 * JS),
+          headY - hFwdY * (1.2 * JS) + hUpY * (2.2 * JS),
+          headZ + rightZ * (side * 5.4 * JS) - hFwdZ * (1.2 * JS) + hUpZ * (2.2 * JS),
+          bodyYaw, -0.48 + headPitch, -side * 0.22 + bodyRoll,
+          1.6 * JS, 9.6 * JS, 5.2 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0
+        );
+        // Dark cobalt/black recessed eye socket lens + sculpted silver brow overhang
+        const ex = headX + hFwdX * (5.4 * JS) + rightX * (side * 2.5 * JS) + hUpX * (1.2 * JS);
+        const ey = headY + hFwdY * (5.4 * JS) + hUpY * (1.2 * JS);
+        const ez = headZ + hFwdZ * (5.4 * JS) + rightZ * (side * 2.5 * JS) + hUpZ * (1.2 * JS);
+        renderer.pushBox(ex, ey, ez, 3.0 * JS, 2.1 * JS, 1.4 * JS, EYE_R, EYE_G, EYE_B, 1, 0, bodyYaw - side * 0.14, headPitch, bodyRoll);
+        renderer.pushBox(ex + hUpX * (1.3 * JS), ey + hUpY * (1.3 * JS), ez + hUpZ * (1.3 * JS),
+          3.3 * JS, 1.0 * JS, 1.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw - side * 0.10, headPitch, bodyRoll - side * 0.14);
       }
 
-      // Crisp sculpted nose ridge & friendly iconic wide Jet Jaguar silver-tooth grin!
-      renderer.pushWedge(headX + hFwdX * (6.6 * JS) + hUpX * (-0.2 * JS), headY + hFwdY * (6.6 * JS) + hUpY * (-0.2 * JS), headZ + hFwdZ * (6.6 * JS) + hUpZ * (-0.2 * JS),
-        bodyYaw, 1.25 + headPitch, bodyRoll, 1.6 * JS, 3.2 * JS, 1.8 * JS, DARK_SIL_R, DARK_SIL_G, DARK_SIL_B, 1, 0);
-      renderer.pushSphere(headX + hFwdX * (6.2 * JS) + hUpX * (-2.8 * JS), headY + hFwdY * (6.2 * JS) + hUpY * (-2.8 * JS), headZ + hFwdZ * (6.2 * JS) + hUpZ * (-2.8 * JS),
-        5.8 * JS, 1.2 * JS, 1.8 * JS, 0.16, 0.18, 0.24, 1, 0, bodyYaw, headPitch, bodyRoll);
-      renderer.pushSphere(headX + hFwdX * (6.4 * JS) + hUpX * (-2.8 * JS), headY + hFwdY * (6.4 * JS) + hUpY * (-2.8 * JS), headZ + hFwdZ * (6.4 * JS) + hUpZ * (-2.8 * JS),
-        4.6 * JS, 0.72 * JS, 1.6 * JS, 0.96, 0.97, 0.99, 1, 0.15, bodyYaw, headPitch, bodyRoll);
+      // Crisp silver nose ridge & metallic toothed mouth grille
+      renderer.pushWedge(headX + hFwdX * (6.4 * JS) + hUpX * (-0.2 * JS), headY + hFwdY * (6.4 * JS) + hUpY * (-0.2 * JS), headZ + hFwdZ * (6.4 * JS) + hUpZ * (-0.2 * JS),
+        bodyYaw, 1.15 + headPitch, bodyRoll, 1.6 * JS, 3.2 * JS, 1.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
+      renderer.pushBox(headX + hFwdX * (5.7 * JS) + hUpX * (-2.6 * JS), headY + hFwdY * (5.7 * JS) + hUpY * (-2.6 * JS), headZ + hFwdZ * (5.7 * JS) + hUpZ * (-2.6 * JS),
+        5.0 * JS, 1.3 * JS, 1.4 * JS, 0.16, 0.18, 0.22, 1, 0, bodyYaw, headPitch, bodyRoll);
+      for (let tg = -2; tg <= 2; tg++) {
+        renderer.pushBox(
+          headX + hFwdX * (5.9 * JS) + rightX * (tg * 0.9 * JS) + hUpX * (-2.6 * JS),
+          headY + hFwdY * (5.9 * JS) + hUpY * (-2.6 * JS),
+          headZ + hFwdZ * (5.9 * JS) + rightZ * (tg * 0.9 * JS) + hUpZ * (-2.6 * JS),
+          0.42 * JS, 1.1 * JS, 1.3 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, bodyYaw, headPitch, bodyRoll
+        );
+      }
     }
   });
 })();
