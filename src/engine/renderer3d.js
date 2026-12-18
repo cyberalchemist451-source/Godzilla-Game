@@ -89,6 +89,8 @@ window.Kaiju3D.Renderer = (function () {
     float rimStr = 0.05;
 
     // Apply fixed part-locked bumpy scale normal perturbation & crease darkening on hide (vEmissive < -0.5)
+    float burnEmissive = 0.0;
+    vec3 rimCol = vec3(0.24, 0.30, 0.40);
     if (vEmissive < -0.5) {
       float eps = 0.28;
       float h0 = keloidScale(vSkinPos);
@@ -101,10 +103,38 @@ window.Kaiju3D.Renderer = (function () {
       N = normalize(N - worldGrad * 0.50);
 
       // Deepen scale crevices and highlight organic charcoal-olive osteoderm mounds
-      float crevice = mix(0.60, 1.28, h0);
+      float isBurnSkin = step(-1.5, -vEmissive) * clamp(-vEmissive - 1.5, 0.0, 1.3);
+      float crevice = mix(mix(0.60, 0.44, clamp(isBurnSkin, 0.0, 1.0)), 1.28, h0);
       float toneVar = 0.92 + 0.16 * sin(vSkinPos.y * 0.14 + vSkinPos.z * 0.09);
       baseRgb = baseRgb * crevice * toneVar;
       rimStr = 0.09;
+
+      // Burning Godzilla deep-orange molten cracks & branching magma veins locked inside scale crevices!
+      if (vEmissive < -1.5) {
+        float burnLvl = clamp(-vEmissive - 1.5, 0.0, 1.3);
+        vec3 vp = vSkinPos * 0.24;
+        vec3 warp = vec3(
+          sin(vp.y * 1.35 + vp.z * 0.92),
+          sin(vp.z * 1.42 - vp.x * 1.14),
+          cos(vp.x * 1.26 + vp.y * 1.04)
+        ) * 0.72;
+        float v1 = abs(sin((vp.x + warp.x) * 1.38 + 0.72 * sin((vp.y + warp.y) * 1.54)));
+        float v2 = abs(cos((vp.y + warp.y) * 1.46 - 0.78 * sin((vp.z + warp.z) * 1.24)));
+        float v3 = abs(sin((vp.z - warp.z) * 1.62 + 0.65 * cos((vp.x + warp.x) * 1.35)));
+        float dMin = min(v1, min(v2, v3 * 1.12));
+        float vein = smoothstep(0.14 + 0.12 * min(1.0, burnLvl), 0.014, dMin);
+        float fineCrack = smoothstep(0.55 + 0.11 * min(1.0, burnLvl), 0.25, h0);
+        float crackGlow = clamp(vein * 0.98 + fineCrack * (0.46 + 0.34 * min(1.0, burnLvl)), 0.0, 1.0) * smoothstep(0.02, 0.28, burnLvl);
+        vec3 crimsonRim = vec3(0.56, 0.06, 0.008);
+        vec3 deepOrange = vec3(0.98, 0.24, 0.015);
+        vec3 hotTangerine = vec3(1.0, 0.48, 0.045);
+        vec3 veinCol = mix(crimsonRim, deepOrange, smoothstep(0.12, 0.62, crackGlow));
+        veinCol = mix(veinCol, hotTangerine, smoothstep(0.70, 1.0, crackGlow) * min(1.0, 0.55 + 0.45 * burnLvl));
+        baseRgb = mix(baseRgb * 0.80, veinCol, crackGlow);
+        burnEmissive = crackGlow * (0.80 + 0.25 * burnLvl);
+        rimCol = mix(rimCol, vec3(0.92, 0.28, 0.04), min(1.0, burnLvl));
+        rimStr = 0.14;
+      }
     }
 
     // Smooth wrap-around half-Lambert shading blends overlapping organic parts seamlessly
@@ -123,8 +153,8 @@ window.Kaiju3D.Renderer = (function () {
       alpha = vColor.a * radial;
     } else {
       float rim = pow(1.0 - max(dot(N, V), 0.0), 4.0) * rimStr;
-      float emFactor = clamp(vEmissive, 0.0, 1.0);
-      vec3 lit = baseRgb * (ambient + wrapDiff * 0.68) + vec3(0.24, 0.30, 0.40) * rim * (1.0 - emFactor);
+      float emFactor = max(clamp(vEmissive, 0.0, 1.0), burnEmissive);
+      vec3 lit = baseRgb * (ambient + wrapDiff * 0.68) + rimCol * rim * (1.0 - emFactor);
       shaded = mix(lit, baseRgb * (1.0 + emFactor * 0.9), emFactor);
     }
 
