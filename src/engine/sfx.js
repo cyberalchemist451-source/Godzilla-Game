@@ -2328,6 +2328,56 @@ window.Kaiju3D.SFX = (function () {
         return;
       }
 
+      if (kaijuId === 'jetjaguar') {
+        // Ant-Man quantum shrink down -> giant growth surge -> triumphant 1973 Jet Jaguar hero chime
+        this._duckMusic(0.50, 2.8, 0.55);
+        const bus = ctx.createGain();
+        bus.gain.value = 0.95;
+        bus.connect(out);
+        if (this.sfxHallSend) bus.connect(this.sfxHallSend);
+
+        // Shrink chirp (1450 Hz -> 220 Hz) + quantum flutter ticks
+        const shOsc = ctx.createOscillator();
+        const shGain = ctx.createGain();
+        shOsc.type = 'triangle';
+        shOsc.frequency.setValueAtTime(1450, now);
+        shOsc.frequency.exponentialRampToValueAtTime(220, now + 0.58);
+        shGain.gain.setValueAtTime(0.001, now);
+        shGain.gain.linearRampToValueAtTime(0.18, now + 0.04);
+        shGain.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+        shOsc.connect(shGain); shGain.connect(bus);
+        shOsc.start(now); shOsc.stop(now + 0.66);
+
+        // Growth surge swell (190 Hz -> 1180 Hz at 1.40s)
+        const grAt = now + 1.38;
+        const grOsc = ctx.createOscillator();
+        const grGain = ctx.createGain();
+        grOsc.type = 'sawtooth';
+        grOsc.frequency.setValueAtTime(190, grAt);
+        grOsc.frequency.exponentialRampToValueAtTime(1180, grAt + 0.56);
+        grGain.gain.setValueAtTime(0.001, grAt);
+        grGain.gain.linearRampToValueAtTime(0.14, grAt + 0.16);
+        grGain.gain.exponentialRampToValueAtTime(0.001, grAt + 0.64);
+        grOsc.connect(grGain); grGain.connect(bus);
+        grOsc.start(grAt); grOsc.stop(grAt + 0.68);
+
+        // Triumphant robot pose fanfare chime at 2.02s
+        const chord = [523.25, 659.25, 783.99, 1046.5];
+        for (let k = 0; k < chord.length; k++) {
+          const t0 = now + 2.00 + k * 0.075;
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(chord[k], t0);
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.linearRampToValueAtTime(0.12, t0 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.52);
+          o.connect(g); g.connect(bus);
+          o.start(t0); o.stop(t0 + 0.56);
+        }
+        return;
+      }
+
       if (kaijuId === 'showagodzilla') {
         // 1965 Monster Zero celebratory Showa Godzilla jumping dance call + rhythmic hop thuds!
         const dur = 1.65;

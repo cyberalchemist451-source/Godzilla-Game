@@ -137,6 +137,38 @@ window.Kaiju3D.Abilities = (function () {
       return;
     }
 
+    if (ability.kind === 'somersaultPunch') {
+      const adx = world.aim.x - kaiju.x;
+      const adz = world.aim.z - kaiju.z;
+      const rawDist = Math.hypot(adx, adz);
+      const jumpYaw = rawDist > 8 ? Math.atan2(adx, adz) : kaiju.yaw;
+      const maxRange = ability.maxRange ?? 390;
+      const dist = rawDist > 12 ? Math.min(maxRange, rawDist) : 180;
+      const pad = 42;
+      const tx = MathUtil.clamp(kaiju.x + Math.sin(jumpYaw) * dist, pad, (city.width || 2400) - pad);
+      const tz = MathUtil.clamp(kaiju.z + Math.cos(jumpYaw) * dist, pad, (city.depth || 2400) - pad);
+      kaiju.yaw = jumpYaw;
+      kaiju.roarTimer = 0;
+      kaiju.activeSomersault = {
+        elapsed: 0,
+        duration: ability.duration ?? 0.92,
+        flightDur: 0.70,
+        sx: kaiju.x,
+        sy: kaiju.y,
+        sz: kaiju.z,
+        tx,
+        tz,
+        yaw: jumpYaw,
+        damage: ability.damage ?? 245,
+        impactRadius: ability.impactRadius ?? 185,
+        landed: false
+      };
+      vfx.addShake(5.0, 0.20);
+      vfx.spawnShockwave(kaiju.x, Math.max(8, kaiju.y + 8), kaiju.z, kaiju.radius * 1.9, 0.28, 0.88, 1.0, 0.30);
+      if (world.sfx && typeof world.sfx.playTailSwipe === 'function') world.sfx.playTailSwipe();
+      return;
+    }
+
     if (ability.kind === 'dropkick') {
       const adx = world.aim.x - kaiju.x;
       const adz = world.aim.z - kaiju.z;
@@ -656,6 +688,12 @@ window.Kaiju3D.Abilities = (function () {
       kaiju.clawTimer = stretchedDur;
       kaiju.clawDuration = stretchedDur;
       kaiju.clawSide *= -1;
+      if (Array.isArray(ability.comboStyles) && ability.comboStyles.length > 0) {
+        kaiju.comboStep = ((kaiju.comboStep ?? -1) + 1) % ability.comboStyles.length;
+        kaiju.activeMeleeStyle = ability.comboStyles[kaiju.comboStep];
+      } else {
+        kaiju.activeMeleeStyle = null;
+      }
       kaiju.biteSeq = ((kaiju.biteSeq ?? 2) + 1) % 3;
       const headCycle = [0, 2, 1]; // Left -> Right -> Center head alternating strike order
       kaiju.meleeHeadIndex = headCycle[kaiju.biteSeq];
@@ -743,8 +781,25 @@ window.Kaiju3D.Abilities = (function () {
       ? world.military.destroyInCone3D(kaiju.x, kaiju.y + 82, kaiju.z, aimYaw, halfArc, range + 25, 120, world)
       : 0;
 
-    if (hits > 0 || juniorHit || militaryHits > 0 || ability.meleeStyle === 'laserHorn' || ability.meleeStyle === 'scytheSlash') {
-      if (ability.meleeStyle === 'laserHorn') {
+    if (hits > 0 || juniorHit || militaryHits > 0 || ability.meleeStyle === 'laserHorn' || ability.meleeStyle === 'scytheSlash' || ability.meleeStyle === 'martialArts') {
+      if (ability.meleeStyle === 'martialArts') {
+        const gc = ability.glowRgb ?? [0.32, 0.88, 1.0];
+        const connected = hits > 0 || juniorHit || militaryHits > 0;
+        const isSpin = kaiju.activeMeleeStyle === 'kickSpin';
+        vfx.addShake((ability.shake ?? 6.2) * (connected ? 1.15 : 0.55), 0.20);
+        vfx.spawnSlashArc({
+          x: kaiju.x + fwdX * 18,
+          y: kaiju.y + (kaiju.def.stats.meleeHeight ?? 90),
+          z: kaiju.z + fwdZ * 18,
+          yaw: aimYaw,
+          arcSpread: isSpin ? Math.PI * 1.35 : halfArc * 1.9,
+          radius: range * 0.82,
+          clawCount: isSpin ? 2 : 1,
+          r: gc[0], g: gc[1], b: gc[2],
+          life: 0.24
+        });
+        if (world.sfx) world.sfx.playClawSlash(connected);
+      } else if (ability.meleeStyle === 'laserHorn') {
         const gc = ability.glowRgb ?? [1.0, 0.78, 0.18];
         kaiju.activeHornSlash = {
           elapsed: 0,
@@ -1203,6 +1258,68 @@ window.Kaiju3D.Abilities = (function () {
         if (vs.elapsed >= vs.duration) {
           kaiju.activeVineSprouts.splice(i, 1);
         }
+      }
+    }
+
+    // Jet Jaguar T: Jumping somersault flip + superhero ground-punch landing directly at mouse cursor!
+    if (kaiju.activeSomersault) {
+      const sp = kaiju.activeSomersault;
+      sp.elapsed += dt;
+      if (!sp.landed) {
+        const u = Math.min(1, sp.elapsed / sp.flightDur);
+        const easeU = u * (2 - u * 0.15) / 1.85 * 1.85;
+        const t = Math.min(1, u);
+        kaiju.x = MathUtil.lerp(sp.sx, sp.tx, t);
+        kaiju.z = MathUtil.lerp(sp.sz, sp.tz, t);
+        kaiju.y = sp.sy * (1 - t) + Math.sin(t * Math.PI) * 150;
+        kaiju.vx = 0;
+        kaiju.vz = 0;
+        kaiju.vy = 0;
+        kaiju.yaw = sp.yaw;
+        if (Math.random() < 0.72) {
+          world.vfx.spawnParticle({
+            x: kaiju.x + (Math.random() - 0.5) * 28,
+            y: kaiju.y + 42 + (Math.random() - 0.5) * 32,
+            z: kaiju.z + (Math.random() - 0.5) * 28,
+            vx: (Math.random() - 0.5) * 45,
+            vy: -35 + Math.random() * 45,
+            vz: (Math.random() - 0.5) * 45,
+            size: 8.5,
+            endSize: 1.5,
+            r: 0.34, g: 0.90, b: 1.0,
+            a: 0.84,
+            emissive: 0.92,
+            life: 0.26
+          });
+        }
+        if (sp.elapsed >= sp.flightDur) {
+          sp.landed = true;
+          kaiju.x = sp.tx;
+          kaiju.z = sp.tz;
+          kaiju.y = 0;
+          kaiju.isFlying = false;
+          kaiju.targetAltitude = 0;
+          world.city.damageInCone3D(sp.tx, 0, sp.tz, 0, Math.PI, sp.impactRadius, 210, sp.damage, world.vfx);
+          world.city.crushTreesCircle(sp.tx, 0, sp.tz, sp.impactRadius * 0.85, world.vfx);
+          if (world.junior) {
+            world.junior.applyConeAttack(sp.tx, 0, sp.tz, 0, Math.PI, sp.impactRadius, 200, sp.damage * 0.9, 580, 210, 1.0, world);
+          }
+          if (world.military) {
+            world.military.destroyInRadius3D(sp.tx, 34, sp.tz, sp.impactRadius + 24, 210, world);
+          }
+          world.vfx.spawnShockwave(sp.tx, 10, sp.tz, sp.impactRadius * 1.15, 0.28, 0.90, 1.0, 0.44);
+          world.vfx.spawnShockwave(sp.tx, 22, sp.tz, sp.impactRadius * 0.78, 0.96, 0.20, 0.22, 0.36);
+          world.vfx.spawnScorch(sp.tx, sp.tz, sp.impactRadius * 0.45, 0.08, 0.10, 0.14);
+          world.vfx.spawnRubbleBurst(sp.tx, 14, sp.tz, 16, 0.56, 0.54, 0.52);
+          world.vfx.addShake(12.0, 0.38);
+          if (world.sfx) {
+            if (typeof world.sfx.playPistonSlam === 'function') world.sfx.playPistonSlam();
+            world.sfx.playExplosion();
+          }
+        }
+      }
+      if (sp.elapsed >= sp.duration) {
+        kaiju.activeSomersault = null;
       }
     }
 

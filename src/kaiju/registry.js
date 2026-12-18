@@ -109,6 +109,11 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.activeVineSprouts = [];
       this.activeVineWhip = null;
       this.activeDropkick = null;
+      this.activeSomersault = null;
+      this.activeMeleeStyle = null;
+      this.comboStep = -1;
+      this._shrinkStage = 0;
+      this._shrinkRingTimer = 0;
       this.activeMeltdownPulse = null;
       this.activeMechaFire = null;
       this.activeMechaProjectiles = [];
@@ -882,7 +887,34 @@ window.Kaiju3D.KaijuRegistry = (function () {
 
       if (this.roarTimer > 0) {
         this.roarTimer = Math.max(0, this.roarTimer - dt);
-        if (this.def.abilities?.roar?.isDanceEmote) {
+        if (this.def.abilities?.roar?.isShrinkEmote) {
+          const prog = 1 - this.roarTimer / (this.roarDuration || 3.2);
+          this._shrinkRingTimer -= dt;
+          if (this._shrinkRingTimer <= 0 && ((prog < 0.22) || (prog >= 0.44 && prog < 0.64))) {
+            this._shrinkRingTimer = 0.11;
+            const isShrinking = prog < 0.22;
+            const tPhase = isShrinking ? (prog / 0.22) : ((prog - 0.44) / 0.20);
+            const ringR = isShrinking
+              ? this.radius * (1.85 - tPhase * 1.25)
+              : this.radius * (0.45 + tPhase * 1.85);
+            const isRed = (Math.floor(prog * 30) % 2) === 0;
+            if (world.vfx) {
+              world.vfx.spawnShockwave(this.x, 12 + tPhase * 42, this.z, ringR,
+                isRed ? 1.0 : 0.22, isRed ? 0.18 : 0.90, isRed ? 0.26 : 1.0, 0.28);
+            }
+          }
+          if (prog >= 0.44 && this._shrinkStage < 1) {
+            this._shrinkStage = 1;
+            if (world.vfx) world.vfx.addShake(3.2, 0.18);
+          } else if (prog >= 0.62 && this._shrinkStage < 2) {
+            this._shrinkStage = 2;
+            if (world.vfx) {
+              world.vfx.spawnShockwave(this.x, 10, this.z, this.radius * 2.2, 0.26, 0.90, 1.0, 0.38);
+              world.vfx.addShake(6.2, 0.24);
+            }
+            if (world.sfx) world.sfx.playFootstep();
+          }
+        } else if (this.def.abilities?.roar?.isDanceEmote) {
           const prog = 1 - this.roarTimer / (this.roarDuration || 2.4);
           const hopIdx = Math.min(3, Math.floor(prog * 3));
           if (hopIdx > this._danceHopIdx) {
@@ -905,6 +937,8 @@ window.Kaiju3D.KaijuRegistry = (function () {
         }
       } else {
         this._danceHopIdx = 0;
+        this._shrinkStage = 0;
+        this._shrinkRingTimer = 0;
       }
 
       if (this.activeBeam) {
@@ -927,7 +961,9 @@ window.Kaiju3D.KaijuRegistry = (function () {
       }
 
       // 3D Flight Altitude, Weight-Based Landing / Building Perch, & Burrowing Cycle
-      if (this.canFly()) {
+      if (this.activeSomersault) {
+        // Somersault arc controls x/y/z directly
+      } else if (this.canFly()) {
         const cap = this.def.capabilities;
         const ascendSpeed = cap.ascendSpeed ?? 140;
         const maxAlt = cap.maxAltitude ?? 220;
@@ -1140,12 +1176,16 @@ window.Kaiju3D.KaijuRegistry = (function () {
       const warpLocked = Boolean(this.activeTeleport && !this.activeTeleport.warped);
       const bloomLocked = Boolean(this.canBloom() && (this.isBloomed || this.bloomBlend > 0.35));
       const dropkickLocked = Boolean(this.activeDropkick);
-      const moving = !warpLocked && !bloomLocked && !dropkickLocked && rawMag > 0.08;
+      const somersaultLocked = Boolean(this.activeSomersault);
+      const moving = !warpLocked && !bloomLocked && !dropkickLocked && !somersaultLocked && rawMag > 0.08;
       const wantsSprint = moving && Boolean(input.sprint) && !this.activeBeam;
       this.isSprinting = wantsSprint;
       this.sprintIntensity = MathUtil.lerp(this.sprintIntensity, wantsSprint ? 1 : 0, Math.min(1, dt * 8));
 
-      if (dropkickLocked) {
+      if (somersaultLocked) {
+        this.walkIntensity = 0;
+        this.sprintIntensity = 0;
+      } else if (dropkickLocked) {
         const dk = this.activeDropkick;
         const u = dk.elapsed / dk.duration;
         const rampUp = u < 0.14 ? Math.sin((u / 0.14) * Math.PI * 0.5) : 1;
@@ -1316,6 +1356,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
     }
 
     _crushBuildingsUnderFoot3D(world, prevY) {
+      if (this.activeSomersault && !this.activeSomersault.landed) return;
       const city = world.city;
       const crushRadius = this.radius * 1.05;
       let crushedAny = 0;
@@ -1354,6 +1395,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
       const ramDamage = this.def.stats.ramImpactDamage ?? 165;
       const deepBurrow = this.canBurrow() && this.y < -28;
       const isLight = this.isLightWeight();
+      if (this.activeSomersault && !this.activeSomersault.landed) return;
       const city = world.city;
 
       this._forEachNearbyBuilding(city, this.radius + 120, (b) => {
