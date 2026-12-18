@@ -20,16 +20,15 @@ window.Kaiju3D = window.Kaiju3D || {};
   const SCUTE_R = 0.25, SCUTE_G = 0.27, SCUTE_B = 0.22;
 
   function drawShowaFin(renderer, x, y, z, yaw, pitch, roll, size) {
-    // Classic 1965–1975 Showa rounded coral dorsal plates (no glow):
-    // dark moss-charcoal fleshy base collar blended into weathered frosted silvery-bone lobes
+    // Classic 1965–1975 Showa individual rounded coral dorsal plates (compact & separated, NO glow)
     if (renderer.pushShowaFin) {
-      renderer.pushShowaFin(x, y, z, yaw, pitch, roll, size * 0.34, size * 0.86, size * 1.12, 0.56, 0.59, 0.53, 1, SKIN);
-      if (size > 10) {
-        renderer.pushShowaFin(x, y - 0.8, z, yaw, pitch, roll, size * 0.44, size * 0.56, size * 0.94, 0.21, 0.24, 0.20, 1, SKIN);
+      renderer.pushShowaFin(x, y, z, yaw, pitch, roll, size * 0.22, size * 0.74, size * 0.66, 0.56, 0.59, 0.53, 1, SKIN);
+      if (size > 8.5) {
+        renderer.pushShowaFin(x, y, z, yaw, pitch, roll, size * 0.30, size * 0.42, size * 0.54, 0.21, 0.24, 0.20, 1, SKIN);
       }
       return;
     }
-    renderer.pushTohoFin(x, y, z, yaw, pitch, roll, size * 0.34, size * 0.86, size * 1.12, 0.56, 0.59, 0.53, 1, SKIN);
+    renderer.pushTohoFin(x, y, z, yaw, pitch, roll, size * 0.22, size * 0.74, size * 0.66, 0.56, 0.59, 0.53, 1, SKIN);
   }
 
   function computeArmPose(kaiju, side, danceActive, danceDir, hopArc, kickAmt, stride, walkInt, beamInhale, beamBrace, sprintInt, flyBlend) {
@@ -472,7 +471,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
         if (i < tailLen - 1) {
           const finPitch = -0.18 + flyBlend * (t < 0.45 ? -1.4 : -2.2);
-          drawShowaFin(renderer, sx, sy + r * (0.52 - flyBlend * 0.9), sz, segYaw, finPitch, 0, 8.4 * S * (1 - t * 0.70));
+          drawShowaFin(renderer, sx, sy + r * (0.50 - flyBlend * 0.9), sz, segYaw, finPitch, 0, 6.4 * S * (1 - t * 0.66));
         }
         prevTx = sx; prevTy = sy; prevTz = sz;
       }
@@ -527,15 +526,15 @@ window.Kaiju3D = window.Kaiju3D || {};
         drawArm(renderer, dpX(sF, sU, sL), dpY(sF, sU), dpZ(sF, sU, sL), bodyYaw, side, pose);
       }
 
-      // 5. Classic 1965–1975 Showa 3-Row Rounded Coral Dorsal Plates (largest plates positioned high near shoulder arc, NO glow!)
+      // 5. Classic 1965–1975 Showa 3-Row Individual Coral Dorsal Plates (fanned radially outward along back curve, NO glow!)
       const spineLayout = [
-        { backZ: -12.8, yOff: 5.0,  size: 13.0 },
-        { backZ: -11.8, yOff: 12.2, size: 17.5 },
-        { backZ: -10.2, yOff: 19.6, size: 21.8 },
-        { backZ:  -7.2, yOff: 27.2, size: 22.8 },
-        { backZ:  -3.8, yOff: 33.8, size: 16.5 },
-        { backZ:  -1.1, yOff: 39.6, size: 11.4 },
-        { backZ:   1.0, yOff: 44.6, size: 7.6 }
+        { backZ: -12.6, yOff: 5.0,  size: 9.4,  pitch: -1.24 },
+        { backZ: -11.6, yOff: 12.2, size: 13.0, pitch: -1.16 },
+        { backZ: -10.0, yOff: 19.6, size: 16.0, pitch: -1.06 },
+        { backZ:  -7.0, yOff: 27.2, size: 16.6, pitch: -0.94 },
+        { backZ:  -3.6, yOff: 33.8, size: 12.4, pitch: -0.82 },
+        { backZ:  -1.0, yOff: 39.6, size: 8.8,  pitch: -0.72 },
+        { backZ:   1.1, yOff: 44.6, size: 6.0,  pitch: -0.62 }
       ];
       for (let idx = 0; idx < spineLayout.length; idx++) {
         const sp = spineLayout[idx];
@@ -546,14 +545,14 @@ window.Kaiju3D = window.Kaiju3D || {};
         const px = dpX(spF, spU, spL);
         const py = dpY(spF, spU);
         const pz = dpZ(spF, spU, spL);
-        drawShowaFin(renderer, px, py, pz, bodyYaw, -0.26 + walkPitch, walkRoll, sp.size * S);
+        drawShowaFin(renderer, px, py, pz, bodyYaw, sp.pitch + walkPitch, walkRoll, sp.size * S);
 
         if (idx >= 1 && idx <= 5) {
-          const sideDist = (3.6 + (idx === 3 ? 0.8 : 0)) * S;
-          drawShowaFin(renderer, dpX(spF + 0.9 * S, spU - 1.2 * SY, spL - sideDist), dpY(spF + 0.9 * S, spU - 1.2 * SY), dpZ(spF + 0.9 * S, spU - 1.2 * SY, spL - sideDist),
-            bodyYaw, -0.24 + walkPitch, 0.14 + walkRoll, sp.size * 0.48 * S);
-          drawShowaFin(renderer, dpX(spF + 0.9 * S, spU - 1.2 * SY, spL + sideDist), dpY(spF + 0.9 * S, spU - 1.2 * SY), dpZ(spF + 0.9 * S, spU - 1.2 * SY, spL + sideDist),
-            bodyYaw, -0.24 + walkPitch, -0.14 + walkRoll, sp.size * 0.48 * S);
+          const sideDist = (4.2 + (idx === 3 ? 0.8 : 0)) * S;
+          drawShowaFin(renderer, dpX(spF + 1.0 * S, spU - 0.8 * SY, spL - sideDist), dpY(spF + 1.0 * S, spU - 0.8 * SY), dpZ(spF + 1.0 * S, spU - 0.8 * SY, spL - sideDist),
+            bodyYaw, sp.pitch + 0.04 + walkPitch, 0.28 + walkRoll, sp.size * 0.42 * S);
+          drawShowaFin(renderer, dpX(spF + 1.0 * S, spU - 0.8 * SY, spL + sideDist), dpY(spF + 1.0 * S, spU - 0.8 * SY), dpZ(spF + 1.0 * S, spU - 0.8 * SY, spL + sideDist),
+            bodyYaw, sp.pitch + 0.04 + walkPitch, -0.28 + walkRoll, sp.size * 0.42 * S);
         }
       }
 

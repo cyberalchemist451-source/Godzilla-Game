@@ -147,12 +147,12 @@ window.Kaiju3D.Renderer = (function () {
 
     function lobeRadius(theta) {
       const t = theta / (Math.PI * 0.5); // -1 (rear) .. +1 (front)
-      const env = 0.34 + 0.66 * Math.cos(t * Math.PI * 0.48);
+      const env = 0.16 + 0.84 * Math.cos(t * Math.PI * 0.48);
       // 5 puffy rounded coral lobes across rear shoulder, upper rear, central crown, upper front, front spur
       const lobe = Math.pow(Math.abs(Math.cos(t * 2.5 * Math.PI)), 0.68);
-      const scallop = 0.74 + 0.26 * lobe;
+      const scallop = 0.58 + 0.42 * lobe;
       const crownBias = 1.0 + 0.08 * Math.exp(-t * t * 10.0);
-      return { rad: Math.min(1.04, env * scallop * crownBias), puff: 0.78 + 0.22 * lobe };
+      return { rad: Math.min(1.04, env * scallop * crownBias), puff: 0.74 + 0.26 * lobe };
     }
 
     for (let s = 0; s < 2; s++) {
@@ -168,7 +168,7 @@ window.Kaiju3D.Renderer = (function () {
           const rr = rad * radFrac;
           const y = 0.04 * (1 - radFrac) + rr * Math.cos(theta);
           const zSweep = -0.05 * radFrac * radFrac;
-          const z = rr * Math.sin(theta) * 0.50 + zSweep;
+          const z = rr * Math.sin(theta) * 0.44 + zSweep;
           const x = sideSign * 0.50 * thickFrac * puff * (1.0 - 0.16 * radFrac);
           const vIdx = (baseOff + r * (COLS + 1) + c) * 3;
           pos[vIdx] = x;
