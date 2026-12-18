@@ -108,6 +108,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.activeNuclearBlasts = [];
       this.activeVineSprouts = [];
       this.activeVineWhip = null;
+      this.activeDropkick = null;
       this.activeMeltdownPulse = null;
       this.activeMechaFire = null;
       this.activeMechaProjectiles = [];
@@ -1138,12 +1139,24 @@ window.Kaiju3D.KaijuRegistry = (function () {
       const rawMag = Math.hypot(mx, mz);
       const warpLocked = Boolean(this.activeTeleport && !this.activeTeleport.warped);
       const bloomLocked = Boolean(this.canBloom() && (this.isBloomed || this.bloomBlend > 0.35));
-      const moving = !warpLocked && !bloomLocked && rawMag > 0.08;
+      const dropkickLocked = Boolean(this.activeDropkick);
+      const moving = !warpLocked && !bloomLocked && !dropkickLocked && rawMag > 0.08;
       const wantsSprint = moving && Boolean(input.sprint) && !this.activeBeam;
       this.isSprinting = wantsSprint;
       this.sprintIntensity = MathUtil.lerp(this.sprintIntensity, wantsSprint ? 1 : 0, Math.min(1, dt * 8));
 
-      if (moving) {
+      if (dropkickLocked) {
+        const dk = this.activeDropkick;
+        const u = dk.elapsed / dk.duration;
+        const rampUp = u < 0.14 ? Math.sin((u / 0.14) * Math.PI * 0.5) : 1;
+        const rampDown = u > 0.84 ? Math.max(0, (1 - u) / 0.16) : 1;
+        const spd = dk.speed * Math.max(0.18, rampUp * rampDown);
+        this.vx = Math.sin(dk.yaw) * spd;
+        this.vz = Math.cos(dk.yaw) * spd;
+        this.yaw = dk.yaw;
+        this.walkIntensity = 0;
+        this.sprintIntensity = 0;
+      } else if (moving) {
         const moveScale = Math.min(1, rawMag);
         this.walkIntensity = MathUtil.lerp(this.walkIntensity, moveScale, Math.min(1, dt * 6));
         mx /= rawMag;
@@ -1366,14 +1379,16 @@ window.Kaiju3D.KaijuRegistry = (function () {
 
           city.damageBuilding(b, activeStompDps * dt, world.vfx);
 
-          // Holding Shift while moving slams into buildings with heavy ram impact bursts
-          if (this.isSprinting && !b.destroyed && moveSpeed >= ramReadySpeed) {
-            if (this.simTime - (b._lastRamAt ?? -99) >= ramCooldown) {
+          // Holding Shift while moving (or executing Showa Flying Dropkick) slams straight through buildings!
+          if ((this.activeDropkick || (this.isSprinting && moveSpeed >= ramReadySpeed)) && !b.destroyed) {
+            const activeCooldown = this.activeDropkick ? 0.12 : ramCooldown;
+            const activeDmg = this.activeDropkick ? (this.activeDropkick.damage ?? 230) : ramDamage;
+            if (this.simTime - (b._lastRamAt ?? -99) >= activeCooldown) {
               b._lastRamAt = this.simTime;
-              city.damageBuilding(b, ramDamage, world.vfx);
-              world.vfx.addShake(this.def.stats.ramShake ?? 6.2, 0.22);
-              world.vfx.spawnShockwave(closestX, Math.max(8, this.y + 24), closestZ, this.radius * 1.75, 1.0, 0.68, 0.22, 0.34);
-              world.vfx.spawnRubbleBurst(closestX, Math.min(bHeight * 0.65, this.y + 68), closestZ, 7, 0.65, 0.62, 0.58);
+              city.damageBuilding(b, activeDmg, world.vfx);
+              world.vfx.addShake(this.activeDropkick ? 9.5 : (this.def.stats.ramShake ?? 6.2), 0.24);
+              world.vfx.spawnShockwave(closestX, Math.max(8, this.y + 24), closestZ, this.radius * 1.9, 1.0, 0.72, 0.26, 0.36);
+              world.vfx.spawnRubbleBurst(closestX, Math.min(bHeight * 0.65, this.y + 68), closestZ, this.activeDropkick ? 12 : 7, 0.65, 0.62, 0.58);
               if (world.sfx) world.sfx.playBuildingHit();
             }
           }

@@ -137,6 +137,31 @@ window.Kaiju3D.Abilities = (function () {
       return;
     }
 
+    if (ability.kind === 'dropkick') {
+      const adx = world.aim.x - kaiju.x;
+      const adz = world.aim.z - kaiju.z;
+      const kickYaw = Math.hypot(adx, adz) > 8 ? Math.atan2(adx, adz) : kaiju.yaw;
+      kaiju.yaw = kickYaw;
+      kaiju.roarTimer = 0;
+      kaiju.activeDropkick = {
+        elapsed: 0,
+        duration: ability.duration ?? 1.08,
+        yaw: kickYaw,
+        speed: ability.speed ?? 560,
+        damage: ability.damage ?? 230,
+        range: ability.range ?? 165,
+        dustTimer: 0,
+        hitTick: 0
+      };
+      vfx.addShake(6.5, 0.24);
+      vfx.spawnShockwave(kaiju.x, 8, kaiju.z, kaiju.radius * 2.1, 0.85, 0.88, 0.92, 0.36);
+      if (world.sfx) {
+        if (typeof world.sfx.playRoar === 'function') world.sfx.playRoar('showagodzilla');
+        if (typeof world.sfx.playTailSwipe === 'function') world.sfx.playTailSwipe();
+      }
+      return;
+    }
+
     if (ability.kind === 'dorsalRays') {
       const range = ability.range ?? 360;
       const vReach = ability.verticalReach ?? 260;
@@ -1178,6 +1203,62 @@ window.Kaiju3D.Abilities = (function () {
         if (vs.elapsed >= vs.duration) {
           kaiju.activeVineSprouts.splice(i, 1);
         }
+      }
+    }
+
+    // Showa Godzilla T: 1973 Godzilla vs. Megalon gravity-defying flying tail-slide dropkick!
+    if (kaiju.activeDropkick) {
+      const dk = kaiju.activeDropkick;
+      dk.elapsed += dt;
+      const u = dk.elapsed / dk.duration;
+      const fx = Math.sin(dk.yaw);
+      const fz = Math.cos(dk.yaw);
+
+      if (u >= 0.08 && u <= 0.90) {
+        dk.dustTimer -= dt;
+        if (dk.dustTimer <= 0) {
+          dk.dustTimer = 0.036;
+          // Tail-drag skid dust & friction sparks on the ground behind his hovering body
+          for (let d = 0; d < 2; d++) {
+            const tailDist = 35 + Math.random() * 85;
+            world.vfx.spawnParticle({
+              x: kaiju.x - fx * tailDist + (Math.random() - 0.5) * 18,
+              y: 4 + Math.random() * 6,
+              z: kaiju.z - fz * tailDist + (Math.random() - 0.5) * 18,
+              vx: -fx * (85 + Math.random() * 90) + (Math.random() - 0.5) * 55,
+              vy: 28 + Math.random() * 55,
+              vz: -fz * (85 + Math.random() * 90) + (Math.random() - 0.5) * 55,
+              gravity: -12,
+              size: d === 0 ? 12 : 6,
+              endSize: d === 0 ? 30 : 2,
+              r: d === 0 ? 0.68 : 1.0,
+              g: d === 0 ? 0.64 : 0.72,
+              b: d === 0 ? 0.58 : 0.24,
+              a: d === 0 ? 0.52 : 0.90,
+              emissive: d === 0 ? 0 : 0.95,
+              life: d === 0 ? 0.45 : 0.22,
+              drag: 0.94
+            });
+          }
+        }
+
+        dk.hitTick -= dt;
+        if (dk.hitTick <= 0) {
+          dk.hitTick = 0.085;
+          const feetX = kaiju.x + fx * 92;
+          const feetZ = kaiju.z + fz * 92;
+          world.city.damageInCone3D(feetX, 0, feetZ, dk.yaw, 1.35, dk.range, 165, dk.damage * 0.48, world.vfx);
+          world.city.crushTreesCircle(feetX, 0, feetZ, dk.range * 0.68, world.vfx);
+          if (world.military) {
+            world.military.destroyInRadius3D(feetX, Math.max(24, kaiju.y + 32), feetZ, dk.range * 0.85, 165, world);
+          }
+        }
+      }
+
+      if (dk.elapsed >= dk.duration) {
+        kaiju.activeDropkick = null;
+        world.vfx.spawnShockwave(kaiju.x, Math.max(6, kaiju.y + 6), kaiju.z, kaiju.radius * 2.0, 0.78, 0.80, 0.84, 0.34);
+        if (world.sfx) world.sfx.playFootstep();
       }
     }
 
