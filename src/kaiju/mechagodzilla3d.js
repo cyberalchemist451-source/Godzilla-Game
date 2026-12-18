@@ -79,6 +79,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       beam: {
         kind: 'beam',
         beamStyle: 'laser',
+        beamAudioStyle: 'mechaLaser',
         beamCount: 1,
         key: 'B',
         id: 'plasma-mega-buster',
@@ -87,7 +88,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         cooldown: 1.0,
         energyCost: 12,
         energyDrain: 14,
-        chargeDuration: 0.56,
+        chargeDuration: 1.0,
         fireDuration: 2.50,
         range: 860,
         beamRadius: 21,

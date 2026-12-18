@@ -20,7 +20,7 @@ window.Kaiju3D.Abilities = (function () {
         ? (ability.escalateFireDuration ?? 4.25)
         : (ability.fireDuration ?? 2.45);
       const isBloomBeam = Boolean(kaiju.isBloomed && ability.bloomDps);
-      const chargeStyle = isBloomBeam ? 'laser' : (ability.beamStyle || 'atomic');
+      const chargeStyle = isBloomBeam ? 'laser' : (ability.beamAudioStyle || ability.beamStyle || 'atomic');
       kaiju.activeBeam = {
         slotKey,
         ability,
@@ -1378,7 +1378,7 @@ window.Kaiju3D.Abilities = (function () {
         ? 'shinEscalate'
         : isBloomBeam
           ? 'laser'
-          : (ability.beamStyle === 'minusOne' ? 'atomic' : (ability.beamStyle || 'atomic'));
+          : (ability.beamAudioStyle || (ability.beamStyle === 'minusOne' ? 'atomic' : (ability.beamStyle || 'atomic')));
       if (world.sfx) {
         if (ability.beamStyle === 'minusOne' && typeof world.sfx.playPistonSlam === 'function') {
           world.sfx.playPistonSlam();

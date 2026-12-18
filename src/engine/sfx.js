@@ -734,12 +734,109 @@ window.Kaiju3D.SFX = (function () {
       src.start(now, Math.random() * 0.5, 0.15);
     }
 
+    _createMechaLaserGraph(ctx, beamBus, now, noiseOff, duration, startOctaveLow) {
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc2.type = 'triangle';
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 1.1;
+
+      const lGain = ctx.createGain();
+
+      const hSrc = ctx.createBufferSource();
+      hSrc.buffer = this.noiseBuffer;
+      hSrc.loop = true;
+      const hBp = ctx.createBiquadFilter();
+      hBp.type = 'bandpass';
+      hBp.Q.value = 1.0;
+      const hGain = ctx.createGain();
+
+      if (startOctaveLow) {
+        osc1.frequency.setValueAtTime(110, now);
+        osc1.frequency.exponentialRampToValueAtTime(220, now + duration);
+        osc2.frequency.setValueAtTime(220, now);
+        osc2.frequency.exponentialRampToValueAtTime(440, now + duration);
+        lp.frequency.setValueAtTime(490, now);
+        lp.frequency.exponentialRampToValueAtTime(980, now + duration);
+        hBp.frequency.setValueAtTime(420, now);
+        hBp.frequency.exponentialRampToValueAtTime(840, now + duration);
+
+        lGain.gain.setValueAtTime(0, now);
+        lGain.gain.linearRampToValueAtTime(0.11, now + Math.min(0.05, duration * 0.25));
+        lGain.gain.linearRampToValueAtTime(0.24, now + duration);
+
+        hGain.gain.setValueAtTime(0, now);
+        hGain.gain.linearRampToValueAtTime(0.06, now + Math.min(0.05, duration * 0.25));
+        hGain.gain.linearRampToValueAtTime(0.16, now + duration);
+      } else {
+        osc1.frequency.setValueAtTime(220, now);
+        osc2.frequency.setValueAtTime(440, now);
+        lp.frequency.setValueAtTime(980, now);
+        hBp.frequency.setValueAtTime(840, now);
+
+        lGain.gain.setValueAtTime(0, now);
+        lGain.gain.linearRampToValueAtTime(0.24, now + 0.025);
+        hGain.gain.setValueAtTime(0, now);
+        hGain.gain.linearRampToValueAtTime(0.16, now + 0.03);
+      }
+
+      osc1.connect(lp); osc2.connect(lp);
+      lp.connect(lGain); lGain.connect(beamBus);
+      osc1.start(now); osc2.start(now);
+
+      hSrc.connect(hBp); hBp.connect(hGain); hGain.connect(beamBus);
+      hSrc.start(now, noiseOff());
+
+      return {
+        nodes: [osc1, osc2, hSrc],
+        windDown: {
+          duration: 1.0,
+          chargeStart: now,
+          chargeEnd: startOctaveLow ? (now + duration) : now,
+          params: [
+            { param: osc1.frequency, low: 110, high: 220 },
+            { param: osc2.frequency, low: 220, high: 440 },
+            { param: lp.frequency,   low: 490, high: 980 },
+            { param: hBp.frequency,  low: 420, high: 840 }
+          ]
+        }
+      };
+    }
+
     playBeamCharge(duration = 0.72, style = 'atomic') {
       if (!this.isReady()) return;
       const ctx = this.ctx;
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
       this._duckMusic(0.42, duration + 0.16, 0.45);
+
+      if (style === 'mechaLaser') {
+        this._stopActiveBeamNodes(0.03);
+        const beamCeiling = ctx.createBiquadFilter();
+        beamCeiling.type = 'lowpass';
+        beamCeiling.frequency.value = 1850;
+        beamCeiling.Q.value = 0.55;
+
+        const beamBus = ctx.createGain();
+        beamBus.gain.setValueAtTime(0.95, now);
+        beamBus.connect(beamCeiling);
+        beamCeiling.connect(out);
+        if (this.sfxHallSend) beamCeiling.connect(this.sfxHallSend);
+
+        const noiseOff = () => (this.noiseBuffer ? Math.random() * Math.max(0.2, this.noiseBuffer.duration - 1.5) : 0);
+        const graph = this._createMechaLaserGraph(ctx, beamBus, now, noiseOff, duration, true);
+        this._activeBeamAudio = {
+          style: 'mechaLaser',
+          bus: beamBus,
+          ceiling: beamCeiling,
+          nodes: graph.nodes,
+          windDown: graph.windDown
+        };
+        return;
+      }
 
       if (style === 'sonic') {
         // Quick pneumatic pterosaur chest inhale & throat hiss before Sonic Scream Blast
@@ -1006,42 +1103,78 @@ window.Kaiju3D.SFX = (function () {
         this._beamStopTimer = null;
       }
       const active = this._activeBeamAudio;
-      if (!active || !this.ctx) return;
+      if (!active || !this.ctx) return fadeSec;
       this._activeBeamAudio = null;
       const now = this.ctx.currentTime;
       const bus = active.bus;
       const curGain = typeof bus.gain.value === 'number' ? bus.gain.value : 0.95;
       if (typeof bus.gain.cancelScheduledValues === 'function') bus.gain.cancelScheduledValues(now);
-      bus.gain.setValueAtTime(Math.max(0.0001, curGain), now);
-      bus.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
-      const stopAt = now + fadeSec + 0.03;
+
+      let actualFade = fadeSec;
+      if (active.windDown && fadeSec >= 0.06) {
+        const wd = active.windDown;
+        const span = wd.chargeEnd - wd.chargeStart;
+        const u = span > 0.001 ? Math.max(0, Math.min(1, (now - wd.chargeStart) / span)) : 1;
+        actualFade = Math.max(0.18, wd.duration * u);
+        for (let i = 0; i < wd.params.length; i++) {
+          const item = wd.params[i];
+          const curVal = item.low * Math.pow(item.high / item.low, u);
+          if (typeof item.param.cancelScheduledValues === 'function') item.param.cancelScheduledValues(now);
+          item.param.setValueAtTime(curVal, now);
+          item.param.exponentialRampToValueAtTime(item.low, now + actualFade);
+        }
+        bus.gain.setValueAtTime(Math.max(0.0001, curGain), now);
+        bus.gain.linearRampToValueAtTime(Math.max(0.0001, curGain * 0.46), now + actualFade * 0.45);
+        bus.gain.exponentialRampToValueAtTime(0.0001, now + actualFade);
+      } else {
+        bus.gain.setValueAtTime(Math.max(0.0001, curGain), now);
+        bus.gain.linearRampToValueAtTime(0.0001, now + actualFade);
+      }
+
+      const stopAt = now + actualFade + 0.04;
       for (const node of active.nodes) {
         try { node.stop(stopAt); } catch (_) {}
       }
+      return actualFade;
     }
 
     stopBeamAudio(fadeSec = 0.09) {
-      this._stopActiveBeamNodes(fadeSec);
+      const actualFade = this._stopActiveBeamNodes(fadeSec);
       if (!this.ctx) return;
       const now = this.ctx.currentTime;
-      this._beamActiveUntil = now + fadeSec;
+      this._beamActiveUntil = now + actualFade;
       this._duckUntil = 0;
       if (this.musicDuckGain && this.musicEnabled) {
         const g = this.musicDuckGain.gain;
         if (typeof g.cancelScheduledValues === 'function') g.cancelScheduledValues(now);
-        g.setTargetAtTime(1.0, now + fadeSec * 0.4, 0.28);
+        g.setTargetAtTime(1.0, now + actualFade * 0.4, 0.28);
       }
     }
 
     startBeamAudio(style = 'atomic', options = null) {
       if (!this.isReady()) return;
-      this._stopActiveBeamNodes(0.03);
       const ctx = this.ctx;
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
       const maxHold = 18.0;
       this._beamActiveUntil = Math.max(this._beamActiveUntil, now + maxHold);
       this._duckMusic(0.18, maxHold, 0.72);
+
+      // Seamless handoff from Mechagodzilla's 1s octave-up charge directly into the steady firing tone
+      if (style === 'mechaLaser' && this._activeBeamAudio && this._activeBeamAudio.style === 'mechaLaser') {
+        const wd = this._activeBeamAudio.windDown;
+        if (wd && wd.params) {
+          for (let i = 0; i < wd.params.length; i++) {
+            const item = wd.params[i];
+            if (typeof item.param.cancelScheduledValues === 'function') item.param.cancelScheduledValues(now);
+            item.param.setTargetAtTime(item.high, now, 0.02);
+          }
+          wd.chargeEnd = now;
+        }
+        return;
+      }
+
+      this._stopActiveBeamNodes(0.03);
 
       const beamCeiling = ctx.createBiquadFilter();
       beamCeiling.type = 'lowpass';
@@ -1295,6 +1428,14 @@ window.Kaiju3D.SFX = (function () {
         pSrc.connect(pBp); pBp.connect(pGain); pGain.connect(beamBus);
         pSrc.start(now, noiseOff());
         nodes.push(pSrc);
+        return;
+      }
+
+      if (style === 'mechaLaser') {
+        const graph = this._createMechaLaserGraph(ctx, beamBus, now, noiseOff, 1.0, false);
+        nodes.push(...graph.nodes);
+        this._activeBeamAudio.style = 'mechaLaser';
+        this._activeBeamAudio.windDown = graph.windDown;
         return;
       }
 
