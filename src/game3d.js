@@ -35,6 +35,11 @@ window.Kaiju3D = window.Kaiju3D || {};
     victoryBanner: document.getElementById('victory-banner'),
     victoryScore: document.getElementById('victory-score'),
     victoryResetBtn: document.getElementById('victory-reset-btn'),
+    errorBanner: document.getElementById('error-banner'),
+    errorMessage: document.getElementById('error-message'),
+    errorResumeBtn: document.getElementById('error-resume-btn'),
+    errorResetBtn: document.getElementById('error-reset-btn'),
+    perfOverlay: document.getElementById('perf-overlay'),
     touchControls: document.getElementById('touch-controls'),
     touchJoystick: document.getElementById('touch-joystick'),
     touchKnob: document.getElementById('touch-stick-knob'),
@@ -684,6 +689,9 @@ window.Kaiju3D = window.Kaiju3D || {};
         e.preventDefault();
         updateAim3D();
         kaiju.triggerAbility('roar', frameWorld);
+      } else if (code === 'KeyP' || code === 'F3') {
+        e.preventDefault();
+        togglePerfOverlay();
       }
     }
   }, { capture: true });
@@ -969,12 +977,14 @@ window.Kaiju3D = window.Kaiju3D || {};
     });
   }
 
-  ui.kaijuSelect.addEventListener('change', (e) => {
+    ui.kaijuSelect.addEventListener('change', (e) => {
+    clearFrameError();
     spawnKaiju(e.target.value, true);
     ui.kaijuSelect.blur();
   });
 
   ui.resetBtn.addEventListener('click', () => {
+    clearFrameError();
     resetCity();
     ui.resetBtn.blur();
   });
@@ -992,116 +1002,214 @@ window.Kaiju3D = window.Kaiju3D || {};
   snapCamera();
   updateMatrices();
 
+  // Simulation step: input sampling, kaiju/military/city/vfx updates, camera follow.
+  function stepSimulation(dt) {
+    frameInput.up = pressedCodes.has('KeyW') || pressedCodes.has('ArrowUp');
+    frameInput.down = pressedCodes.has('KeyS') || pressedCodes.has('ArrowDown');
+    frameInput.left = pressedCodes.has('KeyA') || pressedCodes.has('ArrowLeft');
+    frameInput.right = pressedCodes.has('KeyD') || pressedCodes.has('ArrowRight');
+    frameInput.moveX = touchState.moveX;
+    frameInput.moveY = touchState.moveY;
+    frameInput.sprint = pressedCodes.has('ShiftLeft') || pressedCodes.has('ShiftRight') || touchState.sprintToggled;
+    frameInput.ascend = false;
+    frameInput.descend = pressedCodes.has('ControlLeft') || pressedCodes.has('ControlRight') || pressedCodes.has('KeyF') || touchState.descendHeld;
+    frameInput.beam = pressedCodes.has('KeyB') || hudBeamHeld || touchState.beamHeld;
+    frameInput.meleeHeld = mouseMeleeHeld || touchState.meleeHeld;
+
+    const stickMag = Math.hypot(touchState.moveX, touchState.moveY);
+    const stickMoving = touchState.active && stickMag > 0.12;
+    if (stickMoving && touchState.aimTouches.size === 0) {
+      touchState.touchAimOverride = false;
+    }
+    const firingAimWeapon = Boolean(kaiju.activeBeam || kaiju.activeMechaFire);
+    if (!firingAimWeapon) {
+      touchState.steeringBeam = false;
+      if (stickMoving && !touchState.touchAimOverride) {
+        mouse.active = false;
+      }
+    }
+
+    updateAim3D();
+
+    if (firingAimWeapon && (stickMoving || touchState.steeringBeam)) {
+      if (!touchState.steeringBeam) {
+        touchState.steerYaw = kaiju.yaw;
+        touchState.steeringBeam = true;
+      }
+      if (stickMoving) {
+        const stickYaw = Math.atan2(touchState.moveX, touchState.moveY);
+        touchState.steerYaw = MathUtil.turnTowards(touchState.steerYaw, stickYaw, 4.6 * dt, 11, dt);
+      }
+      const bAb = kaiju.activeBeam ? kaiju.activeBeam.ability : kaiju.activeMechaFire.ability;
+      const maxR = (kaiju.isBloomed && bAb.bloomRange) ? bAb.bloomRange : (bAb.range || 640);
+      const steerDist = MathUtil.clamp(maxR * 0.56, 220, 460);
+      frameWorld.aim.x = kaiju.x + Math.sin(touchState.steerYaw) * steerDist;
+      frameWorld.aim.y = 18;
+      frameWorld.aim.z = kaiju.z + Math.cos(touchState.steerYaw) * steerDist;
+      Mat4.projectToScreen(frameWorld.aim.x, frameWorld.aim.y, frameWorld.aim.z, viewProjMat, view.width, view.height, aimProj);
+      if (aimProj.visible) {
+        mouse.screenX = aimProj.x;
+        mouse.screenY = aimProj.y;
+        mouse.active = true;
+      }
+    }
+
+    if (frameInput.beam && !kaiju.activeBeam) {
+      kaiju.triggerAbility('beam', frameWorld);
+    }
+    kaiju.update(dt, frameInput, frameWorld);
+    if (junior) junior.update(dt, kaiju, frameWorld);
+    military.update(dt, kaiju, frameWorld);
+    city.update(dt, vfx);
+    vfx.update(dt);
+
+    const camHeight = kaiju.def.stats.cameraDistanceY ?? 420;
+    const camBack = kaiju.def.stats.cameraDistanceZ ?? 370;
+    const targetY = kaiju.def.stats.cameraTargetY ?? 42;
+    const goalTargetX = kaiju.x;
+    const goalTargetY = Math.max(0, kaiju.y) + targetY;
+    const goalTargetZ = kaiju.z - 22;
+    const goalCamX = kaiju.x;
+    const goalCamY = Math.max(0, kaiju.y) + camHeight * view.zoom;
+    const goalCamZ = kaiju.z + camBack * view.zoom;
+
+    const camFollow = Math.min(1, dt * 7);
+    cam.targetX = MathUtil.lerp(cam.targetX, goalTargetX, camFollow);
+    cam.targetY = MathUtil.lerp(cam.targetY, goalTargetY, camFollow);
+    cam.targetZ = MathUtil.lerp(cam.targetZ, goalTargetZ, camFollow);
+    cam.x = MathUtil.lerp(cam.x, goalCamX, camFollow);
+    cam.y = MathUtil.lerp(cam.y, goalCamY, camFollow);
+    cam.z = MathUtil.lerp(cam.z, goalCamZ, camFollow);
+
+    vfx.writeShakeOffset(frameShake);
+    updateMatrices();
+  }
+
+  // Render pass: instanced WebGL scene, then 2D overlay and HUD.
+  // `timing` (optional) receives per-phase CPU milliseconds for benchmarking.
+  function renderScene(elapsedSec, timing) {
+    const t0 = timing ? performance.now() : 0;
+    const cullRadius = 760 * view.zoom;
+    renderer.beginFrame();
+    city.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
+    military.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
+    if (junior) junior.render3D(renderer, elapsedSec);
+    kaiju.render3D(renderer, elapsedSec);
+    vfx.render3D(renderer, kaiju.x, kaiju.z, cullRadius);
+    const t1 = timing ? performance.now() : 0;
+    renderer.endFrame(viewProjMat, cam.x, cam.y, cam.z);
+    const t2 = timing ? performance.now() : 0;
+
+    ctx2d.clearRect(0, 0, view.width, view.height);
+    vfx.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
+    if (junior) junior.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
+    drawAimReticle2D(elapsedSec);
+    drawMinimap2D();
+
+    updateHUD();
+    if (timing) {
+      timing.build = t1 - t0;
+      timing.submit = t2 - t1;
+      timing.overlay = performance.now() - t2;
+    }
+  }
+
+  const perfState = {
+    visible: false,
+    frames: 0,
+    accumMs: 0,
+    simMs: 0,
+    buildMs: 0,
+    submitMs: 0,
+    lastReport: performance.now(),
+    timing: { build: 0, submit: 0, overlay: 0 },
+    stats: { triangles: 0, instances: 0, dropped: 0 }
+  };
+
+  function togglePerfOverlay(force) {
+    perfState.visible = typeof force === 'boolean' ? force : !perfState.visible;
+    if (ui.perfOverlay) ui.perfOverlay.classList.toggle('hidden', !perfState.visible);
+    perfState.frames = 0;
+    perfState.accumMs = 0;
+    perfState.simMs = 0;
+    perfState.buildMs = 0;
+    perfState.submitMs = 0;
+    perfState.lastReport = performance.now();
+  }
+
+  function updatePerfOverlay(now, simMs) {
+    if (!perfState.visible || !ui.perfOverlay) return;
+    perfState.frames++;
+    perfState.simMs += simMs;
+    perfState.buildMs += perfState.timing.build;
+    perfState.submitMs += perfState.timing.submit;
+    const elapsed = now - perfState.lastReport;
+    if (elapsed < 250) return;
+    const n = perfState.frames || 1;
+    const fps = (n * 1000) / elapsed;
+    const st = renderer.getStats(perfState.stats);
+    const dropStr = st.dropped > 0 ? `  drop:${st.dropped}` : '';
+    ui.perfOverlay.textContent =
+      `${fps.toFixed(0)} FPS (${(elapsed / n).toFixed(1)} ms)\n` +
+      `tris:${(st.triangles / 1000).toFixed(1)}k  inst:${st.instances}${dropStr}\n` +
+      `sim:${(perfState.simMs / n).toFixed(1)}  bld:${(perfState.buildMs / n).toFixed(1)}  gpu:${(perfState.submitMs / n).toFixed(1)}`;
+    perfState.frames = 0;
+    perfState.simMs = 0;
+    perfState.buildMs = 0;
+    perfState.submitMs = 0;
+    perfState.lastReport = now;
+  }
+
+  // Dev/benchmark hooks (see bench_cdp.mjs). Harmless in normal play.
+  window.Kaiju3D.debug = {
+    get kaiju() { return kaiju; },
+    get city() { return city; },
+    renderer, military, junior, vfx, sfx, frameWorld, frameInput, pressedCodes,
+    setMouseMeleeHeld(v) { mouseMeleeHeld = Boolean(v); },
+    togglePerf: togglePerfOverlay,
+    spawnKaiju, resetCity, snapCamera, updateAim3D, stepSimulation, renderScene
+  };
+
+  function clearFrameError() {
+    loopPaused = false;
+    if (ui.errorBanner) ui.errorBanner.classList.add('hidden');
+  }
+
+  function reportFrameError(err) {
+    loopPaused = true;
+    console.error('[Kaiju3D] Frame error:', err);
+    if (ui.errorMessage) {
+      const msg = (err && err.message) ? err.message : String(err);
+      ui.errorMessage.textContent = `${currentKaijuId}: ${msg}`;
+    }
+    if (ui.errorBanner) ui.errorBanner.classList.remove('hidden');
+  }
+
+  if (ui.errorResumeBtn) ui.errorResumeBtn.addEventListener('click', clearFrameError);
+  if (ui.errorResetBtn) ui.errorResetBtn.addEventListener('click', () => { clearFrameError(); resetCity(); });
+
+  let loopPaused = false;
   let lastTime = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
-    if (!document.hidden) {
-      const elapsedSec = now / 1000;
-
-      frameInput.up = pressedCodes.has('KeyW') || pressedCodes.has('ArrowUp');
-      frameInput.down = pressedCodes.has('KeyS') || pressedCodes.has('ArrowDown');
-      frameInput.left = pressedCodes.has('KeyA') || pressedCodes.has('ArrowLeft');
-      frameInput.right = pressedCodes.has('KeyD') || pressedCodes.has('ArrowRight');
-      frameInput.moveX = touchState.moveX;
-      frameInput.moveY = touchState.moveY;
-      frameInput.sprint = pressedCodes.has('ShiftLeft') || pressedCodes.has('ShiftRight') || touchState.sprintToggled;
-      frameInput.ascend = false;
-      frameInput.descend = pressedCodes.has('ControlLeft') || pressedCodes.has('ControlRight') || pressedCodes.has('KeyF') || touchState.descendHeld;
-      frameInput.beam = pressedCodes.has('KeyB') || hudBeamHeld || touchState.beamHeld;
-      frameInput.meleeHeld = mouseMeleeHeld || touchState.meleeHeld;
-
-      const stickMag = Math.hypot(touchState.moveX, touchState.moveY);
-      const stickMoving = touchState.active && stickMag > 0.12;
-      if (stickMoving && touchState.aimTouches.size === 0) {
-        touchState.touchAimOverride = false;
+    if (!loopPaused && !document.hidden) {
+      try {
+        const t0 = perfState.visible ? performance.now() : 0;
+        stepSimulation(dt);
+        const t1 = perfState.visible ? performance.now() : 0;
+        renderScene(now / 1000, perfState.visible ? perfState.timing : null);
+        if (perfState.visible) updatePerfOverlay(now, t1 - t0);
+      } catch (err) {
+        reportFrameError(err);
       }
-      const firingAimWeapon = Boolean(kaiju.activeBeam || kaiju.activeMechaFire);
-      if (!firingAimWeapon) {
-        touchState.steeringBeam = false;
-        if (stickMoving && !touchState.touchAimOverride) {
-          mouse.active = false;
-        }
-      }
-
-      updateAim3D();
-
-      if (firingAimWeapon && (stickMoving || touchState.steeringBeam)) {
-        if (!touchState.steeringBeam) {
-          touchState.steerYaw = kaiju.yaw;
-          touchState.steeringBeam = true;
-        }
-        if (stickMoving) {
-          const stickYaw = Math.atan2(touchState.moveX, touchState.moveY);
-          touchState.steerYaw = MathUtil.turnTowards(touchState.steerYaw, stickYaw, 4.6 * dt, 11, dt);
-        }
-        const bAb = kaiju.activeBeam ? kaiju.activeBeam.ability : kaiju.activeMechaFire.ability;
-        const maxR = (kaiju.isBloomed && bAb.bloomRange) ? bAb.bloomRange : (bAb.range || 640);
-        const steerDist = MathUtil.clamp(maxR * 0.56, 220, 460);
-        frameWorld.aim.x = kaiju.x + Math.sin(touchState.steerYaw) * steerDist;
-        frameWorld.aim.y = 18;
-        frameWorld.aim.z = kaiju.z + Math.cos(touchState.steerYaw) * steerDist;
-        Mat4.projectToScreen(frameWorld.aim.x, frameWorld.aim.y, frameWorld.aim.z, viewProjMat, view.width, view.height, aimProj);
-        if (aimProj.visible) {
-          mouse.screenX = aimProj.x;
-          mouse.screenY = aimProj.y;
-          mouse.active = true;
-        }
-      }
-
-      if (frameInput.beam && !kaiju.activeBeam) {
-        kaiju.triggerAbility('beam', frameWorld);
-      }
-      kaiju.update(dt, frameInput, frameWorld);
-      if (junior) junior.update(dt, kaiju, frameWorld);
-      military.update(dt, kaiju, frameWorld);
-      city.update(dt, vfx);
-      vfx.update(dt);
-
-      const camHeight = kaiju.def.stats.cameraDistanceY ?? 420;
-      const camBack = kaiju.def.stats.cameraDistanceZ ?? 370;
-      const targetY = kaiju.def.stats.cameraTargetY ?? 42;
-      const goalTargetX = kaiju.x;
-      const goalTargetY = Math.max(0, kaiju.y) + targetY;
-      const goalTargetZ = kaiju.z - 22;
-      const goalCamX = kaiju.x;
-      const goalCamY = Math.max(0, kaiju.y) + camHeight * view.zoom;
-      const goalCamZ = kaiju.z + camBack * view.zoom;
-
-      const camFollow = Math.min(1, dt * 7);
-      cam.targetX = MathUtil.lerp(cam.targetX, goalTargetX, camFollow);
-      cam.targetY = MathUtil.lerp(cam.targetY, goalTargetY, camFollow);
-      cam.targetZ = MathUtil.lerp(cam.targetZ, goalTargetZ, camFollow);
-      cam.x = MathUtil.lerp(cam.x, goalCamX, camFollow);
-      cam.y = MathUtil.lerp(cam.y, goalCamY, camFollow);
-      cam.z = MathUtil.lerp(cam.z, goalCamZ, camFollow);
-
-      vfx.writeShakeOffset(frameShake);
-      updateMatrices();
-
-      // 3D WebGL Pass
-      const cullRadius = 760 * view.zoom;
-      renderer.beginFrame();
-      city.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
-      military.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
-      if (junior) junior.render3D(renderer, elapsedSec);
-      kaiju.render3D(renderer, elapsedSec);
-      vfx.render3D(renderer, kaiju.x, kaiju.z, cullRadius);
-      renderer.endFrame(viewProjMat, cam.x, cam.y, cam.z);
-
-      // 2D Overlay Pass (projected floating scores, aim reticle, minimap)
-      ctx2d.clearRect(0, 0, view.width, view.height);
-      vfx.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
-      if (junior) junior.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
-      drawAimReticle2D(elapsedSec);
-      drawMinimap2D();
-
-      updateHUD();
     }
 
     requestAnimationFrame(frame);
   }
 
-  requestAnimationFrame(frame);
+  if (!window.Kaiju3D.BENCH) {
+    requestAnimationFrame(frame);
+  }
 })();

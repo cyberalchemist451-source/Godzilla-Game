@@ -748,6 +748,7 @@ window.Kaiju3D.Renderer = (function () {
       this.gl = gl;
       this.capacity = capacity;
       this.count = 0;
+      this.dropped = 0; // instances rejected because the batch was full (perf/debug stat)
       this.data = new Float32Array(capacity * FLOATS_PER_INSTANCE);
       this.indexCount = geom.indices.length;
 
@@ -789,10 +790,11 @@ window.Kaiju3D.Renderer = (function () {
 
     reset() {
       this.count = 0;
+      this.dropped = 0;
     }
 
     pushMatrix(mat, r, g, b, a = 1, emissive = 0) {
-      if (this.count >= this.capacity) return;
+      if (this.count >= this.capacity) { this.dropped++; return; }
       const off = this.count * FLOATS_PER_INSTANCE;
       this.data.set(mat, off);
       this.data[off + 16] = r;
@@ -999,6 +1001,22 @@ window.Kaiju3D.Renderer = (function () {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
       gl.bindVertexArray(null);
+    }
+
+    getStats(out = { triangles: 0, instances: 0, dropped: 0 }) {
+      let tris = 0;
+      let inst = 0;
+      let drop = 0;
+      for (const k in this.batches) {
+        const b = this.batches[k];
+        inst += b.count;
+        drop += b.dropped;
+        tris += b.count * (b.indexCount / 3);
+      }
+      out.triangles = tris;
+      out.instances = inst;
+      out.dropped = drop;
+      return out;
     }
   }
 

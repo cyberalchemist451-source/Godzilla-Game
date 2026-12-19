@@ -200,6 +200,58 @@ html, body {
   color: #cbd5e1;
 }
 
+.error-banner {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(460px, 90vw);
+  background: rgba(24, 12, 18, 0.94);
+  border: 2px solid #ef4444;
+  border-radius: 10px;
+  padding: 16px 22px;
+  text-align: center;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.72);
+  z-index: 30;
+}
+
+.error-banner h2 {
+  color: #fca5a5;
+  margin-bottom: 6px;
+  font-size: 1rem;
+}
+
+.error-banner p {
+  margin-bottom: 12px;
+  color: #e2e8f0;
+  font-size: 0.85rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  word-break: break-word;
+}
+
+.error-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.perf-overlay {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(11, 17, 26, 0.84);
+  border: 1px solid #2f3b52;
+  color: #cbd5e1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  pointer-events: none;
+  z-index: 20;
+  white-space: pre;
+}
+
 .hud-bottom {
   display: flex;
   align-items: center;

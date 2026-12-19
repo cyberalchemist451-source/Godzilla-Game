@@ -39,54 +39,24 @@ Apply these standards to keep all future Kaiju cohesive, movie-faithful, and fas
 - **Standardized Control Mapping**:
   - `WASD`: Ground/flight movement
   - `Shift`: Sprint / Ram (or Wing Dash / Dive Charge)
-  - `Space` / `C` or `F`: Ascend / Descend (enabled automatically when `capabilities.canFly === true`; buildings shorter than `kaiju.y + 4` are flown over cleanly)
+  - `Space` / `C` or `F`: Ascend / Descend / Mode Toggle (enabled via `capabilities.canFly`, `canBurrow`, `canTeleport`, `canBurn`, `canBloom`; buildings shorter than `kaiju.y + 4` are flown over cleanly)
   - `B` (`beam`), `T` (`sweep`), `Left Click` (`melee`), `R` (`roar`)
+  - `P` / `F3`: Toggle live FPS, triangle count, instance count, and CPU timing overlay (`renderer.getStats()`)
 - **Mouth / Nozzle Alignment**: Mutate `kaiju.mouthPos` (or weapon origin in `render3D`) and taper `beam` origins inside jaws/emissive emitters (`0.11×` -> `1.0×` over `~70` units) before flaring to full width.
-- **Audio Bus Safety**: Route all new SFX/roars through the isolated Web Audio `sfx` module (separate dynamically compressed SFX bus from music bus) to avoid clipping/static during overlapping destruction impacts.
+- **Audio Bus Safety**: Route all new SFX/roars through the isolated Web Audio `sfx` module (`src/engine/sfx.js` core + `src/engine/sfxKaiju.js` monster SFX, or `sfx.registerRoar(kaijuId, fn)`).
 
 ---
 
-## 3. Future Kaiju Concepts & Custom Ability Hooks
+## 3. Roster Status, Custom Ability Hooks & Next Kaiju Concept
 
-Note: `AbilitySystem3D` supports full custom behavior on any ability slot via **`onTrigger(kaiju, ability, world)`** and **`onUpdate(kaiju, ability, world, dt)`**, or by reusing built-in `kind: 'beam' | 'sweep' | 'melee' | 'roar'`.
+Note: `AbilitySystem3D` (`src/abilities/abilitySystem3d.js`) supports custom behavior without editing core files via:
+- Per-ability **`onTrigger(kaiju, ability, world)`** and **`onUpdate(kaiju, ability, world, dt)`**
+- **`Abilities.registerKind(kind, { trigger, update, render3D })`** and **`Abilities.registerBeamStyle(style, renderFn)`** (used by `src/abilities/specialAbilities3d.js`)
 
-### Concept 1: **Rodan** (*The Fire Demon — High-Speed Aerial Striker*)
-- **Role / Mobility**: Fast supersonic flyer (`canFly: true`, `maxAltitude: 230`, `ascendSpeed: 155`, `flySpeedMultiplier: 1.65`).
-- **Model Blueprint (`src/kaiju/rodan3d.js`)**: Angular spiked crests behind narrow armored beak, articulated multi-segment membranous wings flapping (`Math.sin(time * speed)` with banked `kaiju.roll` during turns), chest magma plates (`SKIN` + molten orange crack accents), talons tucked cleanly in flight and extended near `y < 30`.
-- **Signature Powers**:
-  - `B` (**Uranium Heat Beam** — `kind: 'beam'`): Warm volcanic crimson-amber thermal ray (`coreRgb: [1.0, 0.96, 0.85]`, `glowRgb: [1.0, 0.36, 0.08]`), short charge (`0.38s`), tight beak-tip taper.
-  - `T` (**Sonic Boom Shockwave** — `kind: 'sweep'` or custom `onTrigger`): Banking wing-clap overfly emitting an expanding supersonic ring (`range: 310`) that flattens shorter buildings directly underneath flight path and downs nearby fighter jets.
-  - `Left Click` (**Talon Dive Strike** — `kind: 'melee'`): Forward banking wing-lunge & dual talon rake (`lungeSpeed: 160`, wide vertical reach `140` so airborne strikes shred skyscraper rooftops cleanly).
-  - `R` (**Volcanic Screech** — `kind: 'roar'`): Wing-spread hover crest flare with fiery ash particles.
+### Implemented Roster (14 Kaiju)
+`godzilla`, `minusone`, `shingodzilla`, `biollante`, `mechagodzilla` (Kiryu), `ghidorah`, `rodan`, `mothra`, `spacegodzilla`, `gigan`, `destoroyah`, `megalon`, `jetjaguar`, and `showagodzilla` are all implemented in `src/kaiju/`. (Original concepts 1–4 — Rodan, King Ghidorah, Mothra, and Mechagodzilla — are now live.)
 
-### Concept 2: **King Ghidorah** (*The Three-Headed Terror — Triple-Beam Siege Colossus*)
-- **Role / Mobility**: Towering heavy flyer/walker (`canFly: true`, `maxAltitude: 210`, `speed: 58`, `flySpeedMultiplier: 1.35`, massive dual golden bat wings, twin spiked tails).
-- **Model Blueprint (`src/kaiju/ghidorah3d.js`)**: Golden metallic scaled hide (custom gold palette on `SKIN` shader), **3 independent sinuous 6-ring necks & crowned crescent-horned heads** (`leftHead`, `centerHead`, `rightHead`) with independent slight phase offsets and yaw tracking toward cursor!
-- **Signature Powers**:
-  - `B` (**Triple Gravity Beams** — custom `onTrigger` + `onUpdate`): Fires 3 jagged/waving lightning-gold gravity beams originating from all 3 `mouthPos` anchors that converge onto `world.aim` (`coreRgb: [1.0, 1.0, 0.90]`, `glowRgb: [1.0, 0.82, 0.14]`), causing wide cluster devastation at impact.
-  - `T` (**Hurricane Wing Gale** — custom `onTrigger`): Massive twin wing beats pushing cone rubble/dust clouds outward around flanks (`range: 290`, high vertical reach `150` clearing tall towers).
-  - `Left Click` (**Twin-Tail & Tricranial Snap** — `kind: 'melee'`): Alternating outer heads whip forward in biting strikes while twin tails lash backward (`360°` threat control).
-  - `R` (**Bidibidibidi Wing Flare**): Raises all 3 heads and unfurls golden wings skyward while crackling electric sparks ripple along wingtips.
-
-### Concept 3: **Mothra** (*Queen of the Monsters — Agile Radiant Support/Caster*)
-- **Role / Mobility**: Agile hovering flyer (`canFly: true`, `maxAltitude: 245`, `ascendSpeed: 150`, crisp acceleration & tight turn radius).
-- **Model Blueprint (`src/kaiju/mothra3d.js`)**: Segmented fuzzy thorax/abdomen, large glowing geometric patterned forewings/hindwings (layered translucent-looking glowing wedges using `pushWedge` + `pushGlowSphere` accent eyespots), large glowing blue compound eyes, 6 folded forelimbs.
-- **Signature Powers**:
-  - `B` (**Antennae Prism Beams** — `kind: 'beam'`): Dual synchronized golden-violet laser beams firing cleanly from dual antennae tips (`beamRadius: 22`, fast `0.32s` charge, sustained precision building slicer).
-  - `T` (**Reflective Poison Powder Cloud** — custom `onTrigger` / `onUpdate`): Releases a lingering shimmering golden-emerald scale cloud beneath Mothra that continuously damages/collapses buildings underneath and short-circuits incoming jet squadrons while soaring overhead.
-  - `Left Click` (**Wing Gust Dash** — `kind: 'melee'` + short dash): Rapid wing-beat surge (`lungeSpeed: 185`) knocking structures over with concentrated wind shockwaves.
-  - `R` (**Luminous Chorus**): Bright bioluminescent wing pulse + shimmering spore rings (`energy` bonus regen spike during pulse).
-
-### Concept 4: **Mechagodzilla (Kiryu / Heisei)** (*Armored Precision Artillery*)
-- **Role / Mobility**: Heavy armored ground walker with thruster bursts (`canFly: false` or short hover-jet booster via `capabilities.canFly: true, maxAltitude: 85`!).
-- **Model Blueprint (`src/kaiju/mechagodzilla3d.js`)**: Flat-shaded silver-titanium angular armor panels (`emissive: 0` instead of `SKIN`), exposed mechanical piston joints, glowing crimson/gold visor optic band, angular titanium dorsal fins, chest Absolute Zero / Plasma Grenade hatch.
-- **Signature Powers**:
-  - `B` (**Mega-Buster / Chest Plasma Cannon** — `kind: 'beam'`): Rapid multi-color/orange or icy cryo-white chest hatch beam (chest panels slide open during `0.5s` windup, beam anchors cleanly inside open chest aperture).
-  - `T` (**All-Weapons Missile Salvo** — custom `onTrigger` + `onUpdate`): Fires 12 arcing homing micro-missiles from shoulder pods fan-spreading across `360°` buildings and incoming jets.
-  - `Left Click` (**Electrified Titan Punch / Plasma Blade** — `kind: 'melee'`): Piston-driven straight punch / wrist-blade jab with crisp metallic spark bursts.
-  - `R` (**Targeting Lock Override / Thruster Vent**): Jet-pack steam exhaust + visor flare scan ring.
-
-### Concept 5: **Anguirus** (*Relentless Armored Brawler & Rolling Siege Tank*)
+### Next Planned Concept: **Anguirus** (*Relentless Armored Brawler & Rolling Siege Tank*)
 - **Role / Mobility**: Quadrupedal low-slung ground juggernaut (`canFly: false`, ultra-high `ramImpactDamage: 260`, fast sprint charge).
 - **Model Blueprint (`src/kaiju/anguirus3d.js`)**: Wide spiked dorsal carapace (`pushTohoFin` + jagged horn clusters across armored back), 4 sturdy clawed legs, horned snout & spiked tail club.
 - **Signature Powers**:

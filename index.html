@@ -92,10 +92,21 @@
         </div>
       </div>
 
+      <div id="perf-overlay" class="perf-overlay hidden" aria-live="off"></div>
+
       <div id="victory-banner" class="victory-banner hidden">
         <h2>CITY OBLITERATED!</h2>
         <p id="victory-score"></p>
         <button id="victory-reset-btn" class="btn-reset" type="button">Rampage Again</button>
+      </div>
+
+      <div id="error-banner" class="error-banner hidden" role="alert">
+        <h2>SIMULATION PAUSED</h2>
+        <p id="error-message"></p>
+        <div class="error-actions">
+          <button id="error-resume-btn" class="btn-reset" type="button">Resume</button>
+          <button id="error-reset-btn" class="btn-reset" type="button">Rebuild City</button>
+        </div>
       </div>
     </main>
 
@@ -121,11 +132,13 @@
   <script defer src="src/engine/math3d.js"></script>
   <script defer src="src/engine/renderer3d.js"></script>
   <script defer src="src/engine/sfx.js"></script>
+  <script defer src="src/engine/sfxKaiju.js"></script>
   <script defer src="src/engine/vfx3d.js"></script>
   <script defer src="src/engine/city3d.js"></script>
   <script defer src="src/engine/military3d.js"></script>
   <script defer src="src/engine/junior3d.js"></script>
   <script defer src="src/abilities/abilitySystem3d.js"></script>
+  <script defer src="src/abilities/specialAbilities3d.js"></script>
   <script defer src="src/kaiju/registry.js"></script>
   <script defer src="src/kaiju/wingHelper3d.js"></script>
   <script defer src="src/kaiju/godzilla3d.js"></script>
