@@ -290,7 +290,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
     if (ui.touchLabelBeam && def.abilities.beam) {
       const bStyle = (def.abilities.beam.beamStyle || '').toLowerCase();
-      ui.touchLabelBeam.textContent = bStyle === 'sonic' ? 'Sonic'
+      ui.touchLabelBeam.textContent = bStyle.includes('sonic') ? 'Sonic'
         : bStyle === 'biolaser' ? 'Sap'
           : bStyle === 'minusone' ? 'Heat Ray'
             : bStyle === 'lightning' ? 'Bolt'

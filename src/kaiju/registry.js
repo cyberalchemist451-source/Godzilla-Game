@@ -110,6 +110,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.activeVineWhip = null;
       this.activeDropkick = null;
       this.activeSomersault = null;
+      this.movementOverride = null;
       this.activeMeleeStyle = null;
       this.comboStep = -1;
       this._shrinkStage = 0;
@@ -1178,12 +1179,19 @@ window.Kaiju3D.KaijuRegistry = (function () {
       const bloomLocked = Boolean(this.canBloom() && (this.isBloomed || this.bloomBlend > 0.35));
       const dropkickLocked = Boolean(this.activeDropkick);
       const somersaultLocked = Boolean(this.activeSomersault);
-      const moving = !warpLocked && !bloomLocked && !dropkickLocked && !somersaultLocked && rawMag > 0.08;
+      const overrideLocked = Boolean(this.movementOverride);
+      const moving = !warpLocked && !bloomLocked && !dropkickLocked && !somersaultLocked && !overrideLocked && rawMag > 0.08;
       const wantsSprint = moving && Boolean(input.sprint) && !this.activeBeam;
       this.isSprinting = wantsSprint;
       this.sprintIntensity = MathUtil.lerp(this.sprintIntensity, wantsSprint ? 1 : 0, Math.min(1, dt * 8));
 
-      if (somersaultLocked) {
+      if (overrideLocked) {
+        this.vx = this.movementOverride.vx;
+        this.vz = this.movementOverride.vz;
+        if (typeof this.movementOverride.yaw === 'number') this.yaw = this.movementOverride.yaw;
+        this.walkIntensity = 0;
+        this.sprintIntensity = 0;
+      } else if (somersaultLocked) {
         this.walkIntensity = 0;
         this.sprintIntensity = 0;
       } else if (dropkickLocked) {

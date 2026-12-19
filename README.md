@@ -1,6 +1,6 @@
 # Kaiju Rampage 3D
 
-A zero-build-step WebGL2 3D kaiju destruction simulator featuring 14 playable monsters, destructible city blocks with 3-tier LOD culling, military units (tanks and fighter jets), procedural Web Audio SFX & orchestral music, and desktop + mobile touch controls.
+A zero-build-step WebGL2 3D kaiju destruction simulator featuring 15 playable monsters, destructible city blocks with 3-tier LOD culling, military units (tanks and fighter jets), procedural Web Audio SFX & orchestral music, and desktop + mobile touch controls.
 
 ## Running Locally
 
@@ -28,7 +28,7 @@ Then open `http://localhost:5180/` in a WebGL2-capable browser.
 
 Touch devices (or narrow viewports) automatically show an on-screen virtual joystick and action buttons (`Touch: Auto` in the header can also be toggled manually).
 
-## Playable Roster (14 Kaiju)
+## Playable Roster (15 Kaiju)
 
 1. **Godzilla** — Classic atomic breath, 360° tail swipe, claw slash, and `Space` Burning Godzilla meltdown mode
 2. **Godzilla Minus One** — Sequential pistoning dorsal plates, high-impact nuclear heat ray, and G-cell regeneration
@@ -44,6 +44,7 @@ Touch devices (or narrow viewports) automatically show an on-screen virtual joys
 12. **Megalon** — `Space` burrowing, Horn Lightning, Seatopian Quake, and Twin Drill Gore
 13. **Jet Jaguar** — `Space` flight, Twin Wrist Beams, Somersault Smash, and Martial Combo
 14. **Showa Godzilla** — `Space` Atomic Breath flight, Flying Dropkick, Drop Chop, and 1965 Victory Dance
+15. **Anguirus** — Low-slung quadrupedal armored juggernaut with Sonic Spine Quake, Carapace Ball Charge, Horn Gore & Tail Club, and Earth-Shaker Bellow
 
 ## Project Structure
 

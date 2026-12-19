@@ -53,10 +53,10 @@ Note: `AbilitySystem3D` (`src/abilities/abilitySystem3d.js`) supports custom beh
 - Per-ability **`onTrigger(kaiju, ability, world)`** and **`onUpdate(kaiju, ability, world, dt)`**
 - **`Abilities.registerKind(kind, { trigger, update, render3D })`** and **`Abilities.registerBeamStyle(style, renderFn)`** (used by `src/abilities/specialAbilities3d.js`)
 
-### Implemented Roster (14 Kaiju)
-`godzilla`, `minusone`, `shingodzilla`, `biollante`, `mechagodzilla` (Kiryu), `ghidorah`, `rodan`, `mothra`, `spacegodzilla`, `gigan`, `destoroyah`, `megalon`, `jetjaguar`, and `showagodzilla` are all implemented in `src/kaiju/`. (Original concepts 1–4 — Rodan, King Ghidorah, Mothra, and Mechagodzilla — are now live.)
+### Implemented Roster (15 Kaiju)
+`godzilla`, `minusone`, `shingodzilla`, `biollante`, `mechagodzilla` (Kiryu), `ghidorah`, `rodan`, `mothra`, `spacegodzilla`, `gigan`, `destoroyah`, `megalon`, `jetjaguar`, `showagodzilla`, and `anguirus` are all implemented in `src/kaiju/`.
 
-### Next Planned Concept: **Anguirus** (*Relentless Armored Brawler & Rolling Siege Tank*)
+### Implemented Concept 5: **Anguirus** (*Relentless Armored Brawler & Rolling Siege Tank*) — `src/kaiju/anguirus3d.js`
 - **Role / Mobility**: Quadrupedal low-slung ground juggernaut (`canFly: false`, ultra-high `ramImpactDamage: 260`, fast sprint charge).
 - **Model Blueprint (`src/kaiju/anguirus3d.js`)**: Wide spiked dorsal carapace (`pushTohoFin` + jagged horn clusters across armored back), 4 sturdy clawed legs, horned snout & spiked tail club.
 - **Signature Powers**:
