@@ -188,10 +188,6 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     playWingFlap(strength = 1.0) {
       if (!this.isReady()) return;
-      if (this._customRoars && this._customRoars.has(kaijuId)) {
-        this._customRoars.get(kaijuId).call(this, kaijuId);
-        return;
-      }
       const ctx = this.ctx;
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
@@ -423,6 +419,10 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     playRoar(kaijuId = 'godzilla') {
       if (!this.isReady()) return;
+      if (this._customRoars && this._customRoars.has(kaijuId)) {
+        this._customRoars.get(kaijuId).call(this, kaijuId);
+        return;
+      }
       const ctx = this.ctx;
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
