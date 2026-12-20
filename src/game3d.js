@@ -333,16 +333,23 @@ window.Kaiju3D = window.Kaiju3D || {};
     snapCamera();
   }
 
+  function getEffectiveZoom() {
+    if (!touchState.active) return view.zoom;
+    const mobileScale = view.width < view.height ? 1.50 : 1.38;
+    return view.zoom * mobileScale;
+  }
+
   function snapCamera() {
     const camHeight = kaiju.def.stats.cameraDistanceY ?? 420;
     const camBack = kaiju.def.stats.cameraDistanceZ ?? 370;
     const targetY = kaiju.def.stats.cameraTargetY ?? 42;
+    const effZoom = getEffectiveZoom();
     cam.targetX = kaiju.x;
     cam.targetY = kaiju.y + targetY;
     cam.targetZ = kaiju.z - 22;
     cam.x = kaiju.x;
-    cam.y = kaiju.y + camHeight * view.zoom;
-    cam.z = kaiju.z + camBack * view.zoom;
+    cam.y = kaiju.y + camHeight * effZoom;
+    cam.z = kaiju.z + camBack * effZoom;
   }
 
   function resizeCanvases() {
@@ -1018,10 +1025,10 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     const stickMag = Math.hypot(touchState.moveX, touchState.moveY);
     const stickMoving = touchState.active && stickMag > 0.12;
-    if (stickMoving && touchState.aimTouches.size === 0) {
+    const firingAimWeapon = Boolean(kaiju.activeBeam || kaiju.activeMechaFire);
+    if (stickMoving && (touchState.aimTouches.size === 0 || firingAimWeapon)) {
       touchState.touchAimOverride = false;
     }
-    const firingAimWeapon = Boolean(kaiju.activeBeam || kaiju.activeMechaFire);
     if (!firingAimWeapon) {
       touchState.steeringBeam = false;
       if (stickMoving && !touchState.touchAimOverride) {
@@ -1031,7 +1038,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     updateAim3D();
 
-    if (firingAimWeapon && (stickMoving || touchState.steeringBeam)) {
+    if (touchState.active && firingAimWeapon && (stickMoving || touchState.steeringBeam)) {
       if (!touchState.steeringBeam) {
         touchState.steerYaw = kaiju.yaw;
         touchState.steeringBeam = true;
@@ -1057,6 +1064,11 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (frameInput.beam && !kaiju.activeBeam) {
       kaiju.triggerAbility('beam', frameWorld);
     }
+    // On mobile/touch, keep the kaiju stationary while firing breath so the left joystick cleanly steers aim.
+    if (touchState.active && (kaiju.activeBeam || kaiju.activeMechaFire)) {
+      frameInput.moveX = 0;
+      frameInput.moveY = 0;
+    }
     kaiju.update(dt, frameInput, frameWorld);
     if (junior) junior.update(dt, kaiju, frameWorld);
     military.update(dt, kaiju, frameWorld);
@@ -1066,12 +1078,13 @@ window.Kaiju3D = window.Kaiju3D || {};
     const camHeight = kaiju.def.stats.cameraDistanceY ?? 420;
     const camBack = kaiju.def.stats.cameraDistanceZ ?? 370;
     const targetY = kaiju.def.stats.cameraTargetY ?? 42;
+    const effZoom = getEffectiveZoom();
     const goalTargetX = kaiju.x;
     const goalTargetY = Math.max(0, kaiju.y) + targetY;
     const goalTargetZ = kaiju.z - 22;
     const goalCamX = kaiju.x;
-    const goalCamY = Math.max(0, kaiju.y) + camHeight * view.zoom;
-    const goalCamZ = kaiju.z + camBack * view.zoom;
+    const goalCamY = Math.max(0, kaiju.y) + camHeight * effZoom;
+    const goalCamZ = kaiju.z + camBack * effZoom;
 
     const camFollow = Math.min(1, dt * 7);
     cam.targetX = MathUtil.lerp(cam.targetX, goalTargetX, camFollow);
@@ -1089,7 +1102,7 @@ window.Kaiju3D = window.Kaiju3D || {};
   // `timing` (optional) receives per-phase CPU milliseconds for benchmarking.
   function renderScene(elapsedSec, timing) {
     const t0 = timing ? performance.now() : 0;
-    const cullRadius = 760 * view.zoom;
+    const cullRadius = 760 * getEffectiveZoom();
     renderer.beginFrame();
     city.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
     military.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
