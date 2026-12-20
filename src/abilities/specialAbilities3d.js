@@ -1797,7 +1797,7 @@ window.Kaiju3D = window.Kaiju3D || {};
   });
 
   Abilities.registerBeamStyle('minusOne', (renderer, kaiju, beam, time, ctx) => {
-    const { gc, cc, pushGlowSph, pushGlowCyl } = ctx;
+    const { gc, cc, pushGlowSph, pushGlowCyl, pushSolidCyl } = ctx;
     const ability = beam.ability;
     if (ability.beamStyle === 'minusOne') {
       const origin = kaiju.mouthPos || { x: beam.sx, y: beam.sy, z: beam.sz };
@@ -1829,7 +1829,7 @@ window.Kaiju3D = window.Kaiju3D || {};
   });
 
   Abilities.registerBeamStyle('shinLaser', (renderer, kaiju, beam, time, ctx) => {
-    const { gc, cc, pushGlowSph, pushGlowCyl } = ctx;
+    const { gc, cc, pushGlowSph, pushGlowCyl, pushSolidCyl, pushSolidSph } = ctx;
     const ability = beam.ability;
     if (ability.beamStyle === 'shinLaser') {
       const origin = kaiju.mouthPos || { x: beam.sx, y: beam.sy, z: beam.sz };
@@ -1975,7 +1975,7 @@ window.Kaiju3D = window.Kaiju3D || {};
   });
 
   Abilities.registerBeamStyle('laser', (renderer, kaiju, beam, time, ctx) => {
-    const { gc, cc, pushGlowSph, pushGlowCyl } = ctx;
+    const { gc, cc, pushGlowSph, pushGlowCyl, pushSolidCyl, pushSolidSph } = ctx;
     const ability = beam.ability;
     if (ability.beamStyle === 'laser') {
       // Solid razor laser beam(s) — Gigan visor eye-laser, Mothra dual antennae lasers, Mechagodzilla mega-buster
