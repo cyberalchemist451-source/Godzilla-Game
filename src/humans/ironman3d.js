@@ -47,6 +47,25 @@ window.Kaiju3D = window.Kaiju3D || {};
     };
   }
 
+  function localDir(human, pitch, roll, lx, ly, lz) {
+    const yaw = human.yaw;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const cr = Math.cos(roll);
+    const sr = Math.sin(roll);
+    const x1 = lx * cr - ly * sr;
+    const y1 = lx * sr + ly * cr;
+    const y2 = y1 * cp - lz * sp;
+    const z2 = y1 * sp + lz * cp;
+    return {
+      x: x1 * cy + z2 * sy,
+      y: y2,
+      z: -x1 * sy + z2 * cy
+    };
+  }
+
   function poseOf(human) {
     const flying = Boolean(human.isFlying);
     const slamDive = human.slamState === 'dive' || human.slamState === 'rise';
@@ -132,6 +151,24 @@ window.Kaiju3D = window.Kaiju3D || {};
     );
   }
 
+  function drawTaperedBeam(renderer, origin, dirX, dirY, dirZ, length, radius, power) {
+    if (power <= 0.04 || length <= 0.04) return;
+    const b = beamBasis(dirX, dirY, dirZ);
+    const segs = 6;
+    for (let i = 0; i < segs; i++) {
+      const t = (i + 0.5) / segs;
+      const fade = 1 - t;
+      const r = Math.max(0.004, radius * (0.12 + fade * 0.88) * (0.9 + power * 0.22));
+      const segLen = length / segs + 0.012;
+      const mx = origin.x + b.dirX * length * t;
+      const my = origin.y + b.dirY * length * t;
+      const mz = origin.z + b.dirZ * length * t;
+      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r * 2.05, segLen, r * 2.05, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.28 + fade * 0.18, 2.1);
+      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r, segLen, r, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.78 + fade * 0.16, 2.8);
+    }
+    drawGlow(renderer, origin, radius * 1.7, radius * 1.7, radius * 1.7, LASER_CORE, 0.92, 2.5 + power * 0.4);
+  }
+
   function chainPoint(origin, pitch, dist) {
     return {
       x: origin.x,
@@ -186,12 +223,12 @@ window.Kaiju3D = window.Kaiju3D || {};
         key: 'Click',
         id: 'repulsor-blast',
         name: 'Repulsors',
-        description: 'Hold click for a two-second charge, then fire an alternating palm laser.',
+        description: 'Hold click for a two-second charge, then fire a cursor-aimed palm laser. The next click swaps arms.',
         cooldown: 0.12,
         energyCost: 2,
         energyDrain: 11,
         windup: 2.0,
-        fireInterval: 2.12,
+        fireInterval: 0.08,
         range: 170,
         damage: 16,
         buildingDamage: 2.4
@@ -266,10 +303,19 @@ window.Kaiju3D = window.Kaiju3D || {};
     render3D(renderer, human, time) {
       const flash = human.hurtFlash > 0 ? 0.5 : 0;
       const pose = poseOf(human);
-      const xf = makeXform(human, pose.pitch, pose.roll);
       const yaw = human.yaw;
       const bodyPitch = pose.pitch;
       const bodyRoll = pose.roll;
+      let torsoTwist = 0;
+      if (human.activeChest && human.chestAimYaw != null) {
+        let delta = human.chestAimYaw - yaw;
+        delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+        torsoTwist = Math.max(-1.15, Math.min(1.15, delta));
+      }
+      const xf = makeXform(human, pose.pitch, pose.roll);
+      const torsoHuman = torsoTwist ? { x: human.x, y: human.y, z: human.z, yaw: yaw + torsoTwist } : human;
+      const torsoXf = torsoTwist ? makeXform(torsoHuman, pose.pitch, pose.roll) : xf;
+      const torsoYaw = yaw + torsoTwist;
       const stride = Math.sin(human.walkPhase) * 0.42 * human.walkIntensity * (pose.flying || pose.landPose ? 0.06 : 1);
       const punch = human.clawTimer > 0 ? (1 - human.clawTimer / (human.clawDuration || 0.24)) : 0;
       const punchReach = punch > 0 ? Math.sin(punch * Math.PI) * 0.34 : 0;
@@ -284,8 +330,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const face = tint(FACE, flash);
       const chargeSide = human.fireArmSide || 0;
       const blastSide = human.blastArmSide || 0;
-      const blastLift = (human.fireArmTimer || 0) / 0.42;
-      const chargeLift = human.activeBeam && blastLift <= 0.04 ? (human.beamChargeRatio || 0) : 0;
+      const blastLift = human.beamFiring ? 1 : ((human.fireArmTimer || 0) / 0.42);
+      const chargeLift = human.activeBeam && !human.beamFiring ? (human.beamChargeRatio || 0) : 0;
 
       const hipDrop = pose.landPose ? -0.36 : 0;
       const torsoY = 1.30 + hipDrop + hoverBob;
@@ -338,39 +384,40 @@ window.Kaiju3D = window.Kaiju3D || {};
         soles.push(xf(boot.x, boot.y - 0.055, boot.z - (pose.flying ? 0.01 : 0)));
       }
 
-      drawHi(renderer, xf(0, pelvisY + 0.01, 0.01), yaw, bodyPitch, bodyRoll, 0.30, 0.16, 0.20, redDeep, 1, 0);
-      drawBox(renderer, xf(0, pelvisY + 0.02, 0.10), yaw, bodyPitch, bodyRoll, 0.15, 0.09, 0.05, gold, 1, 0);
-      drawHi(renderer, xf(-0.13, pelvisY - 0.01, 0.02), yaw, bodyPitch, bodyRoll, 0.10, 0.13, 0.13, gold, 1, 0);
-      drawHi(renderer, xf(0.13, pelvisY - 0.01, 0.02), yaw, bodyPitch, bodyRoll, 0.10, 0.13, 0.13, gold, 1, 0);
+      drawHi(renderer, torsoXf(0, pelvisY + 0.01, 0.01), torsoYaw, bodyPitch, bodyRoll, 0.30, 0.16, 0.20, redDeep, 1, 0);
+      drawBox(renderer, torsoXf(0, pelvisY + 0.02, 0.10), torsoYaw, bodyPitch, bodyRoll, 0.15, 0.09, 0.05, gold, 1, 0);
+      drawHi(renderer, torsoXf(-0.13, pelvisY - 0.01, 0.02), torsoYaw, bodyPitch, bodyRoll, 0.10, 0.13, 0.13, gold, 1, 0);
+      drawHi(renderer, torsoXf(0.13, pelvisY - 0.01, 0.02), torsoYaw, bodyPitch, bodyRoll, 0.10, 0.13, 0.13, gold, 1, 0);
       for (let i = 0; i < 5; i++) {
         const ay = pelvisY + 0.11 + i * 0.042;
         const w = 0.25 - i * 0.006;
-        drawBox(renderer, xf(0, ay, 0.03), yaw, bodyPitch, bodyRoll, w, 0.034, 0.15, i % 2 ? goldDeep : gold, 1, 0);
-        drawBox(renderer, xf(0, ay, 0.105), yaw, bodyPitch, bodyRoll, w * 0.72, 0.018, 0.02, goldLit, 1, 0);
+        drawBox(renderer, torsoXf(0, ay, 0.03), torsoYaw, bodyPitch, bodyRoll, w, 0.034, 0.15, i % 2 ? goldDeep : gold, 1, 0);
+        drawBox(renderer, torsoXf(0, ay, 0.105), torsoYaw, bodyPitch, bodyRoll, w * 0.72, 0.018, 0.02, goldLit, 1, 0);
       }
 
-      drawHi(renderer, xf(0, torsoY + 0.01, 0.01), yaw, bodyPitch, bodyRoll, 0.42, 0.35, 0.27, red, 1, 0);
-      drawHi(renderer, xf(-0.09, torsoY + 0.08, 0.08), yaw, bodyPitch, bodyRoll, 0.18, 0.14, 0.12, redLit, 1, 0);
-      drawHi(renderer, xf(0.09, torsoY + 0.08, 0.08), yaw, bodyPitch, bodyRoll, 0.18, 0.14, 0.12, redLit, 1, 0);
-      drawHi(renderer, xf(-0.13, torsoY + 0.02, 0.11), yaw, bodyPitch, bodyRoll, 0.08, 0.16, 0.06, gold, 1, 0);
-      drawHi(renderer, xf(0.13, torsoY + 0.02, 0.11), yaw, bodyPitch, bodyRoll, 0.08, 0.16, 0.06, gold, 1, 0);
-      drawBox(renderer, xf(0, torsoY - 0.12, 0.11), yaw, bodyPitch, bodyRoll, 0.20, 0.07, 0.04, goldDeep, 1, 0);
-      const reactor = xf(0, torsoY + 0.04, 0.145);
-      drawCyl(renderer, reactor, yaw, bodyPitch + Math.PI / 2, bodyRoll, 0.125, 0.03, 0.125, SILVER, 1, 0.14);
-      drawCyl(renderer, reactor, yaw, bodyPitch + Math.PI / 2, bodyRoll, 0.092, 0.036, 0.092, CORE, 1, 0.55);
+      drawHi(renderer, torsoXf(0, torsoY + 0.01, 0.01), torsoYaw, bodyPitch, bodyRoll, 0.42, 0.35, 0.27, red, 1, 0);
+      drawHi(renderer, torsoXf(-0.09, torsoY + 0.08, 0.08), torsoYaw, bodyPitch, bodyRoll, 0.18, 0.14, 0.12, redLit, 1, 0);
+      drawHi(renderer, torsoXf(0.09, torsoY + 0.08, 0.08), torsoYaw, bodyPitch, bodyRoll, 0.18, 0.14, 0.12, redLit, 1, 0);
+      drawHi(renderer, torsoXf(-0.13, torsoY + 0.02, 0.11), torsoYaw, bodyPitch, bodyRoll, 0.08, 0.16, 0.06, gold, 1, 0);
+      drawHi(renderer, torsoXf(0.13, torsoY + 0.02, 0.11), torsoYaw, bodyPitch, bodyRoll, 0.08, 0.16, 0.06, gold, 1, 0);
+      drawBox(renderer, torsoXf(0, torsoY - 0.12, 0.11), torsoYaw, bodyPitch, bodyRoll, 0.20, 0.07, 0.04, goldDeep, 1, 0);
+      const reactor = torsoXf(0, torsoY + 0.04, 0.145);
+      human.chestWorld = { x: reactor.x, y: reactor.y, z: reactor.z };
+      drawCyl(renderer, reactor, torsoYaw, bodyPitch + Math.PI / 2, bodyRoll, 0.125, 0.03, 0.125, SILVER, 1, 0.14);
+      drawCyl(renderer, reactor, torsoYaw, bodyPitch + Math.PI / 2, bodyRoll, 0.092, 0.036, 0.092, CORE, 1, 0.55);
       drawGlow(renderer, reactor, 0.078, 0.078, 0.04, CORE, 1, 1.8 + charge * 1.6 + (human.activeChest ? 1.3 : 0));
-      drawHi(renderer, xf(0, torsoY + 0.20, 0.02), yaw, bodyPitch, bodyRoll, 0.20, 0.08, 0.16, gold, 1, 0);
-      drawHi(renderer, xf(0, torsoY + 0.02, -0.12), yaw, bodyPitch, bodyRoll, 0.34, 0.30, 0.12, redDeep, 1, 0);
-      drawBox(renderer, xf(0, torsoY + 0.10, -0.16), yaw, bodyPitch, bodyRoll, 0.14, 0.12, 0.04, goldDeep, 1, 0);
-      drawCyl(renderer, xf(0, torsoY + 0.02, -0.17), yaw, bodyPitch, bodyRoll, 0.05, 0.18, 0.04, SILVER, 1, 0.05);
+      drawHi(renderer, torsoXf(0, torsoY + 0.20, 0.02), torsoYaw, bodyPitch, bodyRoll, 0.20, 0.08, 0.16, gold, 1, 0);
+      drawHi(renderer, torsoXf(0, torsoY + 0.02, -0.12), torsoYaw, bodyPitch, bodyRoll, 0.34, 0.30, 0.12, redDeep, 1, 0);
+      drawBox(renderer, torsoXf(0, torsoY + 0.10, -0.16), torsoYaw, bodyPitch, bodyRoll, 0.14, 0.12, 0.04, goldDeep, 1, 0);
+      drawCyl(renderer, torsoXf(0, torsoY + 0.02, -0.17), torsoYaw, bodyPitch, bodyRoll, 0.05, 0.18, 0.04, SILVER, 1, 0.05);
 
       const shoulders = [];
       for (const side of [-1, 1]) {
-        const sh = xf(side * 0.24, torsoY + 0.13, 0.01);
-        drawHi(renderer, xf(side * 0.16, torsoY + 0.12, 0.01), yaw, bodyPitch, bodyRoll, 0.12, 0.11, 0.13, redDeep, 1, 0);
-        drawHi(renderer, sh, yaw, bodyPitch, bodyRoll, 0.18, 0.16, 0.18, red, 1, 0);
-        drawHi(renderer, xf(side * 0.26, torsoY + 0.20, 0.02), yaw, bodyPitch, bodyRoll, 0.14, 0.07, 0.14, gold, 1, 0);
-        drawCyl(renderer, xf(side * 0.18, torsoY + 0.13, 0), yaw, bodyPitch, bodyRoll + side * 0.18, 0.07, 0.10, 0.07, SILVER, 1, 0);
+        const sh = torsoXf(side * 0.24, torsoY + 0.13, 0.01);
+        drawHi(renderer, torsoXf(side * 0.16, torsoY + 0.12, 0.01), torsoYaw, bodyPitch, bodyRoll, 0.12, 0.11, 0.13, redDeep, 1, 0);
+        drawHi(renderer, sh, torsoYaw, bodyPitch, bodyRoll, 0.18, 0.16, 0.18, red, 1, 0);
+        drawHi(renderer, torsoXf(side * 0.26, torsoY + 0.20, 0.02), torsoYaw, bodyPitch, bodyRoll, 0.14, 0.07, 0.14, gold, 1, 0);
+        drawCyl(renderer, torsoXf(side * 0.18, torsoY + 0.13, 0), torsoYaw, bodyPitch, bodyRoll + side * 0.18, 0.07, 0.10, 0.07, SILVER, 1, 0);
         shoulders.push({ x: side * 0.24, y: torsoY + 0.10, z: 0.01 });
       }
 
@@ -379,7 +426,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         const side = i === 0 ? -1 : 1;
         const punchSide = (human.clawSide || 1) === side ? punchReach : 0;
         const chargingThis = chargeSide === side && chargeLift > 0.04;
-        const blastingThis = blastSide === side && blastLift > 0.04;
+        const blastingThis = (human.beamFiring && chargeSide === side) || (blastSide === side && blastLift > 0.04);
         const firingThis = chargingThis || blastingThis;
         const fireLift = blastingThis ? Math.max(chargeLift, blastLift) : chargeLift;
         let armPitch = 0.10;
@@ -401,27 +448,29 @@ window.Kaiju3D = window.Kaiju3D || {};
         const elbow = chainPoint(shoulder, armPitch, 0.31);
         const wrist = chainPoint(elbow, armPitch + 0.03, 0.29);
         const palm = chainPoint(wrist, armPitch + 0.06, 0.07);
-        const shW = xf(shoulder.x, shoulder.y, shoulder.z);
-        const elW = xf(elbow.x, elbow.y, elbow.z);
-        const wrW = xf(wrist.x, wrist.y, wrist.z);
-        const palmW = xf(palm.x, palm.y, palm.z);
-        const upperMid = xf((shoulder.x + elbow.x) * 0.5, (shoulder.y + elbow.y) * 0.5, (shoulder.z + elbow.z) * 0.5);
-        const foreMid = xf((elbow.x + wrist.x) * 0.5, (elbow.y + wrist.y) * 0.5, (elbow.z + wrist.z) * 0.5);
+        const shW = torsoXf(shoulder.x, shoulder.y, shoulder.z);
+        const elW = torsoXf(elbow.x, elbow.y, elbow.z);
+        const wrW = torsoXf(wrist.x, wrist.y, wrist.z);
+        const palmW = torsoXf(palm.x, palm.y, palm.z);
+        const upperLocal = { x: (shoulder.x + elbow.x) * 0.5, y: (shoulder.y + elbow.y) * 0.5, z: (shoulder.z + elbow.z) * 0.5 };
+        const foreLocal = { x: (elbow.x + wrist.x) * 0.5, y: (elbow.y + wrist.y) * 0.5, z: (elbow.z + wrist.z) * 0.5 };
+        const upperMid = torsoXf(upperLocal.x, upperLocal.y, upperLocal.z);
+        const foreMid = torsoXf(foreLocal.x, foreLocal.y, foreLocal.z);
         const armCyl = limbPitch(bodyPitch, armPitch);
         const foreCyl = limbPitch(bodyPitch, armPitch + 0.03);
 
-        drawSph(renderer, shW, yaw, armCyl, bodyRoll, 0.13, 0.12, 0.13, goldDeep, 1, 0);
-        drawCyl(renderer, upperMid, yaw, armCyl, bodyRoll, 0.112, 0.33, 0.108, gold, 1, 0);
-        drawHi(renderer, xf(upperMid.x, upperMid.y, upperMid.z + 0.04), yaw, armCyl, bodyRoll, 0.08, 0.22, 0.05, goldLit, 1, 0);
-        drawSph(renderer, elW, yaw, armCyl, bodyRoll, 0.11, 0.10, 0.11, gold, 1, 0);
-        drawCyl(renderer, foreMid, yaw, foreCyl, bodyRoll, 0.118, 0.31, 0.112, red, 1, 0);
-        drawHi(renderer, xf(foreMid.x, foreMid.y, foreMid.z + 0.042), yaw, foreCyl, bodyRoll, 0.08, 0.20, 0.05, redLit, 1, 0);
-        drawBox(renderer, xf(foreMid.x + side * 0.05, foreMid.y, foreMid.z), yaw, foreCyl, bodyRoll, 0.024, 0.18, 0.06, goldDeep, 1, 0);
-        drawSph(renderer, wrW, yaw, foreCyl, bodyRoll, 0.12, 0.10, 0.12, goldDeep, 1, 0);
-        drawHi(renderer, palmW, yaw, limbPitch(bodyPitch, armPitch + 0.06), bodyRoll, 0.12, 0.07, 0.14, red, 1, 0);
-        drawBox(renderer, xf(palm.x, palm.y, palm.z + 0.02), yaw, limbPitch(bodyPitch, armPitch + 0.06), bodyRoll, 0.08, 0.04, 0.08, redLit, 1, 0);
+        drawSph(renderer, shW, torsoYaw, armCyl, bodyRoll, 0.13, 0.12, 0.13, goldDeep, 1, 0);
+        drawCyl(renderer, upperMid, torsoYaw, armCyl, bodyRoll, 0.112, 0.33, 0.108, gold, 1, 0);
+        drawHi(renderer, torsoXf(upperLocal.x, upperLocal.y, upperLocal.z + 0.04), torsoYaw, armCyl, bodyRoll, 0.08, 0.22, 0.05, goldLit, 1, 0);
+        drawSph(renderer, elW, torsoYaw, armCyl, bodyRoll, 0.11, 0.10, 0.11, gold, 1, 0);
+        drawCyl(renderer, foreMid, torsoYaw, foreCyl, bodyRoll, 0.118, 0.31, 0.112, red, 1, 0);
+        drawHi(renderer, torsoXf(foreLocal.x, foreLocal.y, foreLocal.z + 0.042), torsoYaw, foreCyl, bodyRoll, 0.08, 0.20, 0.05, redLit, 1, 0);
+        drawBox(renderer, torsoXf(foreLocal.x + side * 0.05, foreLocal.y, foreLocal.z), torsoYaw, foreCyl, bodyRoll, 0.024, 0.18, 0.06, goldDeep, 1, 0);
+        drawSph(renderer, wrW, torsoYaw, foreCyl, bodyRoll, 0.12, 0.10, 0.12, goldDeep, 1, 0);
+        drawHi(renderer, palmW, torsoYaw, limbPitch(bodyPitch, armPitch + 0.06), bodyRoll, 0.12, 0.07, 0.14, red, 1, 0);
+        drawBox(renderer, torsoXf(palm.x, palm.y, palm.z + 0.02), torsoYaw, limbPitch(bodyPitch, armPitch + 0.06), bodyRoll, 0.08, 0.04, 0.08, redLit, 1, 0);
         const palmGlow = 0.28 + (firingThis ? 0.7 + fireLift * 1.3 : 0) + (pose.flying ? 0.75 : 0);
-        drawCyl(renderer, palmW, yaw, bodyPitch + Math.PI / 2, bodyRoll, 0.058, 0.018, 0.058, LASER_MID, 1, 0.55 + palmGlow * 0.35);
+        drawCyl(renderer, palmW, torsoYaw, bodyPitch + Math.PI / 2, bodyRoll, 0.058, 0.018, 0.058, LASER_MID, 1, 0.55 + palmGlow * 0.35);
         drawGlow(renderer, palmW, 0.048 + fireLift * 0.03, 0.028, 0.048 + fireLift * 0.03, firingThis || pose.flying ? LASER_CORE : LASER_MID, 0.95, palmGlow);
         if (chargingThis) {
           const orb = 0.03 + chargeLift * 0.055;
@@ -432,59 +481,63 @@ window.Kaiju3D = window.Kaiju3D || {};
       human.palmWorld = palms.map((p) => ({ side: p.side, x: p.world.x, y: p.world.y, z: p.world.z }));
 
       const headY = torsoY + 0.36 + (human.roarTimer > 0 ? 0.03 : 0);
-      drawCyl(renderer, xf(0, torsoY + 0.24, 0.00), yaw, bodyPitch, bodyRoll, 0.11, 0.08, 0.11, gold, 1, 0);
-      drawHi(renderer, xf(0, torsoY + 0.28, 0.00), yaw, bodyPitch, bodyRoll, 0.14, 0.06, 0.14, goldDeep, 1, 0);
-      drawHi(renderer, xf(0, headY + 0.02, -0.02), yaw, bodyPitch, bodyRoll, 0.20, 0.215, 0.205, red, 1, 0);
-      drawHi(renderer, xf(0, headY + 0.10, -0.035), yaw, bodyPitch, bodyRoll, 0.175, 0.09, 0.165, redDeep, 1, 0);
-      drawHi(renderer, xf(-0.072, headY + 0.00, 0.02), yaw, bodyPitch, bodyRoll, 0.07, 0.14, 0.10, red, 1, 0);
-      drawHi(renderer, xf(0.072, headY + 0.00, 0.02), yaw, bodyPitch, bodyRoll, 0.07, 0.14, 0.10, red, 1, 0);
-      drawHi(renderer, xf(0, headY + 0.005, 0.062), yaw, bodyPitch, bodyRoll, 0.128, 0.158, 0.09, face, 1, 0);
-      drawBox(renderer, xf(0, headY + 0.078, 0.100), yaw, bodyPitch, bodyRoll, 0.11, 0.028, 0.035, goldLit, 1, 0);
-      drawBox(renderer, xf(0, headY + 0.048, 0.108), yaw, bodyPitch, bodyRoll, 0.12, 0.018, 0.02, goldDeep, 1, 0);
-      drawHi(renderer, xf(0, headY - 0.068, 0.078), yaw, bodyPitch, bodyRoll, 0.10, 0.06, 0.08, goldDeep, 1, 0);
-      drawBox(renderer, xf(-0.058, headY - 0.008, 0.078), yaw, bodyPitch, bodyRoll, 0.026, 0.10, 0.04, gold, 1, 0);
-      drawBox(renderer, xf(0.058, headY - 0.008, 0.078), yaw, bodyPitch, bodyRoll, 0.026, 0.10, 0.04, gold, 1, 0);
-      drawBox(renderer, xf(-0.032, headY + 0.030, 0.112), yaw, bodyPitch, bodyRoll, 0.042, 0.010, 0.012, EYE, 1, 2.4);
-      drawBox(renderer, xf(0.032, headY + 0.030, 0.112), yaw, bodyPitch, bodyRoll, 0.042, 0.010, 0.012, EYE, 1, 2.4);
-      drawBox(renderer, xf(0, headY - 0.036, 0.108), yaw, bodyPitch, bodyRoll, 0.038, 0.009, 0.014, DARK, 1, 0);
-      drawCyl(renderer, xf(-0.100, headY + 0.01, 0.00), yaw, bodyPitch, bodyRoll + Math.PI / 2, 0.050, 0.030, 0.050, goldDeep, 1, 0);
-      drawCyl(renderer, xf(0.100, headY + 0.01, 0.00), yaw, bodyPitch, bodyRoll + Math.PI / 2, 0.050, 0.030, 0.050, goldDeep, 1, 0);
+      drawCyl(renderer, torsoXf(0, torsoY + 0.24, 0.00), torsoYaw, bodyPitch, bodyRoll, 0.11, 0.08, 0.11, gold, 1, 0);
+      drawHi(renderer, torsoXf(0, torsoY + 0.28, 0.00), torsoYaw, bodyPitch, bodyRoll, 0.14, 0.06, 0.14, goldDeep, 1, 0);
+      drawHi(renderer, torsoXf(0, headY + 0.02, -0.02), torsoYaw, bodyPitch, bodyRoll, 0.20, 0.215, 0.205, red, 1, 0);
+      drawHi(renderer, torsoXf(0, headY + 0.10, -0.035), torsoYaw, bodyPitch, bodyRoll, 0.175, 0.09, 0.165, redDeep, 1, 0);
+      drawHi(renderer, torsoXf(-0.072, headY + 0.00, 0.02), torsoYaw, bodyPitch, bodyRoll, 0.07, 0.14, 0.10, red, 1, 0);
+      drawHi(renderer, torsoXf(0.072, headY + 0.00, 0.02), torsoYaw, bodyPitch, bodyRoll, 0.07, 0.14, 0.10, red, 1, 0);
+      drawHi(renderer, torsoXf(0, headY + 0.005, 0.062), torsoYaw, bodyPitch, bodyRoll, 0.128, 0.158, 0.09, face, 1, 0);
+      drawBox(renderer, torsoXf(0, headY + 0.078, 0.100), torsoYaw, bodyPitch, bodyRoll, 0.11, 0.028, 0.035, goldLit, 1, 0);
+      drawBox(renderer, torsoXf(0, headY + 0.048, 0.108), torsoYaw, bodyPitch, bodyRoll, 0.12, 0.018, 0.02, goldDeep, 1, 0);
+      drawHi(renderer, torsoXf(0, headY - 0.068, 0.078), torsoYaw, bodyPitch, bodyRoll, 0.10, 0.06, 0.08, goldDeep, 1, 0);
+      drawBox(renderer, torsoXf(-0.058, headY - 0.008, 0.078), torsoYaw, bodyPitch, bodyRoll, 0.026, 0.10, 0.04, gold, 1, 0);
+      drawBox(renderer, torsoXf(0.058, headY - 0.008, 0.078), torsoYaw, bodyPitch, bodyRoll, 0.026, 0.10, 0.04, gold, 1, 0);
+      drawBox(renderer, torsoXf(-0.032, headY + 0.030, 0.112), torsoYaw, bodyPitch, bodyRoll, 0.042, 0.010, 0.012, EYE, 1, 2.4);
+      drawBox(renderer, torsoXf(0.032, headY + 0.030, 0.112), torsoYaw, bodyPitch, bodyRoll, 0.042, 0.010, 0.012, EYE, 1, 2.4);
+      drawBox(renderer, torsoXf(0, headY - 0.036, 0.108), torsoYaw, bodyPitch, bodyRoll, 0.038, 0.009, 0.014, DARK, 1, 0);
+      drawCyl(renderer, torsoXf(-0.100, headY + 0.01, 0.00), torsoYaw, bodyPitch, bodyRoll + Math.PI / 2, 0.050, 0.030, 0.050, goldDeep, 1, 0);
+      drawCyl(renderer, torsoXf(0.100, headY + 0.01, 0.00), torsoYaw, bodyPitch, bodyRoll + Math.PI / 2, 0.050, 0.030, 0.050, goldDeep, 1, 0);
 
       const thrusting = pose.flying || pose.slamDive;
       if (thrusting) {
         const sprintBoost = pose.sprint;
         const power = pose.slamDive ? 1 : (0.50 + pose.flySpeed * 0.32 + sprintBoost * 0.82 + (human.vy > 1 ? 0.16 : 0));
-        const size = 1 + sprintBoost * 1.05;
-        const back = pose.flySpeed > 0.18 || pose.sprint > 0.2;
+        const size = 1 + sprintBoost * 0.55;
+        const jetDir = localDir(human, bodyPitch, bodyRoll, 0, -1, 0);
         for (let i = 0; i < 2; i++) {
-          drawLaserBeam(
+          drawTaperedBeam(
             renderer,
             soles[i],
-            back ? -Math.sin(yaw) * 0.18 : 0,
-            -1,
-            back ? -Math.cos(yaw) * 0.18 : 0,
-            0.85 * size * (0.72 + power * 0.58),
-            0.026 * size,
+            jetDir.x,
+            jetDir.y,
+            jetDir.z,
+            0.34 * size * (0.78 + power * 0.28),
+            0.034 * size,
             power
           );
           if (!palms[i].firing) {
-            drawLaserBeam(
+            drawTaperedBeam(
               renderer,
               palms[i].world,
-              back ? -Math.sin(yaw) : 0,
-              back ? -0.12 : -1,
-              back ? -Math.cos(yaw) : 0,
-              0.58 * size * (0.72 + power * 0.52),
-              0.020 * size,
+              jetDir.x,
+              jetDir.y,
+              jetDir.z,
+              0.24 * size * (0.78 + power * 0.26),
+              0.026 * size,
               power * 0.92
             );
           }
         }
       }
 
-      if (human.palmBeam && (human.fireArmTimer || 0) > 0) {
+      if (human.palmBeam && human.beamFiring) {
         const b = human.palmBeam;
-        drawLaserBeam(renderer, { x: b.ox, y: b.oy, z: b.oz }, b.dx, b.dy, b.dz, b.hitT ?? b.range ?? 40, 0.038, 1);
+        const palm = Array.isArray(human.palmWorld)
+          ? human.palmWorld.find((p) => p.side === (human.blastArmSide || human.fireArmSide))
+          : null;
+        const origin = palm ? { x: palm.x, y: palm.y, z: palm.z } : { x: b.ox, y: b.oy, z: b.oz };
+        drawLaserBeam(renderer, origin, b.dx, b.dy, b.dz, b.hitT ?? b.range ?? 40, 0.038, 1);
       }
     }
   });

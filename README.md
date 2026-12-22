@@ -29,7 +29,7 @@ Then open `http://localhost:5180/` in a WebGL2-capable browser.
 | `P` / `F3` | Toggle real-time performance & triangle-count overlay |
 | `Sky` button | Cycle auto day/night, locked day, or locked night |
 
-Touch devices (or narrow viewports) automatically show an on-screen virtual joystick and action buttons (`Touch: Auto` in the header can also be toggled manually).
+Touch devices (or narrow viewports) automatically show an on-screen virtual joystick and action buttons (`Touch: Auto` in the header can also be toggled manually). In street scale the joystick walks and turns, **LEFT/RIGHT** sidestep, **JUMP** jumps and a second tap starts flight, holding **CLIMB** rises, holding **DOWN** descends, **HOLD** charges the palm laser, **CHEST** holds the unibeam, **T** slams, **ATK** punches, **GRAB** grabs or throws, and **QUOTE** speaks. Tap the view to aim; while a beam is firing, the joystick steers the shot.
 
 The city sky runs a day/night cycle: sun and clouds by day, moon and stars by night. Day turns to night over 30 minutes, then night returns to day over the next 30 minutes. Lighting shifts with the sky in both street and kaiju play. The **Sky** button next to Sound locks day, locks night, or resumes the cycle.
 
@@ -41,8 +41,8 @@ A second **Human** dropdown sits next to the kaiju list. Selecting a human zooms
 - `Shift` sprint, `Space` jump, hold click for palm repulsors, `B` chest unibeam, `F` punch, `T` ground slam, `R` "I am... Iron man"
 - Double-tap `Space` to fly. While airborne, hold `Space` to climb and hold `X` to descend; release either key to hover. Keep holding `X` to settle onto the street or a rooftop
 - Flight cruise is twice sprint speed. Hold `Shift` while flying to double that cruise speed. Flight poses lean into the motion, and palm/boot repulsors fire as boosters
-- Hold click for a two-second audible charge, then fire an alternating palm laser. Each shot lifts the firing arm. Hold `B` for the chest cannon. `T` dives or hops into a superhero landing that cracks the pavement in an area around him
-- Flight boosters and attack shots are continuous yellow-white laser beams. Sprint flight lengthens those boosters and raises the thruster sound with the speed increase
+- Hold click for a two-second audible charge, then fire a continuous palm laser aimed by the cursor. The next click swaps to the other arm. Hold `B` for a larger chest repulsor laser that turns the torso toward the aim. `T` dives or hops into a superhero landing that cracks the pavement in an area around him
+- Flight boosters follow the boots and palms, stay short, and taper to a point. Sprint flight lengthens those boosters a little and raises the thruster sound with the speed increase
 - `G` grab a nearby soldier, `G` again to throw
 - Humanoid mode starts with the street camera locked behind the character. `C` or the **Cam** button unlocks the free street camera. While unlocked, firing turns the character to face the shot
 - Moving the mouse to the top of the street view tilts the humanoid camera up; moving it to the bottom tilts the view down. Moving it to the left or right edge glances the camera that way without turning the character. The middle of the screen stays level

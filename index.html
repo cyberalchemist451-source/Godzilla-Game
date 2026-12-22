@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Kaiju Rampage 3D — Godzilla Simulator</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=mobile2">
 </head>
 <body>
   <div id="app">
@@ -66,10 +66,16 @@
       <canvas id="overlay-canvas"></canvas>
 
       <div id="touch-controls" class="touch-controls hidden" aria-label="Touch Controls">
-        <div id="touch-joystick" class="touch-joystick">
-          <div class="touch-stick-ring"></div>
-          <div id="touch-stick-knob" class="touch-stick-knob"></div>
-          <span class="touch-stick-hint">MOVE</span>
+        <div class="touch-move-cluster">
+          <div class="touch-strafe-row hidden" id="touch-strafe-row">
+            <button id="touch-btn-strafe-left" class="touch-btn touch-btn-utility" type="button">LEFT</button>
+            <button id="touch-btn-strafe-right" class="touch-btn touch-btn-utility" type="button">RIGHT</button>
+          </div>
+          <div id="touch-joystick" class="touch-joystick">
+            <div class="touch-stick-ring"></div>
+            <div id="touch-stick-knob" class="touch-stick-knob"></div>
+            <span class="touch-stick-hint">MOVE</span>
+          </div>
         </div>
 
         <div class="touch-actions">
@@ -78,6 +84,7 @@
             <button id="touch-btn-descend" class="touch-btn touch-btn-utility hidden" type="button">DOWN</button>
             <button id="touch-btn-sprint" class="touch-btn touch-btn-utility" type="button">RUN</button>
             <button id="touch-btn-grab" class="touch-btn touch-btn-utility hidden" type="button">GRAB</button>
+            <button id="touch-btn-chest" class="touch-btn touch-btn-utility touch-btn-chest hidden" type="button">CHEST</button>
             <button id="touch-btn-roar" class="touch-btn touch-btn-roar" type="button">ROAR</button>
           </div>
           <div class="touch-main-row">
@@ -159,8 +166,8 @@
   <script defer src="src/abilities/abilitySystem3d.js"></script>
   <script defer src="src/abilities/specialAbilities3d.js"></script>
   <script defer src="src/kaiju/registry.js"></script>
-  <script defer src="src/humans/registry.js"></script>
-  <script defer src="src/humans/ironman3d.js"></script>
+  <script defer src="src/humans/registry.js?v=mobile2"></script>
+  <script defer src="src/humans/ironman3d.js?v=mobile2"></script>
   <script defer src="src/kaiju/wingHelper3d.js"></script>
   <script defer src="src/kaiju/godzilla3d.js"></script>
   <script defer src="src/kaiju/minusone3d.js"></script>
@@ -177,6 +184,6 @@
   <script defer src="src/kaiju/jetjaguar3d.js"></script>
   <script defer src="src/kaiju/showagodzilla3d.js"></script>
   <script defer src="src/kaiju/anguirus3d.js"></script>
-  <script defer src="src/game3d.js"></script>
+  <script defer src="src/game3d.js?v=mobile2"></script>
 </body>
 </html>

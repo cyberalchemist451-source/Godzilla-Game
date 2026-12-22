@@ -176,6 +176,8 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.fireArmSide = this._shotSide;
           this.blastArmSide = 0;
           this.fireArmTimer = 0;
+          this._palmLaserStarted = false;
+          this.palmBeam = null;
           if (world && world.sfx && typeof world.sfx.playRepulsorCharge === 'function') {
             world.sfx.playRepulsorCharge();
           }
@@ -459,7 +461,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt);
       if (this.landPoseTimer > 0) this.landPoseTimer = Math.max(0, this.landPoseTimer - dt);
       if (this.fireArmTimer > 0) this.fireArmTimer = Math.max(0, this.fireArmTimer - dt);
-      if (this.fireArmTimer <= 0) this.palmBeam = null;
+      if (!this.beamFiring && this.fireArmTimer <= 0) this.palmBeam = null;
 
       const regen = this.def.stats.energyRegen ?? 12;
       this.energy = Math.min(this.maxEnergy, this.energy + regen * dt);
@@ -522,6 +524,9 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.activeBeam = null;
           this.beamFiring = false;
           this.beamChargeRatio = 0;
+          this.palmBeam = null;
+          this.blastArmSide = 0;
+          this._palmLaserStarted = false;
           if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
         } else {
           this.activeBeam.elapsed += dt;
@@ -530,18 +535,11 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.beamChargeRatio = windup > 0 ? Math.min(1, this.activeBeam.elapsed / windup) : 1;
           this.beamFiring = this.activeBeam.elapsed >= windup;
           this.gunTick -= dt;
-          if (this.beamFiring && this.gunTick <= 0) {
+          if (this.beamFiring && ability.kind === 'repulsor') {
+            this._tickPalmLaser(dt, world, ability);
+          } else if (this.beamFiring && this.gunTick <= 0) {
             this.gunTick = ability.fireInterval ?? 0.09;
             this._fireGun(world);
-            if (ability.kind === 'repulsor') {
-              this._shotSide = -(this._shotSide || 1);
-              this.fireArmSide = this._shotSide;
-              this.beamChargeRatio = 0;
-              this.activeBeam.elapsed = 0;
-              if (world.sfx && typeof world.sfx.playRepulsorCharge === 'function') {
-                world.sfx.playRepulsorCharge();
-              }
-            }
           }
         }
       }
@@ -551,6 +549,8 @@ window.Kaiju3D.HumanRegistry = (function () {
         if (!input.chest || this.energy <= 0.2) {
           this.activeChest = null;
           this.chestChargeRatio = 0;
+          this.chestBeam = null;
+          this.chestAimYaw = null;
           this.cooldowns.chest = ability.cooldown ?? 1.1;
           if (world.sfx && typeof world.sfx.stopUnibeam === 'function') world.sfx.stopUnibeam();
         } else {
@@ -558,6 +558,7 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.energy = Math.max(0, this.energy - (ability.energyDrain ?? 18) * dt);
           const windup = ability.windup ?? 0.28;
           this.chestChargeRatio = Math.min(1, this.activeChest.elapsed / windup);
+          if (world.aim) this.chestAimYaw = Math.atan2(world.aim.x - this.x, world.aim.z - this.z);
           if (this.activeChest.elapsed >= windup) {
             this._tickUnibeam(dt, world, ability);
           }
@@ -698,7 +699,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       }
     }
 
-    _fireRepulsorLaser(world, ox, oy, oz, dx, dy, dz, ability, side) {
+    _fireRepulsorLaser(world, ox, oy, oz, dx, dy, dz, ability, side, applyDamage = true) {
       const range = ability.range ?? 170;
       let hitT = range;
       const buildingT = world.city && typeof world.city.raycastBuildings === 'function'
@@ -726,6 +727,8 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.fireArmTimer = 0.42;
       this.blastArmSide = side;
       this.fireArmSide = side;
+      this._palmLaserStarted = true;
+      if (!applyDamage) return;
       if (soldierHit && soldierHit.unit && soldierHit.t <= hitT + 0.01) {
         world.soldiers.damage(soldierHit.unit, ability.damage ?? 16, world, dx * 6, dz * 6);
       } else if (carHit && carHit.car && carHit.t <= hitT + 0.01) {
@@ -761,20 +764,55 @@ window.Kaiju3D.HumanRegistry = (function () {
           life: 0.12
         });
       }
-      if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
-      if (world.sfx && typeof world.sfx.playRepulsor === 'function') world.sfx.playRepulsor();
     }
 
-    _tickUnibeam(dt, world, ability) {
-      this._unibeamTick = (this._unibeamTick || 0) - dt;
-      const ox = this.x + Math.sin(this.yaw) * 0.18;
-      const oy = this.y + 1.30;
-      const oz = this.z + Math.cos(this.yaw) * 0.18;
+    _palmOrigin(side) {
+      if (Array.isArray(this.palmWorld)) {
+        const palm = this.palmWorld.find((p) => p.side === side);
+        if (palm) return palm;
+      }
+      return {
+        x: this.x + Math.sin(this.yaw) * 0.42 + Math.cos(this.yaw) * side * 0.28,
+        y: this.y + 1.38,
+        z: this.z + Math.cos(this.yaw) * 0.42 - Math.sin(this.yaw) * side * 0.28
+      };
+    }
+
+    _tickPalmLaser(dt, world, ability) {
+      const side = this.fireArmSide || this._shotSide || 1;
+      const origin = this._palmOrigin(side);
+      const ox = origin.x;
+      const oy = origin.y;
+      const oz = origin.z;
       let dx = world.aim.x - ox;
       let dy = world.aim.y - oy;
       let dz = world.aim.z - oz;
       const len = Math.hypot(dx, dy, dz) || 1;
       dx /= len; dy /= len; dz /= len;
+      if (!this._palmLaserStarted) {
+        this._palmLaserStarted = true;
+        this.blastArmSide = side;
+        this.gunTick = 0;
+        if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
+        if (world.sfx && typeof world.sfx.playRepulsor === 'function') world.sfx.playRepulsor();
+      }
+      this.blastArmSide = side;
+      this._fireRepulsorLaser(world, ox, oy, oz, dx, dy, dz, ability, side, this.gunTick <= 0);
+      if (this.gunTick <= 0) this.gunTick = ability.fireInterval ?? 0.08;
+    }
+
+    _tickUnibeam(dt, world, ability) {
+      this._unibeamTick = (this._unibeamTick || 0) - dt;
+      const chest = this.chestWorld;
+      const ox = chest ? chest.x : this.x + Math.sin(this.yaw) * 0.16;
+      const oy = chest ? chest.y : this.y + 1.34;
+      const oz = chest ? chest.z : this.z + Math.cos(this.yaw) * 0.16;
+      let dx = world.aim.x - ox;
+      let dy = world.aim.y - oy;
+      let dz = world.aim.z - oz;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      dx /= len; dy /= len; dz /= len;
+      this.chestAimYaw = Math.atan2(world.aim.x - this.x, world.aim.z - this.z);
       this.chestBeam = { ox, oy, oz, dx, dy, dz, range: ability.range ?? 96 };
       if (this._unibeamTick > 0) return;
       this._unibeamTick = ability.fireInterval ?? 0.07;
@@ -916,10 +954,11 @@ window.Kaiju3D.HumanRegistry = (function () {
       const my = b.oy + b.dy * len * 0.5;
       const mz = b.oz + b.dz * len * 0.5;
       const yaw = Math.atan2(b.dx, b.dz);
-      const horiz = Math.hypot(b.dx, b.dz) || 0.0001;
-      const pitch = -Math.atan2(b.dy, horiz);
-      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.16, len, 0.16, 0.72, 0.92, 1.0, 0.72, 2.5);
-      renderer.pushGlowSphere(b.ox, b.oy, b.oz, 0.16, 0.16, 0.16, 0.85, 0.96, 1.0, 1, 2.6);
+      const pitch = Math.acos(Math.max(-1, Math.min(1, b.dy)));
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.34, len, 0.34, 1.0, 0.62, 0.10, 0.42, 2.3);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.22, len, 0.22, 1.0, 0.84, 0.24, 0.72, 2.7);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.11, len, 0.11, 1.0, 0.98, 0.86, 0.96, 3.0);
+      renderer.pushGlowSphere(b.ox, b.oy, b.oz, 0.22, 0.22, 0.22, 1.0, 0.96, 0.78, 1, 2.8);
     }
 
     _renderMeleeSwipe(renderer) {

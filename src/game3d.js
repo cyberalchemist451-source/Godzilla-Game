@@ -55,6 +55,9 @@ window.Kaiju3D = window.Kaiju3D || {};
     touchControls: document.getElementById('touch-controls'),
     touchJoystick: document.getElementById('touch-joystick'),
     touchKnob: document.getElementById('touch-stick-knob'),
+    touchStrafeRow: document.getElementById('touch-strafe-row'),
+    touchBtnStrafeLeft: document.getElementById('touch-btn-strafe-left'),
+    touchBtnStrafeRight: document.getElementById('touch-btn-strafe-right'),
     touchBtnBeam: document.getElementById('touch-btn-beam'),
     touchBtnSweep: document.getElementById('touch-btn-sweep'),
     touchBtnMelee: document.getElementById('touch-btn-melee'),
@@ -63,6 +66,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     touchBtnGrab: document.getElementById('touch-btn-grab'),
     touchBtnFly: document.getElementById('touch-btn-fly'),
     touchBtnDescend: document.getElementById('touch-btn-descend'),
+    touchBtnChest: document.getElementById('touch-btn-chest'),
     touchLabelSweep: document.getElementById('touch-label-sweep'),
     touchLabelMelee: document.getElementById('touch-label-melee'),
     touchLabelBeam: document.getElementById('touch-label-beam')
@@ -158,12 +162,20 @@ window.Kaiju3D = window.Kaiju3D || {};
     beamPointerId: null,
     meleePointerId: null,
     descendPointerId: null,
+    flyPointerId: null,
+    chestPointerId: null,
+    strafeLeftPointerId: null,
+    strafeRightPointerId: null,
     moveX: 0,
     moveY: 0,
     beamHeld: false,
     meleeHeld: false,
     sprintToggled: false,
     descendHeld: false,
+    ascendHeld: false,
+    chestHeld: false,
+    strafeLeftHeld: false,
+    strafeRightHeld: false,
     steeringBeam: false,
     steerYaw: 0,
     touchAimOverride: false,
@@ -345,6 +357,8 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
     if (ui.grabHint) ui.grabHint.classList.toggle('hidden', !isHuman || !(def.capabilities && def.capabilities.canGrab));
     if (ui.touchBtnGrab) ui.touchBtnGrab.classList.toggle('hidden', !isHuman || !(def.capabilities && def.capabilities.canGrab));
+    if (ui.touchBtnChest) ui.touchBtnChest.classList.toggle('hidden', !isHuman || !(def.abilities && def.abilities.chest));
+    if (ui.touchStrafeRow) ui.touchStrafeRow.classList.toggle('hidden', !isHuman);
     if (ui.camLockBtn) ui.camLockBtn.classList.toggle('hidden', !isHuman);
     if (ui.camLockHint) ui.camLockHint.classList.toggle('hidden', !isHuman);
     if (ui.fightHint) ui.fightHint.classList.toggle('hidden', !isHuman);
@@ -366,6 +380,14 @@ window.Kaiju3D = window.Kaiju3D || {};
     touchState.meleePointerId = null;
     touchState.descendHeld = false;
     touchState.descendPointerId = null;
+    touchState.ascendHeld = false;
+    touchState.flyPointerId = null;
+    touchState.chestHeld = false;
+    touchState.chestPointerId = null;
+    touchState.strafeLeftHeld = false;
+    touchState.strafeRightHeld = false;
+    touchState.strafeLeftPointerId = null;
+    touchState.strafeRightPointerId = null;
     hudBeamHeld = false;
     hudChestHeld = false;
     mouseMeleeHeld = false;
@@ -425,6 +447,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.touchBtnFly.classList.remove('on-cooldown');
       ui.touchBtnFly.classList.remove('active-toggle');
     }
+    if (ui.touchBtnChest) ui.touchBtnChest.classList.add('hidden');
+    if (ui.touchBtnGrab) ui.touchBtnGrab.classList.add('hidden');
+    if (ui.touchStrafeRow) ui.touchStrafeRow.classList.add('hidden');
+    if (ui.touchBtnRoar) ui.touchBtnRoar.textContent = 'ROAR';
 
     if (ui.touchLabelSweep && def.abilities.sweep) {
       const sKind = def.abilities.sweep.kind || '';
@@ -465,6 +491,16 @@ window.Kaiju3D = window.Kaiju3D || {};
     touchState.beamPointerId = null;
     touchState.meleeHeld = false;
     touchState.meleePointerId = null;
+    touchState.descendHeld = false;
+    touchState.descendPointerId = null;
+    touchState.ascendHeld = false;
+    touchState.flyPointerId = null;
+    touchState.chestHeld = false;
+    touchState.chestPointerId = null;
+    touchState.strafeLeftHeld = false;
+    touchState.strafeRightHeld = false;
+    touchState.strafeLeftPointerId = null;
+    touchState.strafeRightPointerId = null;
     hudBeamHeld = false;
     hudChestHeld = false;
     mouseMeleeHeld = false;
@@ -513,9 +549,24 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.touchBtnFly.textContent = 'JUMP';
     }
     if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
-    if (ui.touchLabelSweep && def.abilities.sweep) ui.touchLabelSweep.textContent = def.abilities.sweep.name || 'Kick';
+    if (ui.touchBtnChest) {
+      ui.touchBtnChest.classList.toggle('hidden', !(def.abilities && def.abilities.chest));
+      ui.touchBtnChest.textContent = 'CHEST';
+    }
+    if (ui.touchStrafeRow) ui.touchStrafeRow.classList.remove('hidden');
+    if (ui.touchLabelSweep && def.abilities.sweep) {
+      const sweepName = def.abilities.sweep.name || 'Kick';
+      ui.touchLabelSweep.textContent = sweepName.length > 10 ? 'Slam' : sweepName;
+    }
     if (ui.touchLabelMelee && def.abilities.melee) ui.touchLabelMelee.textContent = def.abilities.melee.name || 'Fight';
-    if (ui.touchLabelBeam && def.abilities.beam) ui.touchLabelBeam.textContent = def.abilities.beam.name || 'Rifle';
+    if (ui.touchLabelBeam && def.abilities.beam) {
+      const beamName = def.abilities.beam.name || 'Rifle';
+      ui.touchLabelBeam.textContent = beamName.length > 10 ? 'Beam' : beamName;
+    }
+    if (ui.touchBtnRoar && def.abilities.roar) {
+      const roarName = def.abilities.roar.name || 'ROAR';
+      ui.touchBtnRoar.textContent = roarName.length > 8 ? 'QUOTE' : roarName;
+    }
     buildAbilityHUD();
   }
 
@@ -527,6 +578,10 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (!show) {
       touchState.beamHeld = false;
       touchState.descendHeld = false;
+      touchState.ascendHeld = false;
+      touchState.chestHeld = false;
+      touchState.strafeLeftHeld = false;
+      touchState.strafeRightHeld = false;
       touchState.moveX = 0;
       touchState.moveY = 0;
       touchState.stickPointerId = null;
@@ -585,6 +640,8 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (touchState.active) {
       frameInput.forward += -touchState.moveY;
       frameInput.turn -= touchState.moveX;
+      if (touchState.strafeLeftHeld) frameInput.strafe -= 1;
+      if (touchState.strafeRightHeld) frameInput.strafe += 1;
     }
     frameInput.forward = MathUtil.clamp(frameInput.forward, -1, 1);
     frameInput.turn = MathUtil.clamp(frameInput.turn, -1, 1);
@@ -845,10 +902,17 @@ window.Kaiju3D = window.Kaiju3D || {};
         ui.altitudeText.textContent = alt;
       }
       if (ui.touchBtnFly) {
-        ui.touchBtnFly.textContent = isHumanMode() ? 'JUMP' : (kaiju.isFlying ? 'LAND' : 'FLY');
+        ui.touchBtnFly.textContent = isHumanMode()
+          ? (kaiju.isFlying ? 'CLIMB' : 'JUMP')
+          : (kaiju.isFlying ? 'LAND' : 'FLY');
+        ui.touchBtnFly.classList.toggle('active-toggle', Boolean(isHumanMode() && kaiju.isFlying));
         ui.touchBtnFly.classList.remove('on-cooldown');
       }
       if (ui.touchBtnDescend) ui.touchBtnDescend.classList.toggle('hidden', !kaiju.isFlying && !kaiju.isAirborne());
+      if (ui.touchBtnChest && isHumanMode()) {
+        ui.touchBtnChest.classList.toggle('pressed', Boolean(kaiju.activeChest));
+        ui.touchBtnChest.classList.toggle('on-cooldown', !kaiju.activeChest && ((kaiju.cooldowns.chest || 0) > 0 || kaiju.energy < (kaiju.def.abilities.chest?.energyCost || 0)));
+      }
     } else if (kaiju.canBurrow()) {
       const alt = `${Math.round(kaiju.y)}m`;
       if (alt !== hudCache.altText) {
@@ -1376,10 +1440,82 @@ window.Kaiju3D = window.Kaiju3D || {};
         frameInput.moveX = touchState.moveX;
         frameInput.moveY = touchState.moveY;
         updateAim3D();
-        kaiju.toggleFlight(frameWorld);
+        if (isHumanMode() && typeof kaiju.handleSpacePress === 'function') kaiju.handleSpacePress(frameWorld);
+        else kaiju.toggleFlight(frameWorld);
+        if (isHumanMode() && kaiju.isFlying) {
+          touchState.flyPointerId = e.pointerId;
+          touchState.ascendHeld = true;
+          if (typeof ui.touchBtnFly.setPointerCapture === 'function') {
+            try { ui.touchBtnFly.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+        }
       }
     });
+    const endFly = (e) => {
+      if (e && touchState.flyPointerId !== null && e.pointerId !== touchState.flyPointerId) return;
+      touchState.flyPointerId = null;
+      touchState.ascendHeld = false;
+    };
+    ui.touchBtnFly.addEventListener('pointerup', endFly);
+    ui.touchBtnFly.addEventListener('pointercancel', endFly);
   }
+
+  if (ui.touchBtnChest) {
+    ui.touchBtnChest.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      sfx.unlock();
+      if (!isHumanMode() || !kaiju || !kaiju.def.abilities.chest) return;
+      touchState.chestPointerId = e.pointerId;
+      touchState.chestHeld = true;
+      if (typeof ui.touchBtnChest.setPointerCapture === 'function') {
+        try { ui.touchBtnChest.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      updateAim3D();
+      kaiju.triggerAbility('chest', frameWorld);
+    });
+    const endChest = (e) => {
+      if (e && touchState.chestPointerId !== null && e.pointerId !== touchState.chestPointerId) return;
+      touchState.chestPointerId = null;
+      touchState.chestHeld = false;
+    };
+    ui.touchBtnChest.addEventListener('pointerup', endChest);
+    ui.touchBtnChest.addEventListener('pointercancel', endChest);
+  }
+
+  const bindStrafeButton = (btn, side) => {
+    if (!btn) return;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      sfx.unlock();
+      if (side < 0) {
+        touchState.strafeLeftPointerId = e.pointerId;
+        touchState.strafeLeftHeld = true;
+      } else {
+        touchState.strafeRightPointerId = e.pointerId;
+        touchState.strafeRightHeld = true;
+      }
+      if (typeof btn.setPointerCapture === 'function') {
+        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+    });
+    const endStrafe = (e) => {
+      if (side < 0) {
+        if (e && touchState.strafeLeftPointerId !== null && e.pointerId !== touchState.strafeLeftPointerId) return;
+        touchState.strafeLeftPointerId = null;
+        touchState.strafeLeftHeld = false;
+      } else {
+        if (e && touchState.strafeRightPointerId !== null && e.pointerId !== touchState.strafeRightPointerId) return;
+        touchState.strafeRightPointerId = null;
+        touchState.strafeRightHeld = false;
+      }
+    };
+    btn.addEventListener('pointerup', endStrafe);
+    btn.addEventListener('pointercancel', endStrafe);
+  };
+  bindStrafeButton(ui.touchBtnStrafeLeft, -1);
+  bindStrafeButton(ui.touchBtnStrafeRight, 1);
 
   if (ui.touchBtnDescend) {
     ui.touchBtnDescend.addEventListener('pointerdown', (e) => {
@@ -1493,7 +1629,7 @@ window.Kaiju3D = window.Kaiju3D || {};
   function stepSimulation(dt) {
     frameInput.sprint = pressedCodes.has('ShiftLeft') || pressedCodes.has('ShiftRight') || touchState.sprintToggled;
     frameInput.ascend = isHumanMode()
-      ? Boolean(kaiju && kaiju.isFlying && pressedCodes.has('Space'))
+      ? Boolean(kaiju && kaiju.isFlying && (pressedCodes.has('Space') || touchState.ascendHeld))
       : false;
     frameInput.descend = isHumanMode()
       ? Boolean(kaiju && kaiju.isFlying && (pressedCodes.has('KeyX') || touchState.descendHeld))
@@ -1501,7 +1637,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     frameInput.beam = isHumanMode()
       ? Boolean(hudBeamHeld || touchState.beamHeld || mouseShootHeld)
       : (pressedCodes.has('KeyB') || hudBeamHeld || touchState.beamHeld);
-    frameInput.chest = isHumanMode() && Boolean(kaiju && kaiju.def.abilities.chest && (pressedCodes.has('KeyB') || hudChestHeld));
+    frameInput.chest = isHumanMode() && Boolean(kaiju && kaiju.def.abilities.chest && (pressedCodes.has('KeyB') || hudChestHeld || touchState.chestHeld));
     frameInput.meleeHeld = mouseMeleeHeld || touchState.meleeHeld;
     if (isHumanMode()) {
       sampleHumanControls();
@@ -1520,7 +1656,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     const stickMag = Math.hypot(touchState.moveX, touchState.moveY);
     const stickMoving = touchState.active && stickMag > 0.12;
-    const firingAimWeapon = Boolean(kaiju.activeBeam || kaiju.activeMechaFire);
+    const firingAimWeapon = Boolean(kaiju.activeBeam || kaiju.activeMechaFire || kaiju.activeChest);
     if (stickMoving && (touchState.aimTouches.size === 0 || firingAimWeapon)) {
       touchState.touchAimOverride = false;
     }
@@ -1542,13 +1678,16 @@ window.Kaiju3D = window.Kaiju3D || {};
         const stickYaw = Math.atan2(touchState.moveX, touchState.moveY);
         touchState.steerYaw = MathUtil.turnTowards(touchState.steerYaw, stickYaw, 4.6 * dt, 11, dt);
       }
-      const bAb = kaiju.activeBeam ? kaiju.activeBeam.ability : kaiju.activeMechaFire.ability;
-      const maxR = (kaiju.isBloomed && bAb.bloomRange) ? bAb.bloomRange : (bAb.range || 640);
+      const aimAbility = (kaiju.activeBeam && kaiju.activeBeam.ability)
+        || (kaiju.activeChest && kaiju.activeChest.ability)
+        || (kaiju.activeMechaFire && kaiju.activeMechaFire.ability)
+        || {};
+      const maxR = (kaiju.isBloomed && aimAbility.bloomRange) ? aimAbility.bloomRange : (aimAbility.range || 640);
       const steerDist = isHumanMode()
         ? MathUtil.clamp(maxR * 0.56, 10, 28)
         : MathUtil.clamp(maxR * 0.56, 220, 460);
       frameWorld.aim.x = kaiju.x + Math.sin(touchState.steerYaw) * steerDist;
-      frameWorld.aim.y = 18;
+      frameWorld.aim.y = isHumanMode() ? (kaiju.y + 1.35) : 18;
       frameWorld.aim.z = kaiju.z + Math.cos(touchState.steerYaw) * steerDist;
       Mat4.projectToScreen(frameWorld.aim.x, frameWorld.aim.y, frameWorld.aim.z, viewProjMat, view.width, view.height, aimProj);
       if (aimProj.visible) {
@@ -1565,9 +1704,14 @@ window.Kaiju3D = window.Kaiju3D || {};
       kaiju.triggerAbility('chest', frameWorld);
     }
     // On mobile/touch, keep the kaiju stationary while firing breath so the left joystick cleanly steers aim.
-    if (touchState.active && (kaiju.activeBeam || kaiju.activeMechaFire)) {
+    if (touchState.active && (kaiju.activeBeam || kaiju.activeMechaFire || kaiju.activeChest)) {
       frameInput.moveX = 0;
       frameInput.moveY = 0;
+      if (isHumanMode()) {
+        frameInput.forward = 0;
+        frameInput.turn = 0;
+        frameInput.strafe = 0;
+      }
     }
     frameInput.faceAim = isHumanMode() && !humanCamLocked && Boolean(frameInput.beam || kaiju.activeBeam);
     kaiju.update(dt, frameInput, frameWorld);
