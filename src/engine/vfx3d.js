@@ -10,6 +10,7 @@ window.Kaiju3D.VFX = (function () {
   const MAX_SHOCKWAVES = 24;
   const MAX_SLASHES = 16;
   const MAX_FLOATING_TEXTS = 24;
+  const MAX_SURFACE_MARKS = 96;
 
   function makePool(count) {
     const arr = new Array(count);
@@ -53,8 +54,18 @@ window.Kaiju3D.VFX = (function () {
       this.poisonCursor = 0;
 
       this.shockwaves = [];
+      this.carBlasts = [];
       this.slashes = [];
       this.floatingTexts = [];
+      this.surfaceMarks = new Array(MAX_SURFACE_MARKS);
+      for (let i = 0; i < MAX_SURFACE_MARKS; i++) {
+        this.surfaceMarks[i] = {
+          active: false, kind: 'bullet',
+          x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1,
+          life: 0, maxLife: 11
+        };
+      }
+      this.surfaceMarkCursor = 0;
       this.shakeTime = 0;
       this.shakeDuration = 0.2;
       this.shakeIntensity = 0;
@@ -72,8 +83,11 @@ window.Kaiju3D.VFX = (function () {
       this.footprintCursor = 0;
       this.poisonCursor = 0;
       this.shockwaves.length = 0;
+      this.carBlasts.length = 0;
       this.slashes.length = 0;
       this.floatingTexts.length = 0;
+      for (let i = 0; i < MAX_SURFACE_MARKS; i++) this.surfaceMarks[i].active = false;
+      this.surfaceMarkCursor = 0;
       this.shakeTime = 0;
       this.shakeDuration = 0.2;
       this.shakeIntensity = 0;
@@ -123,6 +137,24 @@ window.Kaiju3D.VFX = (function () {
       slot.shape = opts.shape || 'sphere';
       slot.rot = opts.rot || 0;
       slot.vRot = opts.vRot || 0;
+    }
+
+    spawnSurfaceMark(opts) {
+      const slot = this.surfaceMarks[this.surfaceMarkCursor];
+      this.surfaceMarkCursor = (this.surfaceMarkCursor + 1) % MAX_SURFACE_MARKS;
+      const nx = opts.nx ?? 0;
+      const ny = opts.ny ?? 0;
+      const nz = opts.nz ?? 1;
+      slot.active = true;
+      slot.kind = opts.kind || 'bullet';
+      slot.x = (opts.x ?? 0) + nx * 0.045;
+      slot.y = (opts.y ?? 0) + ny * 0.045;
+      slot.z = (opts.z ?? 0) + nz * 0.045;
+      slot.nx = nx;
+      slot.ny = ny;
+      slot.nz = nz;
+      slot.life = opts.life ?? 11;
+      slot.maxLife = slot.life;
     }
 
     spawnScorch(x, z, radius, r = 0.08, g = 0.09, b = 0.11) {
@@ -208,6 +240,9 @@ window.Kaiju3D.VFX = (function () {
         arcSpread: opts.arcSpread || 1.2,
         radius: opts.radius || 90,
         clawCount: opts.clawCount || 1,
+        thickness: opts.thickness,
+        height: opts.height,
+        rOff: opts.rOff,
         r: opts.r ?? 1.0,
         g: opts.g ?? 0.72,
         b: opts.b ?? 0.25,
@@ -226,6 +261,65 @@ window.Kaiju3D.VFX = (function () {
         life: 0.9,
         maxLife: 0.9
       });
+    }
+
+    spawnCarExplosion(x, y, z) {
+      if (this.carBlasts.length >= 24) this.carBlasts.shift();
+      this.carBlasts.push({ x, y: y + 0.35, z, life: 0.42, maxLife: 0.42 });
+      this.spawnScorch(x, z, 1.8);
+      if (this.sfx) this.sfx.playExplosion(0.26);
+
+      for (let i = 0; i < 12; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 3.6 + Math.random() * 7.4;
+        const isSmoke = i % 3 === 0;
+        this.spawnParticle({
+          x: x + (Math.random() - 0.5) * 1.1,
+          y: y + Math.random() * 0.7,
+          z: z + (Math.random() - 0.5) * 1.1,
+          vx: Math.cos(ang) * spd,
+          vy: 2.6 + Math.random() * 4.6,
+          vz: Math.sin(ang) * spd,
+          gravity: isSmoke ? -1.1 : 11,
+          size: isSmoke ? 0.85 : 0.48,
+          endSize: isSmoke ? 1.7 : 0.12,
+          r: isSmoke ? 0.28 : 1.0,
+          g: isSmoke ? 0.28 : (Math.random() < 0.5 ? 0.46 : 0.74),
+          b: isSmoke ? 0.30 : 0.12,
+          a: isSmoke ? 0.58 : 0.95,
+          emissive: isSmoke ? 0 : 0.95,
+          life: (isSmoke ? 0.7 : 0.34) + Math.random() * 0.18,
+          drag: isSmoke ? 0.93 : 0.94,
+          shape: isSmoke ? 'sphere' : 'box',
+          rot: Math.random() * Math.PI,
+          vRot: (Math.random() - 0.5) * 8
+        });
+      }
+
+      for (let i = 0; i < 7; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 3.4 + Math.random() * 6.2;
+        this.spawnParticle({
+          x: x + (Math.random() - 0.5) * 0.8,
+          y: y + Math.random() * 0.4,
+          z: z + (Math.random() - 0.5) * 0.8,
+          vx: Math.cos(ang) * spd,
+          vy: 2.8 + Math.random() * 4.2,
+          vz: Math.sin(ang) * spd,
+          gravity: 16,
+          size: 0.18 + Math.random() * 0.14,
+          endSize: 0.08,
+          r: i % 2 === 0 ? 0.28 : 0.18,
+          g: i % 2 === 0 ? 0.26 : 0.17,
+          b: i % 2 === 0 ? 0.24 : 0.16,
+          emissive: 0,
+          life: 0.38 + Math.random() * 0.2,
+          drag: 0.93,
+          shape: 'box',
+          rot: Math.random() * Math.PI,
+          vRot: (Math.random() - 0.5) * 10
+        });
+      }
     }
 
     spawnExplosion(x, y, z, scale = 1) {
@@ -295,6 +389,13 @@ window.Kaiju3D.VFX = (function () {
       if (this.shakeTime > 0) {
         this.shakeTime = Math.max(0, this.shakeTime - dt);
         if (this.shakeTime === 0) this.shakeIntensity = 0;
+      }
+
+      for (let i = 0; i < MAX_SURFACE_MARKS; i++) {
+        const mark = this.surfaceMarks[i];
+        if (!mark.active) continue;
+        mark.life -= dt;
+        if (mark.life <= 0) mark.active = false;
       }
 
       const stepScale = dt * 60;
@@ -370,6 +471,14 @@ window.Kaiju3D.VFX = (function () {
         s.radius = 12 + (s.maxRadius - 12) * (1 - (1 - t) * (1 - t));
       }
 
+      for (let i = this.carBlasts.length - 1; i >= 0; i--) {
+        this.carBlasts[i].life -= dt;
+        if (this.carBlasts[i].life <= 0) {
+          this.carBlasts[i] = this.carBlasts[this.carBlasts.length - 1];
+          this.carBlasts.pop();
+        }
+      }
+
       for (let i = this.slashes.length - 1; i >= 0; i--) {
         this.slashes[i].life -= dt;
         if (this.slashes[i].life <= 0) {
@@ -405,6 +514,34 @@ window.Kaiju3D.VFX = (function () {
 
     render3D(renderer, cx, cz, cullRadius) {
       const cullSq = cullRadius * cullRadius;
+
+      for (let i = 0; i < MAX_SURFACE_MARKS; i++) {
+        const mark = this.surfaceMarks[i];
+        if (!mark.active) continue;
+        const dx = mark.x - cx, dz = mark.z - cz;
+        if (dx * dx + dz * dz > cullSq) continue;
+        const fade = mark.life < 2.6 ? Math.max(0.08, mark.life / 2.6) : 1;
+        let sx = 0.22, sy = 0.22, sz = 0.04;
+        let r = 0.05, g = 0.045, b = 0.04, em = 0;
+        if (mark.kind === 'scuff') {
+          sx = 0.46; sy = 0.16; sz = 0.035;
+          r = 0.18; g = 0.16; b = 0.14;
+        } else if (mark.kind === 'burn') {
+          sx = 0.34; sy = 0.34; sz = 0.04;
+          r = 0.22; g = 0.08; b = 0.03;
+          em = 0.55 * fade;
+        } else if (mark.kind === 'crack') {
+          sx = 0.72; sy = 0.10; sz = 0.04;
+          r = 0.10; g = 0.09; b = 0.08;
+        }
+        if (Math.abs(mark.nx) > 0.5) {
+          renderer.pushBox(mark.x, mark.y, mark.z, 0.04, sy, sx, r, g, b, 0.94 * fade, em);
+        } else if (Math.abs(mark.ny) > 0.5) {
+          renderer.pushBox(mark.x, mark.y, mark.z, sx, 0.035, sy, r, g, b, 0.94 * fade, em);
+        } else {
+          renderer.pushBox(mark.x, mark.y, mark.z, sx, sy, 0.04, r, g, b, 0.94 * fade, em);
+        }
+      }
 
       // Ground scorch discs
       for (let i = 0; i < MAX_DECALS; i++) {
@@ -484,6 +621,20 @@ window.Kaiju3D.VFX = (function () {
         }
       }
 
+      for (let i = 0; i < this.carBlasts.length; i++) {
+        const blast = this.carBlasts[i];
+        const dx = blast.x - cx, dz = blast.z - cz;
+        if (dx * dx + dz * dz > cullSq) continue;
+        const t = blast.life / blast.maxLife;
+        const grow = 1 - t;
+        const fire = 0.85 + grow * 1.15;
+        renderer.pushSphere(blast.x, blast.y + grow * 0.35, blast.z, fire, fire * 0.82, fire, 1.0, 0.52, 0.12, 0.88 * t, 0.9);
+        renderer.pushSphere(blast.x, blast.y + 0.55 + grow * 0.7, blast.z, fire * 0.72, fire * 0.9, fire * 0.72, 0.32, 0.30, 0.28, 0.42 * t, 0);
+        if (renderer.pushGlowSphere) {
+          renderer.pushGlowSphere(blast.x, blast.y + 0.2, blast.z, fire * 1.7, fire * 1.35, fire * 1.7, 1.0, 0.46, 0.08, 0.38 * t, 1.6);
+        }
+      }
+
       // Expanding 3D shockwave rings (approximated via segmented ring bars)
       for (let i = 0; i < this.shockwaves.length; i++) {
         const s = this.shockwaves[i];
@@ -505,14 +656,17 @@ window.Kaiju3D.VFX = (function () {
         const segs = 8;
         const startYaw = sl.yaw - sl.arcSpread * 0.5;
         for (let c = 0; c < sl.clawCount; c++) {
-          const rOff = (c - (sl.clawCount - 1) * 0.5) * 14;
+          const rOff = (c - (sl.clawCount - 1) * 0.5) * (sl.rOff ?? 14);
           const rad = sl.radius + rOff;
+          const thick = sl.thickness ?? 5;
+          const tall = sl.height ?? 3.5;
+          const yStep = sl.height ?? 4;
           const segLen = (sl.arcSpread * rad) / segs * 1.08;
           for (let k = 0; k < segs; k++) {
             const a = startYaw + ((k + 0.5) / segs) * sl.arcSpread;
             const px = sl.x + Math.sin(a) * rad;
             const pz = sl.z + Math.cos(a) * rad;
-            renderer.pushBox(px, sl.y + c * 4, pz, 5 * t, 3.5 * t, segLen, sl.r, sl.g, sl.b, 0.88 * t, 1.0, a + Math.PI * 0.5, 0, 0);
+            renderer.pushBox(px, sl.y + c * yStep, pz, thick * t, tall * t, segLen, sl.r, sl.g, sl.b, 0.88 * t, 1.0, a + Math.PI * 0.5, 0, 0);
           }
         }
       }

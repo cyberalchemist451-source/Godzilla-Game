@@ -1,0 +1,947 @@
+window.Kaiju3D = window.Kaiju3D || {};
+
+/**
+ * Street-scale playable humans. Separate from the kaiju registry so the
+ * HUD can keep two dropdowns and the camera can switch scale cleanly.
+ */
+window.Kaiju3D.HumanRegistry = (function () {
+  const MathUtil = window.Kaiju3D.Math;
+  const registry = new Map();
+
+  function register(definition) {
+    if (!definition || !definition.id) {
+      throw new Error('Human definition must include an id');
+    }
+    registry.set(definition.id, definition);
+  }
+
+  function get(id) {
+    return registry.get(id) || null;
+  }
+
+  function list() {
+    return Array.from(registry.values());
+  }
+
+  class HumanInstance3D {
+    constructor(def, x, z) {
+      this.def = def;
+      this.id = def.id;
+      this.scaleKind = 'human';
+      this.x = x;
+      this.y = 0;
+      this.z = z;
+      this.groundY = 0;
+      this.vx = 0;
+      this.vy = 0;
+      this.vz = 0;
+      this.radius = def.stats.radius ?? 0.38;
+      this.height = def.stats.height ?? 1.82;
+      this.yaw = Math.PI;
+      this.pitch = 0;
+      this.roll = 0;
+      this.energy = def.stats.maxEnergy ?? 100;
+      this.maxEnergy = def.stats.maxEnergy ?? 100;
+      this.hp = def.stats.maxHp ?? 100;
+      this.maxHp = def.stats.maxHp ?? 100;
+      this.walkPhase = 0;
+      this.walkIntensity = 0;
+      this.isSprinting = false;
+      this.sprintIntensity = 0;
+      this.simTime = 0;
+      this.cooldowns = { beam: 0, chest: 0, sweep: 0, melee: 0, roar: 0, grab: 0 };
+      this.activeBeam = null;
+      this.activeChest = null;
+      this.activeMechaFire = null;
+      this.beamFiring = false;
+      this.beamChargeRatio = 0;
+      this.chestChargeRatio = 0;
+      this.fireArmSide = 1;
+      this.blastArmSide = 0;
+      this.fireArmTimer = 0;
+      this.palmBeam = null;
+      this.slamState = null;
+      this.slamImpact = false;
+      this.landPoseTimer = 0;
+      this.isFlying = false;
+      this.landing = false;
+      this.lastSpaceTap = -10;
+      this.isBurrowed = false;
+      this.isBurning = false;
+      this.isBloomed = false;
+      this.clawTimer = 0;
+      this.clawDuration = 0.28;
+      this.clawSide = 1;
+      this.clawKind = 'punch';
+      this.roarTimer = 0;
+      this.jumpQueued = false;
+      this.gunTick = 0;
+      this.hurtFlash = 0;
+      this.mouthPos = { x: x, y: 1.45, z: z };
+      this.projectiles = Array.from({ length: 28 }, () => ({
+        active: false,
+        x: 0, y: 0, z: 0,
+        vx: 0, vy: 0, vz: 0,
+        traveled: 0,
+        range: 180,
+        damage: 10,
+        buildingDamage: 1.4,
+        markKind: 'bullet'
+      }));
+    }
+
+    canFly() { return true; }
+    canBurrow() { return false; }
+    canTeleport() { return false; }
+    canBurn() { return false; }
+    canBloom() { return false; }
+    canGrab() { return Boolean(this.def.capabilities && this.def.capabilities.canGrab); }
+    canDamageBuildings() { return Boolean(this.def.capabilities && this.def.capabilities.canDamageBuildings); }
+    hasSpaceAbility() { return true; }
+    isAirborne() { return this.isFlying || this.landing || this.y > (this.groundY ?? 0) + 0.08; }
+    isBurrowedNow() { return false; }
+
+    jump(world) {
+      if (this.isFlying || this.landing || this.slamState) return false;
+      if (this.y > (this.groundY ?? 0) + 0.08 || this.vy > 0.4) return false;
+      this.vy = this.def.stats.jumpSpeed ?? 7.4;
+      this.y = (this.groundY ?? 0) + 0.02;
+      if (world && world.sfx && typeof world.sfx.playJump === 'function') world.sfx.playJump();
+      return true;
+    }
+
+    startFlight(world) {
+      this.isFlying = true;
+      this.landing = false;
+      this.vy = Math.max(this.vy, 3.6);
+      this.y = Math.max(this.y, (this.groundY ?? 0) + 0.12);
+      if (world && world.sfx && typeof world.sfx.playJump === 'function') world.sfx.playJump();
+      return true;
+    }
+
+    beginLanding() {
+      return this.isFlying;
+    }
+
+    handleSpacePress(world) {
+      if (this.isFlying) return true;
+      const now = this.simTime;
+      if (now - this.lastSpaceTap <= 0.34) {
+        this.lastSpaceTap = -10;
+        return this.startFlight(world);
+      }
+      this.lastSpaceTap = now;
+      return this.jump(world);
+    }
+
+    toggleFlight(world) {
+      return this.handleSpacePress(world);
+    }
+
+    canTrigger(slotKey) {
+      const ability = this.def.abilities[slotKey];
+      if (!ability) return { ok: false, reason: 'No ability' };
+      if ((this.cooldowns[slotKey] ?? 0) > 0) return { ok: false, reason: 'Cooldown' };
+      if (this.activeBeam && slotKey === 'beam') return { ok: false, reason: 'Active' };
+      if (this.activeChest && slotKey === 'chest') return { ok: false, reason: 'Active' };
+      const cost = ability.energyCost ?? 0;
+      if (this.energy < cost) return { ok: false, reason: 'Low energy' };
+      return { ok: true };
+    }
+
+    triggerAbility(slotKey, world) {
+      if (slotKey === 'grab') {
+        if (!this.canGrab()) return false;
+        if ((this.cooldowns.grab || 0) > 0) return false;
+        const soldiers = world && world.soldiers;
+        if (!soldiers) return false;
+        const ok = soldiers.tryGrab(this, world);
+        if (ok) this.cooldowns.grab = 0.18;
+        return ok;
+      }
+
+      const check = this.canTrigger(slotKey);
+      if (!check.ok) return false;
+      const ability = this.def.abilities[slotKey];
+      if (!ability) return false;
+
+      if (ability.kind === 'autoGun' || ability.kind === 'repulsor') {
+        this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
+        this.activeBeam = { slotKey, ability, elapsed: 0 };
+        this.beamFiring = ability.kind === 'autoGun';
+        this.beamChargeRatio = 0;
+        this.gunTick = ability.kind === 'repulsor' ? (ability.windup ?? 2.0) : 0;
+        if (ability.kind === 'repulsor') {
+          this._shotSide = -(this._shotSide || 1);
+          this.fireArmSide = this._shotSide;
+          this.blastArmSide = 0;
+          this.fireArmTimer = 0;
+          if (world && world.sfx && typeof world.sfx.playRepulsorCharge === 'function') {
+            world.sfx.playRepulsorCharge();
+          }
+        }
+        return true;
+      }
+
+      if (ability.kind === 'unibeam') {
+        this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
+        this.activeChest = { slotKey, ability, elapsed: 0 };
+        this.chestChargeRatio = 0;
+        if (world && world.sfx && typeof world.sfx.playUnibeamStart === 'function') {
+          world.sfx.playUnibeamStart();
+        }
+        return true;
+      }
+
+      this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
+      this.cooldowns[slotKey] = ability.cooldown ?? 0.4;
+
+      if (ability.kind === 'groundSlam') {
+        this.clawKind = 'slam';
+        this.clawTimer = 0.2;
+        this.clawDuration = 0.2;
+        if (this.isFlying || this.y > (this.groundY ?? 0) + 0.35) {
+          this.isFlying = false;
+          this.landing = true;
+          this.slamState = 'dive';
+          this.vy = Math.min(this.vy, -26);
+        } else {
+          this.slamState = 'rise';
+          this.vy = 8.4;
+          this.y = (this.groundY ?? 0) + 0.04;
+        }
+        this.slamImpact = true;
+        if (world && world.sfx && typeof world.sfx.playJump === 'function') world.sfx.playJump();
+        return true;
+      }
+
+      if (ability.kind === 'punch' || ability.kind === 'kick') {
+        this.clawTimer = ability.animDuration ?? 0.26;
+        this.clawDuration = this.clawTimer;
+        this.clawSide *= -1;
+        this.clawKind = ability.kind;
+        const range = ability.range ?? 1.7;
+        const arc = ability.arcRadians ?? 1.1;
+        const hx = this.x + Math.sin(this.yaw) * range * 0.72;
+        const hz = this.z + Math.cos(this.yaw) * range * 0.72;
+        let hit = false;
+        if (world.soldiers && typeof world.soldiers.damageInArc === 'function') {
+          hit = world.soldiers.damageInArc(this.x, this.z, this.yaw, range, arc, ability.damage ?? 16, world, ability.knock ?? 5) > 0;
+        }
+        if (world.city && typeof world.city.damageCarsInArc === 'function') {
+          const carDmg = ability.kind === 'kick' ? 8 : 6;
+          hit = world.city.damageCarsInArc(this.x, this.z, this.yaw, range, arc, carDmg, world.vfx) > 0 || hit;
+        }
+        const building = world.city.findBuildingAtCircle(hx, hz, 0.55);
+        if (building) {
+          hit = true;
+          const markY = this.y + (ability.kind === 'kick' ? 0.55 : 1.12);
+          const face = typeof world.city.snapToBuildingFace === 'function'
+            ? world.city.snapToBuildingFace(building, hx, markY, hz)
+            : { x: hx, y: markY, z: hz, ...world.city.buildingFaceNormal(building, hx, markY, hz) };
+          if (world.vfx && typeof world.vfx.spawnSurfaceMark === 'function') {
+            world.vfx.spawnSurfaceMark({
+              kind: 'scuff',
+              x: face.x, y: face.y, z: face.z,
+              nx: face.nx, ny: face.ny, nz: face.nz
+            });
+          }
+          if (this.canDamageBuildings()) {
+            world.city.damageBuilding(building, ability.buildingDamage ?? 4, world.vfx);
+          }
+        }
+        if (world.sfx && typeof world.sfx.playPunch === 'function') world.sfx.playPunch(hit);
+        if (world.vfx) world.vfx.addShake(hit ? 0.55 : 0.18, 0.08);
+        return true;
+      }
+
+      if (ability.kind === 'roar') {
+        this.roarTimer = ability.animDuration ?? 0.7;
+        const line = ability.line || 'I am... Iron man';
+        if (world.sfx && typeof world.sfx.playIronManLine === 'function' && this.id === 'ironman') {
+          world.sfx.playIronManLine(line);
+        } else if (world.sfx) {
+          world.sfx.playRoar(this.id);
+        }
+        if (world.vfx && typeof world.vfx.spawnFloatingText === 'function') {
+          world.vfx.spawnFloatingText(this.x, this.y + 2.15, this.z, line, '#f5c542');
+        }
+        return true;
+      }
+
+      return false;
+    }
+
+    applyDamage(amount, world) {
+      if (this.hp <= 0) return;
+      this.hp = Math.max(0, this.hp - amount);
+      this.hurtFlash = 0.16;
+      if (world && world.vfx) world.vfx.addShake(0.7, 0.1);
+      if (this.hp <= 0 && world && world.city) {
+        const spawn = world.city.getSpawnPoint();
+        this.x = spawn.x;
+        this.z = spawn.z;
+        this.y = typeof world.city.getStreetGroundY === 'function' ? world.city.getStreetGroundY(spawn.x, spawn.z) : 0;
+        this.groundY = this.y;
+        this.vx = 0;
+        this.vy = 0;
+        this.vz = 0;
+        this.isFlying = false;
+        this.landing = false;
+        this.slamState = null;
+        this.slamImpact = false;
+        this.landPoseTimer = 0;
+        this.activeChest = null;
+        this.fireArmTimer = 0;
+        this.blastArmSide = 0;
+        this.palmBeam = null;
+        this.lastSpaceTap = -10;
+        if (world.sfx && typeof world.sfx.stopFlightThruster === 'function') world.sfx.stopFlightThruster();
+        if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
+        this.hp = this.maxHp;
+        this.energy = this.maxEnergy;
+        if (world.soldiers) world.soldiers.clear();
+        this._clearProjectiles();
+      }
+    }
+
+    _clearProjectiles() {
+      for (let i = 0; i < this.projectiles.length; i++) this.projectiles[i].active = false;
+    }
+
+    _spawnProjectile(x, y, z, dx, dy, dz, ability) {
+      let slot = null;
+      for (let i = 0; i < this.projectiles.length; i++) {
+        if (!this.projectiles[i].active) {
+          slot = this.projectiles[i];
+          break;
+        }
+      }
+      if (!slot) slot = this.projectiles[0];
+      const speed = this.def.stats.projectileSpeed ?? 128;
+      slot.active = true;
+      slot.x = x;
+      slot.y = y;
+      slot.z = z;
+      slot.vx = dx * speed;
+      slot.vy = dy * speed;
+      slot.vz = dz * speed;
+      slot.traveled = 0;
+      slot.range = ability.range ?? 180;
+      slot.damage = ability.damage ?? 10;
+      slot.buildingDamage = ability.buildingDamage ?? 1.4;
+      slot.markKind = (ability.kind === 'laser' || ability.kind === 'repulsor' || ability.damageProfile === 'burn') ? 'burn' : 'bullet';
+      slot.style = ability.kind === 'repulsor' ? 'repulsor' : 'bullet';
+    }
+
+    _impactProjectile(p, world, hx, hy, hz) {
+      p.active = false;
+      if (world && world.vfx) {
+        world.vfx.spawnParticle({
+          x: hx, y: hy, z: hz,
+          vx: (Math.random() - 0.5) * 1.6,
+          vy: 0.9,
+          vz: (Math.random() - 0.5) * 1.6,
+          size: p.style === 'repulsor' ? 0.12 : 0.08,
+          endSize: p.style === 'repulsor' ? 0.28 : 0.2,
+          r: p.style === 'repulsor' ? 0.55 : 1.0,
+          g: p.style === 'repulsor' ? 0.88 : 0.74,
+          b: p.style === 'repulsor' ? 1.0 : 0.24,
+          a: 0.8,
+          life: 0.12
+        });
+      }
+    }
+
+    _updateProjectiles(dt, world) {
+      for (let i = 0; i < this.projectiles.length; i++) {
+        const p = this.projectiles[i];
+        if (!p.active) continue;
+        const step = Math.hypot(p.vx, p.vy, p.vz) * dt;
+        if (step <= 0) {
+          p.active = false;
+          continue;
+        }
+        const dx = p.vx / (step / dt);
+        const dy = p.vy / (step / dt);
+        const dz = p.vz / (step / dt);
+        let hitT = step;
+        let hitKind = null;
+        let soldierHit = null;
+
+        const buildingT = world.city.raycastBuildings(p.x, p.y, p.z, dx, dy, dz, step);
+        if (buildingT >= 0 && buildingT < hitT) {
+          hitT = buildingT;
+          hitKind = 'building';
+        }
+        if (dy < -0.0001) {
+          const groundT = -p.y / dy;
+          if (groundT >= 0 && groundT < hitT) {
+            hitT = groundT;
+            hitKind = 'ground';
+          }
+        }
+        if (world.soldiers && typeof world.soldiers.raycast === 'function') {
+          soldierHit = world.soldiers.raycast(p.x, p.y, p.z, dx, dy, dz, hitT);
+          if (soldierHit && soldierHit.t < hitT) {
+            hitT = soldierHit.t;
+            hitKind = 'soldier';
+          }
+        }
+        let carHit = null;
+        if (world.city && typeof world.city.raycastCar === 'function') {
+          carHit = world.city.raycastCar(p.x, p.y, p.z, dx, dy, dz, hitT);
+          if (carHit && carHit.t < hitT) {
+            hitT = carHit.t;
+            hitKind = 'car';
+          }
+        }
+
+        if (hitKind) {
+          const hx = p.x + dx * hitT;
+          const hy = p.y + dy * hitT;
+          const hz = p.z + dz * hitT;
+          if (hitKind === 'soldier' && soldierHit && soldierHit.unit && soldierHit.unit.state !== 'ragdoll') {
+            world.soldiers.damage(soldierHit.unit, p.damage, world, dx * 5.5, dz * 5.5);
+          } else if (hitKind === 'car' && carHit && carHit.car) {
+            world.city.damageCar(carHit.car, 4, world.vfx);
+            if (world.vfx && typeof world.vfx.spawnSurfaceMark === 'function') {
+              world.vfx.spawnSurfaceMark({
+                kind: p.markKind || 'bullet',
+                x: carHit.x, y: carHit.y, z: carHit.z,
+                nx: -dx, ny: -dy, nz: -dz
+              });
+            }
+          } else if (hitKind === 'building') {
+            const hit = world.city.raycastBuildingHit(p.x, p.y, p.z, dx, dy, dz, step + 0.05);
+            const b = hit ? hit.building : world.city.findBuildingAtCircle(hx, hz, 0.7);
+            if (world.vfx && typeof world.vfx.spawnSurfaceMark === 'function') {
+              world.vfx.spawnSurfaceMark({
+                kind: p.markKind || 'bullet',
+                x: hit ? hit.x : hx,
+                y: hit ? hit.y : hy,
+                z: hit ? hit.z : hz,
+                nx: hit ? hit.nx : -dx,
+                ny: hit ? hit.ny : -dy,
+                nz: hit ? hit.nz : -dz
+              });
+            }
+            if (b && this.canDamageBuildings()) {
+              world.city.damageBuilding(b, p.buildingDamage, world.vfx);
+            }
+          } else if (hitKind === 'ground' && world.vfx && typeof world.vfx.spawnSurfaceMark === 'function') {
+            world.vfx.spawnSurfaceMark({
+              kind: p.markKind || 'bullet',
+              x: hx, y: 0.04, z: hz,
+              nx: 0, ny: 1, nz: 0,
+              life: 8
+            });
+          }
+          this._impactProjectile(p, world, hx, hy, hz);
+          continue;
+        }
+
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.traveled += step;
+        if (p.traveled >= p.range || p.y < -0.2) p.active = false;
+      }
+    }
+
+    update(dt, input, world) {
+      this.simTime += dt;
+      for (const key of Object.keys(this.cooldowns)) {
+        if (this.cooldowns[key] > 0) this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
+      }
+      if (this.clawTimer > 0) this.clawTimer = Math.max(0, this.clawTimer - dt);
+      if (this.roarTimer > 0) this.roarTimer = Math.max(0, this.roarTimer - dt);
+      if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+      if (this.landPoseTimer > 0) this.landPoseTimer = Math.max(0, this.landPoseTimer - dt);
+      if (this.fireArmTimer > 0) this.fireArmTimer = Math.max(0, this.fireArmTimer - dt);
+      if (this.fireArmTimer <= 0) this.palmBeam = null;
+
+      const regen = this.def.stats.energyRegen ?? 12;
+      this.energy = Math.min(this.maxEnergy, this.energy + regen * dt);
+      if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + (this.def.stats.hpRegen ?? 3) * dt);
+
+      const turn = MathUtil.clamp(input.turn || 0, -1, 1);
+      if (input.faceAim && world && world.aim) {
+        const dx = world.aim.x - this.x;
+        const dz = world.aim.z - this.z;
+        if (dx * dx + dz * dz > 0.02) {
+          const aimYaw = Math.atan2(dx, dz);
+          this.yaw = MathUtil.turnTowards(this.yaw, aimYaw, (this.def.stats.turnSpeed ?? 2.6) * 2.8 * dt, 16, dt);
+          this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw));
+        }
+      } else if (Math.abs(turn) > 0.04) {
+        this.yaw += turn * (this.def.stats.turnSpeed ?? 2.6) * dt;
+        this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw));
+      }
+
+      let forward = MathUtil.clamp(input.forward || 0, -1, 1);
+      let strafe = MathUtil.clamp(input.strafe || 0, -1, 1);
+      const rawMag = Math.hypot(forward, strafe);
+      const moving = rawMag > 0.08;
+      const wantsSprint = moving && Boolean(input.sprint);
+      this.isSprinting = wantsSprint;
+      this.sprintIntensity = MathUtil.lerp(this.sprintIntensity, wantsSprint ? 1 : 0, Math.min(1, dt * 8));
+
+      if (moving) {
+        const moveScale = Math.min(1, rawMag);
+        forward /= rawMag;
+        strafe /= rawMag;
+        const sinY = Math.sin(this.yaw);
+        const cosY = Math.cos(this.yaw);
+        const mx = sinY * forward - cosY * strafe;
+        const mz = cosY * forward + sinY * strafe;
+        const gunMult = this.activeBeam ? 0.72 : 1;
+        const walkSpeed = this.def.stats.speed ?? 6.2;
+        const sprintMult = this.def.stats.sprintSpeedMultiplier ?? 1.7;
+        let speed;
+        if (this.isFlying) {
+          const flySpeed = walkSpeed * sprintMult * (this.def.stats.flySpeedMultiplier ?? 2);
+          speed = flySpeed * (wantsSprint ? (this.def.stats.flySprintMultiplier ?? 2) : 1);
+        } else {
+          speed = walkSpeed * (wantsSprint ? sprintMult : 1);
+        }
+        speed *= gunMult * moveScale;
+        this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 12));
+        this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 12));
+        this.walkIntensity = MathUtil.lerp(this.walkIntensity, moveScale, Math.min(1, dt * 8));
+        this.walkPhase += dt * (wantsSprint ? 12 : 8);
+      } else {
+        this.vx = MathUtil.lerp(this.vx, 0, Math.min(1, dt * 14));
+        this.vz = MathUtil.lerp(this.vz, 0, Math.min(1, dt * 14));
+        this.walkIntensity = MathUtil.lerp(this.walkIntensity, 0, Math.min(1, dt * 8));
+      }
+
+      if (this.activeBeam) {
+        const ability = this.activeBeam.ability;
+        if (!input.beam || this.energy <= 0.2) {
+          this.activeBeam = null;
+          this.beamFiring = false;
+          this.beamChargeRatio = 0;
+          if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
+        } else {
+          this.activeBeam.elapsed += dt;
+          this.energy = Math.max(0, this.energy - (ability.energyDrain ?? 8) * dt);
+          const windup = ability.kind === 'repulsor' ? (ability.windup ?? 2.0) : 0;
+          this.beamChargeRatio = windup > 0 ? Math.min(1, this.activeBeam.elapsed / windup) : 1;
+          this.beamFiring = this.activeBeam.elapsed >= windup;
+          this.gunTick -= dt;
+          if (this.beamFiring && this.gunTick <= 0) {
+            this.gunTick = ability.fireInterval ?? 0.09;
+            this._fireGun(world);
+            if (ability.kind === 'repulsor') {
+              this._shotSide = -(this._shotSide || 1);
+              this.fireArmSide = this._shotSide;
+              this.beamChargeRatio = 0;
+              this.activeBeam.elapsed = 0;
+              if (world.sfx && typeof world.sfx.playRepulsorCharge === 'function') {
+                world.sfx.playRepulsorCharge();
+              }
+            }
+          }
+        }
+      }
+
+      if (this.activeChest) {
+        const ability = this.activeChest.ability;
+        if (!input.chest || this.energy <= 0.2) {
+          this.activeChest = null;
+          this.chestChargeRatio = 0;
+          this.cooldowns.chest = ability.cooldown ?? 1.1;
+          if (world.sfx && typeof world.sfx.stopUnibeam === 'function') world.sfx.stopUnibeam();
+        } else {
+          this.activeChest.elapsed += dt;
+          this.energy = Math.max(0, this.energy - (ability.energyDrain ?? 18) * dt);
+          const windup = ability.windup ?? 0.28;
+          this.chestChargeRatio = Math.min(1, this.activeChest.elapsed / windup);
+          if (this.activeChest.elapsed >= windup) {
+            this._tickUnibeam(dt, world, ability);
+          }
+        }
+      }
+
+      const prevY = this.y;
+      const maxAlt = this.def.stats.maxAltitude ?? 240;
+      if (this.slamState === 'rise' && this.vy <= 0.4) {
+        this.slamState = 'dive';
+        this.vy = Math.min(this.vy, -24);
+      }
+      if (this.isFlying && !this.slamState) {
+        const climbSpeed = this.def.stats.flyAscendSpeed ?? 10.5;
+        const descendSpeed = this.def.stats.flyDescendSpeed ?? climbSpeed;
+        let targetVy = 0;
+        if (input.ascend) targetVy = climbSpeed;
+        else if (input.descend) targetVy = -descendSpeed;
+        this.vy = MathUtil.lerp(this.vy, targetVy, Math.min(1, dt * 8));
+        this.landing = Boolean(input.descend && !input.ascend);
+      } else {
+        this.vy -= (this.def.stats.gravity ?? 20) * dt;
+        if (this.slamState === 'dive') this.vy = Math.min(this.vy, -22);
+      }
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.z += this.vz * dt;
+      if (this.y > maxAlt) {
+        this.y = maxAlt;
+        this.vy = Math.min(this.vy, 0);
+      }
+
+      const resolved = typeof world.city.resolveHumanoidBuildingCollision === 'function'
+        ? world.city.resolveHumanoidBuildingCollision(this.x, this.z, this.radius, this.y, prevY)
+        : world.city.resolveCircleCollision(this.x, this.z, this.radius);
+      this.x = resolved.x;
+      this.z = resolved.z;
+      if (typeof world.city.resolveHumanoidObstacles === 'function') {
+        const blocked = world.city.resolveHumanoidObstacles(this.x, this.z, this.radius, this.y);
+        this.x = blocked.x;
+        this.z = blocked.z;
+      }
+
+      const support = typeof world.city.getHumanoidSupportY === 'function'
+        ? world.city.getHumanoidSupportY(this.x, this.z, this.radius, this.y)
+        : 0;
+      this.groundY = support;
+      const roof = typeof world.city.findBuildingAtCircle === 'function'
+        ? world.city.findBuildingAtCircle(this.x, this.z, this.radius)
+        : null;
+      const descendingOntoSurface = this.isFlying && this.landing && this.y <= support + 0.02;
+      if (this.isFlying && this.y < support) {
+        this.y = support;
+        this.vy = Math.max(this.vy, 0);
+      }
+      if (descendingOntoSurface || !this.isFlying) {
+        if (roof && prevY >= roof.curHeight - 0.05 && this.y < roof.curHeight) {
+          this.y = roof.curHeight;
+          this.vy = 0;
+          this.groundY = roof.curHeight;
+          this.isFlying = false;
+          this.landing = false;
+          if (this.slamImpact) this._resolveGroundSlam(world);
+        } else if (this.y <= support) {
+          this.y = support;
+          this.vy = 0;
+          this.isFlying = false;
+          this.landing = false;
+          if (this.slamImpact) this._resolveGroundSlam(world);
+        }
+      }
+
+      const pad = this.radius + 0.4;
+      this.x = MathUtil.clamp(this.x, pad, world.city.width - pad);
+      this.z = MathUtil.clamp(this.z, pad, world.city.depth - 8);
+
+      this.mouthPos.x = this.x + Math.sin(this.yaw) * 0.48;
+      this.mouthPos.y = this.y + 1.24;
+      this.mouthPos.z = this.z + Math.cos(this.yaw) * 0.48;
+
+      if (world.sfx && this.id === 'ironman') {
+        if (this.isFlying && typeof world.sfx.updateFlightThruster === 'function') {
+          const speed = Math.hypot(this.vx, this.vz);
+          const sprint = this.sprintIntensity || 0;
+          const power = 0.38 + Math.min(1, speed / 22) * 0.28 + sprint * 0.55 + (this.vy > 1 ? 0.12 : 0);
+          world.sfx.updateFlightThruster(power, sprint);
+        } else if (typeof world.sfx.stopFlightThruster === 'function') {
+          world.sfx.stopFlightThruster();
+        }
+      }
+
+      this._updateProjectiles(dt, world);
+    }
+
+    _fireGun(world) {
+      const ability = this.activeBeam.ability;
+      const side = ability.kind === 'repulsor' ? (this.fireArmSide || this._shotSide || 1) : 0;
+      const reach = ability.kind === 'repulsor' ? 0.42 : 0.48;
+      this.mouthPos.x = this.x + Math.sin(this.yaw) * reach + Math.cos(this.yaw) * side * 0.28;
+      this.mouthPos.y = this.y + (ability.kind === 'repulsor' ? 1.38 : 1.24);
+      this.mouthPos.z = this.z + Math.cos(this.yaw) * reach - Math.sin(this.yaw) * side * 0.28;
+      let ox = this.mouthPos.x;
+      let oy = this.mouthPos.y;
+      let oz = this.mouthPos.z;
+      if (ability.kind === 'repulsor' && Array.isArray(this.palmWorld)) {
+        const palm = this.palmWorld.find((p) => p.side === side);
+        if (palm) {
+          ox = palm.x;
+          oy = palm.y;
+          oz = palm.z;
+        }
+      }
+      let dx = world.aim.x - ox;
+      let dy = world.aim.y - oy;
+      let dz = world.aim.z - oz;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      dx /= len; dy /= len; dz /= len;
+      if (ability.kind === 'repulsor') {
+        this._fireRepulsorLaser(world, ox, oy, oz, dx, dy, dz, ability, side);
+        return;
+      }
+
+      this._spawnProjectile(ox, oy, oz, dx, dy, dz, ability);
+
+      if (world.vfx) {
+        world.vfx.spawnParticle({
+          x: ox, y: oy, z: oz,
+          vx: dx * 2, vy: dy * 2, vz: dz * 2,
+          size: 0.07,
+          endSize: 0.02,
+          r: 1.0, g: 0.88, b: 0.38,
+          a: 0.95, emissive: 0.9,
+          life: 0.05
+        });
+      }
+      if (world.sfx && typeof world.sfx.playGunshot === 'function') {
+        world.sfx.playGunshot();
+      }
+    }
+
+    _fireRepulsorLaser(world, ox, oy, oz, dx, dy, dz, ability, side) {
+      const range = ability.range ?? 170;
+      let hitT = range;
+      const buildingT = world.city && typeof world.city.raycastBuildings === 'function'
+        ? world.city.raycastBuildings(ox, oy, oz, dx, dy, dz, range)
+        : -1;
+      if (buildingT >= 0 && buildingT < hitT) hitT = buildingT;
+      if (dy < -0.0001) {
+        const groundT = -oy / dy;
+        if (groundT >= 0 && groundT < hitT) hitT = groundT;
+      }
+      let soldierHit = null;
+      if (world.soldiers && typeof world.soldiers.raycast === 'function') {
+        soldierHit = world.soldiers.raycast(ox, oy, oz, dx, dy, dz, hitT);
+        if (soldierHit && soldierHit.t < hitT) hitT = soldierHit.t;
+      }
+      let carHit = null;
+      if (world.city && typeof world.city.raycastCar === 'function') {
+        carHit = world.city.raycastCar(ox, oy, oz, dx, dy, dz, hitT);
+        if (carHit && carHit.t < hitT) hitT = carHit.t;
+      }
+      const hx = ox + dx * hitT;
+      const hy = oy + dy * hitT;
+      const hz = oz + dz * hitT;
+      this.palmBeam = { ox, oy, oz, dx, dy, dz, hitT, range };
+      this.fireArmTimer = 0.42;
+      this.blastArmSide = side;
+      this.fireArmSide = side;
+      if (soldierHit && soldierHit.unit && soldierHit.t <= hitT + 0.01) {
+        world.soldiers.damage(soldierHit.unit, ability.damage ?? 16, world, dx * 6, dz * 6);
+      } else if (carHit && carHit.car && carHit.t <= hitT + 0.01) {
+        world.city.damageCar(carHit.car, 8, world.vfx);
+      } else if (buildingT >= 0 && buildingT <= hitT + 0.02) {
+        const hit = world.city.raycastBuildingHit(ox, oy, oz, dx, dy, dz, range);
+        if (hit && world.vfx && typeof world.vfx.spawnSurfaceMark === 'function') {
+          world.vfx.spawnSurfaceMark({
+            kind: 'burn',
+            x: hit.x, y: hit.y, z: hit.z,
+            nx: hit.nx, ny: hit.ny, nz: hit.nz
+          });
+        }
+        if (hit && hit.building && this.canDamageBuildings()) {
+          world.city.damageBuilding(hit.building, ability.buildingDamage ?? 2.4, world.vfx);
+        }
+      } else if (world.vfx && typeof world.vfx.spawnSurfaceMark === 'function' && hitT < range - 0.05) {
+        world.vfx.spawnSurfaceMark({
+          kind: 'burn',
+          x: hx, y: Math.max(0.04, hy), z: hz,
+          nx: 0, ny: 1, nz: 0,
+          life: 8
+        });
+      }
+      if (world.vfx) {
+        world.vfx.spawnParticle({
+          x: hx, y: hy, z: hz,
+          vx: (Math.random() - 0.5) * 1.2,
+          vy: 0.7,
+          vz: (Math.random() - 0.5) * 1.2,
+          size: 0.14, endSize: 0.30,
+          r: 1.0, g: 0.86, b: 0.28, a: 0.9, emissive: 1.5,
+          life: 0.12
+        });
+      }
+      if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
+      if (world.sfx && typeof world.sfx.playRepulsor === 'function') world.sfx.playRepulsor();
+    }
+
+    _tickUnibeam(dt, world, ability) {
+      this._unibeamTick = (this._unibeamTick || 0) - dt;
+      const ox = this.x + Math.sin(this.yaw) * 0.18;
+      const oy = this.y + 1.30;
+      const oz = this.z + Math.cos(this.yaw) * 0.18;
+      let dx = world.aim.x - ox;
+      let dy = world.aim.y - oy;
+      let dz = world.aim.z - oz;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      dx /= len; dy /= len; dz /= len;
+      this.chestBeam = { ox, oy, oz, dx, dy, dz, range: ability.range ?? 96 };
+      if (this._unibeamTick > 0) return;
+      this._unibeamTick = ability.fireInterval ?? 0.07;
+      const range = ability.range ?? 96;
+      let hitT = range;
+      const buildingT = world.city.raycastBuildings(ox, oy, oz, dx, dy, dz, range);
+      if (buildingT >= 0 && buildingT < hitT) hitT = buildingT;
+      if (dy < -0.0001) {
+        const groundT = -oy / dy;
+        if (groundT >= 0 && groundT < hitT) hitT = groundT;
+      }
+      let soldierHit = null;
+      if (world.soldiers && typeof world.soldiers.raycast === 'function') {
+        soldierHit = world.soldiers.raycast(ox, oy, oz, dx, dy, dz, hitT);
+        if (soldierHit && soldierHit.t < hitT) hitT = soldierHit.t;
+      }
+      let carHit = null;
+      if (world.city && typeof world.city.raycastCar === 'function') {
+        carHit = world.city.raycastCar(ox, oy, oz, dx, dy, dz, hitT);
+        if (carHit && carHit.t < hitT) hitT = carHit.t;
+      }
+      const hx = ox + dx * hitT;
+      const hy = oy + dy * hitT;
+      const hz = oz + dz * hitT;
+      this.chestBeam.hitT = hitT;
+      if (soldierHit && soldierHit.unit && soldierHit.t <= hitT + 0.01) {
+        world.soldiers.damage(soldierHit.unit, ability.damage ?? 18, world, dx * 7, dz * 7);
+      } else if (carHit && carHit.car && carHit.t <= hitT + 0.01) {
+        world.city.damageCar(carHit.car, 10, world.vfx);
+      } else if (buildingT >= 0 && buildingT <= hitT + 0.02) {
+        const hit = world.city.raycastBuildingHit(ox, oy, oz, dx, dy, dz, range);
+        if (hit && world.vfx && typeof world.vfx.spawnSurfaceMark === 'function') {
+          world.vfx.spawnSurfaceMark({
+            kind: 'burn',
+            x: hit.x, y: hit.y, z: hit.z,
+            nx: hit.nx, ny: hit.ny, nz: hit.nz
+          });
+        }
+        if (hit && hit.building && this.canDamageBuildings()) {
+          world.city.damageBuilding(hit.building, ability.buildingDamage ?? 7, world.vfx);
+        }
+      }
+      if (world.vfx) {
+        world.vfx.spawnParticle({
+          x: hx, y: hy, z: hz,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: 0.8,
+          vz: (Math.random() - 0.5) * 1.4,
+          size: 0.16, endSize: 0.34,
+          r: 0.7, g: 0.92, b: 1.0, a: 0.85, emissive: 1.4,
+          life: 0.10
+        });
+      }
+    }
+
+    _resolveGroundSlam(world) {
+      this.slamImpact = false;
+      this.slamState = null;
+      this.landPoseTimer = 0.95;
+      const ability = this.def.abilities.sweep || {};
+      const radius = ability.radius ?? 4.4;
+      if (world.soldiers && typeof world.soldiers.damageInRadius === 'function') {
+        world.soldiers.damageInRadius(this.x, this.y + 0.4, this.z, radius, ability.damage ?? 30, world, ability.knock ?? 11);
+      }
+      if (world.city && world.city.cars) {
+        for (let i = 0; i < world.city.cars.length; i++) {
+          const car = world.city.cars[i];
+          if (!car.alive) continue;
+          if (Math.hypot(car.x - this.x, car.z - this.z) <= radius + 2.0) {
+            world.city.damageCar(car, 16, world.vfx);
+          }
+        }
+      }
+      if (world.vfx) {
+        world.vfx.addShake(2.4, 0.22);
+        if (typeof world.vfx.spawnShockwave === 'function') {
+          world.vfx.spawnShockwave(this.x, this.y + 0.08, this.z, radius * 1.15, 0.72, 0.78, 0.86, 0.38);
+        }
+        if (typeof world.vfx.spawnScorch === 'function') {
+          world.vfx.spawnScorch(this.x, this.z, radius * 0.42, 0.12, 0.11, 0.10);
+        }
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2;
+          const dist = 0.55 + (i % 3) * 0.55;
+          if (typeof world.vfx.spawnSurfaceMark === 'function') {
+            world.vfx.spawnSurfaceMark({
+              kind: 'crack',
+              x: this.x + Math.sin(a) * dist,
+              y: this.y + 0.04,
+              z: this.z + Math.cos(a) * dist,
+              nx: 0, ny: 1, nz: 0,
+              life: 14
+            });
+          }
+          world.vfx.spawnParticle({
+            x: this.x + Math.sin(a) * 0.4,
+            y: this.y + 0.1,
+            z: this.z + Math.cos(a) * 0.4,
+            vx: Math.sin(a) * 2.4,
+            vy: 1.6 + Math.random(),
+            vz: Math.cos(a) * 2.4,
+            size: 0.10, endSize: 0.22,
+            r: 0.42, g: 0.40, b: 0.36, a: 0.8,
+            life: 0.28
+          });
+        }
+      }
+      if (world.sfx && typeof world.sfx.playGroundSlam === 'function') world.sfx.playGroundSlam();
+    }
+
+    render3D(renderer, time) {
+      this.def.render3D(renderer, this, time);
+      this._renderMeleeSwipe(renderer);
+      this._renderTracers(renderer);
+      this._renderUnibeam(renderer);
+    }
+
+    _renderTracers(renderer) {
+      for (let i = 0; i < this.projectiles.length; i++) {
+        const p = this.projectiles[i];
+        if (!p.active) continue;
+        const horiz = Math.hypot(p.vx, p.vz) || 0.0001;
+        const yaw = Math.atan2(p.vx, p.vz);
+        const pitch = -Math.atan2(p.vy, horiz);
+        if (p.style === 'repulsor') {
+          continue;
+        } else {
+          renderer.pushBox(p.x, p.y, p.z, 0.035, 0.035, 0.92, 1.0, 0.82, 0.28, 0.92, 1.0, yaw, pitch, 0);
+          renderer.pushSphere(p.x, p.y, p.z, 0.045, 0.045, 0.045, 1.0, 0.94, 0.62, 1, 1.0, yaw);
+        }
+      }
+    }
+
+    _renderUnibeam(renderer) {
+      if (!this.activeChest || !this.chestBeam || this.chestChargeRatio < 1) return;
+      const b = this.chestBeam;
+      const len = b.hitT ?? b.range;
+      const mx = b.ox + b.dx * len * 0.5;
+      const my = b.oy + b.dy * len * 0.5;
+      const mz = b.oz + b.dz * len * 0.5;
+      const yaw = Math.atan2(b.dx, b.dz);
+      const horiz = Math.hypot(b.dx, b.dz) || 0.0001;
+      const pitch = -Math.atan2(b.dy, horiz);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.16, len, 0.16, 0.72, 0.92, 1.0, 0.72, 2.5);
+      renderer.pushGlowSphere(b.ox, b.oy, b.oz, 0.16, 0.16, 0.16, 0.85, 0.96, 1.0, 1, 2.6);
+    }
+
+    _renderMeleeSwipe(renderer) {
+      if (this.clawTimer <= 0) return;
+      const kick = this.clawKind === 'kick';
+      const t = 1 - this.clawTimer / (this.clawDuration || 0.24);
+      const fade = Math.sin(MathUtil.clamp(t, 0, 1) * Math.PI);
+      if (fade <= 0.02) return;
+      const reach = kick ? 0.92 : 0.74;
+      const sweep = kick ? 0.62 : 0.48;
+      const y = this.y + (kick ? 0.52 : 1.16);
+      const side = this.clawSide || 1;
+      for (let i = 0; i < 3; i++) {
+        const trail = Math.max(0, t - i * 0.08);
+        const a = this.yaw + side * (sweep * 0.5 - trail * sweep);
+        const px = this.x + Math.sin(a) * (reach - i * 0.06);
+        const pz = this.z + Math.cos(a) * (reach - i * 0.06);
+        const alpha = (0.34 - i * 0.09) * fade;
+        renderer.pushBox(px, y, pz, 0.045, kick ? 0.035 : 0.04, 0.38 - i * 0.06, 1.0, 0.84, 0.48, alpha, 0.22, a);
+      }
+    }
+  }
+
+  return { register, get, list, HumanInstance3D };
+})();

@@ -66,6 +66,13 @@ window.Kaiju3D.Renderer = (function () {
 
   uniform vec3 uCamPos;
   uniform vec3 uFogColor;
+  uniform float uFogStart;
+  uniform float uFogRange;
+  uniform float uFogMax;
+  uniform vec3 uLightDir;
+  uniform vec3 uAmbientLow;
+  uniform vec3 uAmbientHigh;
+  uniform float uLightStrength;
 
   out vec4 fragColor;
 
@@ -83,7 +90,7 @@ window.Kaiju3D.Renderer = (function () {
   void main() {
     vec3 N = normalize(vNormal);
     vec3 V = normalize(uCamPos - vWorldPos);
-    vec3 L = normalize(vec3(0.45, 0.85, 0.35));
+    vec3 L = normalize(uLightDir);
 
     vec3 baseRgb = vColor.rgb;
     float rimStr = 0.05;
@@ -140,7 +147,7 @@ window.Kaiju3D.Renderer = (function () {
     // Smooth wrap-around half-Lambert shading blends overlapping organic parts seamlessly
     float wrapDiff = clamp((dot(N, L) + 0.45) / 1.45, 0.0, 1.0);
     float hemi = N.y * 0.5 + 0.5;
-    vec3 ambient = mix(vec3(0.18, 0.22, 0.30), vec3(0.40, 0.46, 0.58), hemi);
+    vec3 ambient = mix(uAmbientLow, uAmbientHigh, hemi);
     float alpha = vColor.a;
     vec3 shaded;
     if (vEmissive > 1.5) {
@@ -154,14 +161,100 @@ window.Kaiju3D.Renderer = (function () {
     } else {
       float rim = pow(1.0 - max(dot(N, V), 0.0), 4.0) * rimStr;
       float emFactor = max(clamp(vEmissive, 0.0, 1.0), burnEmissive);
-      vec3 lit = baseRgb * (ambient + wrapDiff * 0.68) + rimCol * rim * (1.0 - emFactor);
+      vec3 lit = baseRgb * (ambient + wrapDiff * uLightStrength) + rimCol * rim * (1.0 - emFactor);
       shaded = mix(lit, baseRgb * (1.0 + emFactor * 0.9), emFactor);
     }
 
     float dist = length(vWorldPos - uCamPos);
-    float fog = clamp((dist - 750.0) / 1150.0, 0.0, 0.65);
+    float fog = clamp((dist - uFogStart) / max(uFogRange, 1.0), 0.0, uFogMax);
     vec3 finalRgb = mix(shaded, uFogColor, fog);
     fragColor = vec4(finalRgb, alpha);
+  }`;
+
+  const SKY_VERT = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec2 aPos;
+  out vec2 vNdc;
+  void main() {
+    vNdc = aPos;
+    gl_Position = vec4(aPos, 1.0, 1.0);
+  }`;
+
+  const SKY_FRAG = `#version 300 es
+  precision highp float;
+  in vec2 vNdc;
+  uniform mat4 uInvViewProj;
+  uniform vec3 uCamPos;
+  uniform vec3 uSunDir;
+  uniform vec3 uMoonDir;
+  uniform vec3 uZenith;
+  uniform vec3 uHorizon;
+  uniform float uDay;
+  uniform float uTime;
+  uniform float uSunAlpha;
+  uniform float uMoonAlpha;
+  uniform float uStarAlpha;
+  uniform float uCloudAlpha;
+  out vec4 fragColor;
+
+  float hash(vec3 p) {
+    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+
+  float noise(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float n000 = hash(i);
+    float n100 = hash(i + vec3(1.0, 0.0, 0.0));
+    float n010 = hash(i + vec3(0.0, 1.0, 0.0));
+    float n110 = hash(i + vec3(1.0, 1.0, 0.0));
+    float n001 = hash(i + vec3(0.0, 0.0, 1.0));
+    float n101 = hash(i + vec3(1.0, 0.0, 1.0));
+    float n011 = hash(i + vec3(0.0, 1.0, 1.0));
+    float n111 = hash(i + vec3(1.0, 1.0, 1.0));
+    float nx00 = mix(n000, n100, f.x);
+    float nx10 = mix(n010, n110, f.x);
+    float nx01 = mix(n001, n101, f.x);
+    float nx11 = mix(n011, n111, f.x);
+    return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+  }
+
+  void main() {
+    vec4 nearP = uInvViewProj * vec4(vNdc, -1.0, 1.0);
+    vec4 farP = uInvViewProj * vec4(vNdc, 1.0, 1.0);
+    vec3 ray = normalize(farP.xyz / farP.w - nearP.xyz / nearP.w);
+    float h = ray.y;
+    vec3 sky = mix(uHorizon, uZenith, smoothstep(-0.08, 0.62, h));
+    sky = mix(sky, uHorizon * 0.72, smoothstep(0.02, -0.18, h));
+
+    float sunDot = max(dot(ray, normalize(uSunDir)), 0.0);
+    float sunDisk = smoothstep(0.9972, 0.9991, sunDot) * uSunAlpha;
+    float sunGlow = pow(sunDot, 18.0) * 0.28 * uSunAlpha;
+    sky += vec3(1.0, 0.86, 0.52) * (sunDisk * 1.35 + sunGlow);
+
+    float moonDot = max(dot(ray, normalize(uMoonDir)), 0.0);
+    float moonDisk = smoothstep(0.9978, 0.9992, moonDot) * uMoonAlpha;
+    sky += vec3(0.82, 0.86, 0.95) * moonDisk;
+    sky += vec3(0.35, 0.42, 0.62) * pow(moonDot, 24.0) * 0.16 * uMoonAlpha;
+
+    if (uStarAlpha > 0.01 && h > -0.02) {
+      vec3 sp = floor(ray * 180.0);
+      float star = step(0.9965, hash(sp)) * uStarAlpha * smoothstep(-0.02, 0.12, h);
+      sky += vec3(0.86, 0.90, 1.0) * star;
+    }
+
+    if (uCloudAlpha > 0.01 && h > 0.02) {
+      vec3 cp = vec3(ray.x, ray.y * 1.6, ray.z) * 3.4 + vec3(uTime * 0.012, 0.0, uTime * 0.007);
+      float clouds = noise(cp) * 0.62 + noise(cp * 2.1) * 0.38;
+      float band = smoothstep(0.52, 0.74, clouds) * smoothstep(0.02, 0.18, h) * uCloudAlpha;
+      vec3 cloudCol = mix(vec3(0.55, 0.60, 0.70), vec3(0.96, 0.97, 0.99), uDay);
+      sky = mix(sky, cloudCol, band);
+    }
+
+    fragColor = vec4(sky, 1.0);
   }`;
 
   // Sculpted 1965–1975 Showa-era rounded coral / maple-leaf dorsal plate (smooth pillowed 5-lobe cauliflower silhouette)
@@ -827,20 +920,61 @@ window.Kaiju3D.Renderer = (function () {
       this.uViewProj = gl.getUniformLocation(this.program, 'uViewProj');
       this.uCamPos = gl.getUniformLocation(this.program, 'uCamPos');
       this.uFogColor = gl.getUniformLocation(this.program, 'uFogColor');
+      this.uFogStart = gl.getUniformLocation(this.program, 'uFogStart');
+      this.uFogRange = gl.getUniformLocation(this.program, 'uFogRange');
+      this.uFogMax = gl.getUniformLocation(this.program, 'uFogMax');
+      this.uLightDir = gl.getUniformLocation(this.program, 'uLightDir');
+      this.uAmbientLow = gl.getUniformLocation(this.program, 'uAmbientLow');
+      this.uAmbientHigh = gl.getUniformLocation(this.program, 'uAmbientHigh');
+      this.uLightStrength = gl.getUniformLocation(this.program, 'uLightStrength');
+
+      this.skyProgram = this._createProgram(SKY_VERT, SKY_FRAG);
+      this.uSkyInvViewProj = gl.getUniformLocation(this.skyProgram, 'uInvViewProj');
+      this.uSkyCamPos = gl.getUniformLocation(this.skyProgram, 'uCamPos');
+      this.uSkySunDir = gl.getUniformLocation(this.skyProgram, 'uSunDir');
+      this.uSkyMoonDir = gl.getUniformLocation(this.skyProgram, 'uMoonDir');
+      this.uSkyZenith = gl.getUniformLocation(this.skyProgram, 'uZenith');
+      this.uSkyHorizon = gl.getUniformLocation(this.skyProgram, 'uHorizon');
+      this.uSkyDay = gl.getUniformLocation(this.skyProgram, 'uDay');
+      this.uSkyTime = gl.getUniformLocation(this.skyProgram, 'uTime');
+      this.uSkySunAlpha = gl.getUniformLocation(this.skyProgram, 'uSunAlpha');
+      this.uSkyMoonAlpha = gl.getUniformLocation(this.skyProgram, 'uMoonAlpha');
+      this.uSkyStarAlpha = gl.getUniformLocation(this.skyProgram, 'uStarAlpha');
+      this.uSkyCloudAlpha = gl.getUniformLocation(this.skyProgram, 'uCloudAlpha');
+      this.skyVao = gl.createVertexArray();
+      this.skyVbo = gl.createBuffer();
+      gl.bindVertexArray(this.skyVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.skyVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindVertexArray(null);
+
+      this.atmosphere = {
+        fog: [0.055, 0.08, 0.125],
+        clear: [0.055, 0.08, 0.125],
+        lightDir: [0.45, 0.85, 0.35],
+        ambientLow: [0.18, 0.22, 0.30],
+        ambientHigh: [0.40, 0.46, 0.58],
+        lightStrength: 0.68,
+        fogStart: 750,
+        fogRange: 1150,
+        fogMax: 0.65
+      };
 
       this.batches = {
-        box: new InstancedBatch(gl, createBoxGeometry(), 5120),
+        box: new InstancedBatch(gl, createBoxGeometry(), 12288),
         wedge: new InstancedBatch(gl, createWedgeGeometry(), 1280),
         cylinder: new InstancedBatch(gl, createCylinderGeometry(18), 1792),
         sphere: new InstancedBatch(gl, createSphereGeometry(10, 16), 2048),
-        hiSphere: new InstancedBatch(gl, createSphereGeometry(20, 32), 256),
+        hiSphere: new InstancedBatch(gl, createSphereGeometry(20, 32), 384),
         tohoFin: new InstancedBatch(gl, createTohoFinGeometry(), 320),
         showaFin: new InstancedBatch(gl, createShowaFinGeometry(), 320),
         elytron: new InstancedBatch(gl, createElytronGeometry(), 128),
         elytronStripes: new InstancedBatch(gl, createElytronStripesGeometry(), 64),
         claw: new InstancedBatch(gl, createClawGeometry(6, 8), 512),
         wingTri: new InstancedBatch(gl, createWingTriGeometry(4), 256),
-        glowCylinder: new InstancedBatch(gl, createCylinderGeometry(24), 128),
+        glowCylinder: new InstancedBatch(gl, createCylinderGeometry(24), 256),
         glowSphere: new InstancedBatch(gl, createSphereGeometry(16, 24), 512)
       };
 
@@ -876,10 +1010,24 @@ window.Kaiju3D.Renderer = (function () {
       return p;
     }
 
+    setAtmosphere(state) {
+      if (!state) return;
+      this.atmosphere.fog = state.fog;
+      this.atmosphere.clear = state.clear;
+      this.atmosphere.lightDir = state.lightDir;
+      this.atmosphere.ambientLow = state.ambientLow;
+      this.atmosphere.ambientHigh = state.ambientHigh;
+      this.atmosphere.lightStrength = state.lightStrength;
+      if (state.fogStart != null) this.atmosphere.fogStart = state.fogStart;
+      if (state.fogRange != null) this.atmosphere.fogRange = state.fogRange;
+      if (state.fogMax != null) this.atmosphere.fogMax = state.fogMax;
+    }
+
     beginFrame() {
       const gl = this.gl;
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-      gl.clearColor(0.055, 0.08, 0.125, 1.0);
+      const clear = this.atmosphere.clear;
+      gl.clearColor(clear[0], clear[1], clear[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       this.batches.box.reset();
       this.batches.wedge.reset();
@@ -970,12 +1118,48 @@ window.Kaiju3D.Renderer = (function () {
       this.pushShape('glowSphere', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, em);
     }
 
+    drawSky(invViewProj, camX, camY, camZ, state) {
+      if (!state) return;
+      const gl = this.gl;
+      gl.useProgram(this.skyProgram);
+      gl.uniformMatrix4fv(this.uSkyInvViewProj, false, invViewProj);
+      gl.uniform3f(this.uSkyCamPos, camX, camY, camZ);
+      gl.uniform3f(this.uSkySunDir, state.sunDir[0], state.sunDir[1], state.sunDir[2]);
+      gl.uniform3f(this.uSkyMoonDir, state.moonDir[0], state.moonDir[1], state.moonDir[2]);
+      gl.uniform3f(this.uSkyZenith, state.zenith[0], state.zenith[1], state.zenith[2]);
+      gl.uniform3f(this.uSkyHorizon, state.horizon[0], state.horizon[1], state.horizon[2]);
+      gl.uniform1f(this.uSkyDay, state.day);
+      gl.uniform1f(this.uSkyTime, state.time);
+      gl.uniform1f(this.uSkySunAlpha, state.sunAlpha);
+      gl.uniform1f(this.uSkyMoonAlpha, state.moonAlpha);
+      gl.uniform1f(this.uSkyStarAlpha, state.starAlpha);
+      gl.uniform1f(this.uSkyCloudAlpha, state.cloudAlpha);
+      gl.depthMask(false);
+      gl.disable(gl.DEPTH_TEST);
+      gl.bindVertexArray(this.skyVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+    }
+
     endFrame(viewProj, camX, camY, camZ) {
       const gl = this.gl;
       gl.useProgram(this.program);
       gl.uniformMatrix4fv(this.uViewProj, false, viewProj);
       gl.uniform3f(this.uCamPos, camX, camY, camZ);
-      gl.uniform3f(this.uFogColor, 0.055, 0.08, 0.125);
+      const fog = this.atmosphere.fog;
+      const light = this.atmosphere.lightDir;
+      const ambLo = this.atmosphere.ambientLow;
+      const ambHi = this.atmosphere.ambientHigh;
+      gl.uniform3f(this.uFogColor, fog[0], fog[1], fog[2]);
+      gl.uniform1f(this.uFogStart, this.atmosphere.fogStart);
+      gl.uniform1f(this.uFogRange, this.atmosphere.fogRange);
+      gl.uniform1f(this.uFogMax, this.atmosphere.fogMax);
+      gl.uniform3f(this.uLightDir, light[0], light[1], light[2]);
+      gl.uniform3f(this.uAmbientLow, ambLo[0], ambLo[1], ambLo[2]);
+      gl.uniform3f(this.uAmbientHigh, ambHi[0], ambHi[1], ambHi[2]);
+      gl.uniform1f(this.uLightStrength, this.atmosphere.lightStrength);
 
       // Opaque world + Kaiju pass
       gl.depthMask(true);

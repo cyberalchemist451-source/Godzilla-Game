@@ -117,6 +117,8 @@ html, body {
 .controls-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -581,6 +583,10 @@ html, body {
   .kaiju-select, .btn-reset {
     padding: 4px 8px;
     font-size: 0.76rem;
+  }
+
+  #human-select {
+    max-width: 132px;
   }
 
   .hud-bottom {

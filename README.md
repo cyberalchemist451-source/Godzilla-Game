@@ -24,9 +24,39 @@ Then open `http://localhost:5180/` in a WebGL2-capable browser.
 | `Left Click` | Melee / Assault attack |
 | `R` | Kaiju Roar |
 | `Space` / `F` (or `Ctrl`) | Kaiju-specific Space ability (Fly/Land, Burrow/Surface, Teleport, Burning Mode, Flower/Beast toggle) & Descend |
+| `Space` (street scale) | Jump |
+| `G` (street scale) | Grab / throw a nearby soldier, if the character can grab |
 | `P` / `F3` | Toggle real-time performance & triangle-count overlay |
+| `Sky` button | Cycle auto day/night, locked day, or locked night |
 
 Touch devices (or narrow viewports) automatically show an on-screen virtual joystick and action buttons (`Touch: Auto` in the header can also be toggled manually).
+
+The city sky runs a day/night cycle: sun and clouds by day, moon and stars by night. Day turns to night over 30 minutes, then night returns to day over the next 30 minutes. Lighting shifts with the sky in both street and kaiju play. The **Sky** button next to Sound locks day, locks night, or resumes the cycle.
+
+## Street-Scale Humans
+
+A second **Human** dropdown sits next to the kaiju list. Selecting a human zooms the camera down to street level; selecting a kaiju zooms back out. The first street-scale hero is **Iron Man**:
+
+- Human movement is separate from kaiju `WASD` map controls: `W/S` walk forward and back, `A/D` turn, `Q/E` strafe left and right
+- `Shift` sprint, `Space` jump, hold click for palm repulsors, `B` chest unibeam, `F` punch, `T` ground slam, `R` "I am... Iron man"
+- Double-tap `Space` to fly. While airborne, hold `Space` to climb and hold `X` to descend; release either key to hover. Keep holding `X` to settle onto the street or a rooftop
+- Flight cruise is twice sprint speed. Hold `Shift` while flying to double that cruise speed. Flight poses lean into the motion, and palm/boot repulsors fire as boosters
+- Hold click for a two-second audible charge, then fire an alternating palm laser. Each shot lifts the firing arm. Hold `B` for the chest cannon. `T` dives or hops into a superhero landing that cracks the pavement in an area around him
+- Flight boosters and attack shots are continuous yellow-white laser beams. Sprint flight lengthens those boosters and raises the thruster sound with the speed increase
+- `G` grab a nearby soldier, `G` again to throw
+- Humanoid mode starts with the street camera locked behind the character. `C` or the **Cam** button unlocks the free street camera. While unlocked, firing turns the character to face the shot
+- Moving the mouse to the top of the street view tilts the humanoid camera up; moving it to the bottom tilts the view down. Moving it to the left or right edge glances the camera that way without turning the character. The middle of the screen stays level
+- In humanoid mode the street camera stops at building walls instead of clipping inside them
+- The mouse reticle can aim freely across the street view, including ground, soldiers, buildings, and sky. Repulsor blasts and the chest unibeam fire toward that aim point
+- Punch and kick show a short swipe trail on the attack, without a persistent hitbox range marker
+- Buildings are solid at this scale. A humanoid only damages buildings if `canDamageBuildings` is enabled. Iron Man can. Punches leave scuffs, and repulsor / unibeam hits leave burns that linger, then fade
+- Humanoids stand on the street, park, and path surfaces. Cars and rubble block walking unless the character jumps on top
+- Cars drive the roads in both street and kaiju play. Stationary parked cars sit along the curbs, out of the traffic lanes. Cars spawn only around the current view, out to the active render distance. Humanoid punches, kicks, and gunfire chip cars until they smoke and explode. Kaiju attacks and footsteps destroy cars instantly
+- Building hits no longer flash the whole structure white, at kaiju or humanoid scale. Kaiju building damage is otherwise unchanged
+- In kaiju mode, damaged buildings keep standing while showing cracks, chipped corners, broken floors, roof wreckage, and street rubble instead of only shrinking until they collapse
+- Tanks and jets are replaced by soldiers posted across the city. They render in nearby, walk a small patrol, and shoot inside aggro range. Hitting one soldier alerts nearby soldiers
+- Small street details such as lamps, hydrants, and park trees draw in street mode and despawn in kaiju mode. Cars stay visible at both scales
+- Street mode uses closer fog and cheap distant building silhouettes so the skyline stays blocked without drawing full detail at long range
 
 ## Playable Roster (15 Kaiju)
 
@@ -50,6 +80,8 @@ Touch devices (or narrow viewports) automatically show an on-screen virtual joys
 
 - `index.html`, `styles.css`, `vercel.json` — HUD shell, touch controls, and static hosting config
 - `src/game3d.js` — Main loop, camera, input/touch handling, HUD, minimap, error recovery, and perf overlay
-- `src/engine/` — Instanced WebGL2 renderer (`renderer3d.js`), city & LOD (`city3d.js`), military (`military3d.js`), Godzilla Junior (`junior3d.js`), VFX (`vfx3d.js`), Web Audio (`sfx.js` + `sfxKaiju.js`), math (`math3d.js`)
+- `src/engine/` — Instanced WebGL2 renderer (`renderer3d.js`), city sky cycle (`sky3d.js`), city & LOD (`city3d.js`), military (`military3d.js`), Godzilla Junior (`junior3d.js`), VFX (`vfx3d.js`), Web Audio (`sfx.js` + `sfxKaiju.js`), math (`math3d.js`)
 - `src/abilities/` — Core ability engine & extension hooks (`abilitySystem3d.js`) and monster-specific abilities/beam styles (`specialAbilities3d.js`)
 - `src/kaiju/` — Registry & shared kaiju physics (`registry.js`), wing helper (`wingHelper3d.js`), and the 14 individual kaiju definitions
+- `src/humans/` — Street-scale human registry and the Iron Man hero
+- `src/engine/soldiers3d.js` — Street-scale soldier squads, ragdolls, grab/throw

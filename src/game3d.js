@@ -3,10 +3,13 @@ window.Kaiju3D = window.Kaiju3D || {};
 (function () {
   const { CityMap3D } = window.Kaiju3D.City;
   const { MilitaryManager3D } = window.Kaiju3D.Military;
+  const { SoldierManager3D } = window.Kaiju3D.Soldiers;
   const { Renderer3D } = window.Kaiju3D.Renderer;
+  const { SkyCycle3D } = window.Kaiju3D.Sky;
   const { VFXManager3D } = window.Kaiju3D.VFX;
   const { SoundEngine } = window.Kaiju3D.SFX;
   const KaijuRegistry = window.Kaiju3D.KaijuRegistry;
+  const HumanRegistry = window.Kaiju3D.HumanRegistry;
   const MathUtil = window.Kaiju3D.Math;
   const { Mat4 } = MathUtil;
 
@@ -18,6 +21,12 @@ window.Kaiju3D = window.Kaiju3D || {};
   const ui = {
     kaijuTitle: document.getElementById('kaiju-title'),
     kaijuSelect: document.getElementById('kaiju-select'),
+    humanSelect: document.getElementById('human-select'),
+    sprintHint: document.getElementById('sprint-hint'),
+    moveHintKeys: document.getElementById('move-hint-keys'),
+    grabHint: document.getElementById('grab-hint'),
+    mouseHint: document.getElementById('mouse-hint'),
+    fightHint: document.getElementById('fight-hint'),
     destructionFill: document.getElementById('destruction-fill'),
     destructionText: document.getElementById('destruction-text'),
     buildingsText: document.getElementById('buildings-text'),
@@ -30,7 +39,10 @@ window.Kaiju3D = window.Kaiju3D || {};
     abilitiesBar: document.getElementById('abilities-bar'),
     musicBtn: document.getElementById('music-btn'),
     soundBtn: document.getElementById('sound-btn'),
+    skyBtn: document.getElementById('sky-btn'),
     touchToggleBtn: document.getElementById('touch-toggle-btn'),
+    camLockBtn: document.getElementById('cam-lock-btn'),
+    camLockHint: document.getElementById('cam-lock-hint'),
     resetBtn: document.getElementById('reset-btn'),
     victoryBanner: document.getElementById('victory-banner'),
     victoryScore: document.getElementById('victory-score'),
@@ -48,6 +60,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     touchBtnMelee: document.getElementById('touch-btn-melee'),
     touchBtnRoar: document.getElementById('touch-btn-roar'),
     touchBtnSprint: document.getElementById('touch-btn-sprint'),
+    touchBtnGrab: document.getElementById('touch-btn-grab'),
     touchBtnFly: document.getElementById('touch-btn-fly'),
     touchBtnDescend: document.getElementById('touch-btn-descend'),
     touchLabelSweep: document.getElementById('touch-label-sweep'),
@@ -57,12 +70,66 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   let city = new CityMap3D();
   const military = new MilitaryManager3D();
+  const soldiers = new SoldierManager3D();
   const junior = window.Kaiju3D.Junior ? new window.Kaiju3D.Junior.JuniorManager3D() : null;
   const vfx = new VFXManager3D();
+  const sky = new SkyCycle3D();
   const sfx = new SoundEngine();
+  const KAIJU_BASE_ATMOS = {
+    fog: [0.055, 0.08, 0.125],
+    clear: [0.055, 0.08, 0.125],
+    lightDir: [0.45, 0.85, 0.35],
+    ambientLow: [0.18, 0.22, 0.30],
+    ambientHigh: [0.40, 0.46, 0.58],
+    lightStrength: 0.68,
+    fogStart: 750,
+    fogRange: 1150,
+    fogMax: 0.65
+  };
+  const HUMAN_FOG = {
+    fogStart: 105,
+    fogRange: 340,
+    fogMax: 0.9
+  };
+
+  function mix3(a, b, t) {
+    return [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t
+    ];
+  }
+
+  function blendSkyAtmosphere(state) {
+    const humanMix = Math.max(0, Math.min(1, scaleBlend));
+    const kaijuMix = 0.28;
+    const t = kaijuMix + (1 - kaijuMix) * humanMix;
+    return {
+      fog: mix3(KAIJU_BASE_ATMOS.fog, state.fog, t),
+      clear: mix3(KAIJU_BASE_ATMOS.clear, state.clear, t),
+      lightDir: mix3(KAIJU_BASE_ATMOS.lightDir, state.lightDir, t),
+      ambientLow: mix3(KAIJU_BASE_ATMOS.ambientLow, state.ambientLow, t),
+      ambientHigh: mix3(KAIJU_BASE_ATMOS.ambientHigh, state.ambientHigh, t),
+      lightStrength: KAIJU_BASE_ATMOS.lightStrength + (state.lightStrength - KAIJU_BASE_ATMOS.lightStrength) * t,
+      fogStart: KAIJU_BASE_ATMOS.fogStart + (HUMAN_FOG.fogStart - KAIJU_BASE_ATMOS.fogStart) * humanMix,
+      fogRange: KAIJU_BASE_ATMOS.fogRange + (HUMAN_FOG.fogRange - KAIJU_BASE_ATMOS.fogRange) * humanMix,
+      fogMax: KAIJU_BASE_ATMOS.fogMax + (HUMAN_FOG.fogMax - KAIJU_BASE_ATMOS.fogMax) * humanMix
+    };
+  }
   vfx.sfx = sfx;
   let currentKaijuId = 'godzilla';
+  let currentHumanId = '';
+  let playScale = 'kaiju';
   let kaiju = null;
+  let cameraNear = 10;
+  let scaleBlend = 0;
+  let scaleBlendTarget = 0;
+  renderer.setAtmosphere(blendSkyAtmosphere(sky.state));
+  let humanCamLocked = true;
+  let humanCamYaw = Math.PI;
+  let humanCamPitch = 0;
+  let humanCamLookYaw = 0;
+  const lastKaijuCam = { y: 420, z: 370, targetY: 42, back: 22 };
 
   const view = { width: 1280, height: 720, zoom: 1.0 };
   const cam = { x: 0, y: 330, z: 0, targetX: 0, targetY: 20, targetZ: 0 };
@@ -79,6 +146,8 @@ window.Kaiju3D = window.Kaiju3D || {};
   const pressedCodes = new Set();
   let hudBeamHeld = false;
   let mouseMeleeHeld = false;
+  let mouseShootHeld = false;
+  let hudChestHeld = false;
   const abilityCardNodes = {};
 
   const touchState = {
@@ -102,8 +171,8 @@ window.Kaiju3D = window.Kaiju3D || {};
     pinchDist: 0
   };
 
-  const frameInput = { up: false, down: false, left: false, right: false, moveX: 0, moveY: 0, sprint: false, ascend: false, descend: false, beam: false, meleeHeld: false };
-  const frameWorld = { city, military, junior, vfx, sfx, input: frameInput, aim: { x: 0, y: 0, z: 0 } };
+  const frameInput = { up: false, down: false, left: false, right: false, moveX: 0, moveY: 0, sprint: false, ascend: false, descend: false, beam: false, meleeHeld: false, humanoid: false, turn: 0, strafe: 0, forward: 0 };
+  const frameWorld = { city, military, soldiers, junior, vfx, sfx, input: frameInput, aim: { x: 0, y: 0, z: 0 } };
   const frameShake = { x: 0, y: 0 };
 
   // Cached offscreen minimap to avoid redrawing 350+ rects per frame
@@ -132,6 +201,10 @@ window.Kaiju3D = window.Kaiju3D || {};
   function populateKaijuSelector() {
     const list = KaijuRegistry.list();
     ui.kaijuSelect.innerHTML = '';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = '—';
+    ui.kaijuSelect.appendChild(none);
     for (const def of list) {
       const opt = document.createElement('option');
       opt.value = def.id;
@@ -141,7 +214,32 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (list.length > 0 && !KaijuRegistry.get(currentKaijuId)) {
       currentKaijuId = list[0].id;
     }
-    ui.kaijuSelect.value = currentKaijuId;
+    ui.kaijuSelect.value = playScale === 'kaiju' ? currentKaijuId : '';
+  }
+
+  function populateHumanSelector() {
+    if (!ui.humanSelect) return;
+    const list = HumanRegistry.list();
+    ui.humanSelect.innerHTML = '';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = '—';
+    ui.humanSelect.appendChild(none);
+    for (const def of list) {
+      const opt = document.createElement('option');
+      opt.value = def.id;
+      opt.textContent = def.name;
+      ui.humanSelect.appendChild(opt);
+    }
+    ui.humanSelect.value = playScale === 'human' ? currentHumanId : '';
+  }
+
+  function isHumanMode() {
+    return playScale === 'human';
+  }
+
+  function easeInOut(t) {
+    return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
   }
 
   function buildAbilityHUD() {
@@ -149,7 +247,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     for (const k of Object.keys(abilityCardNodes)) delete abilityCardNodes[k];
     hudCache.cards = {};
 
-    const slotOrder = ['beam', 'sweep', 'melee', 'roar'];
+    const slotOrder = ['beam', 'chest', 'sweep', 'melee', 'roar', 'grab'];
     for (const slotKey of slotOrder) {
       const ability = kaiju.def.abilities[slotKey];
       if (!ability) continue;
@@ -196,6 +294,18 @@ window.Kaiju3D = window.Kaiju3D || {};
         btn.addEventListener('pointerup', releaseHudBeam);
         btn.addEventListener('pointerleave', releaseHudBeam);
         btn.addEventListener('pointercancel', releaseHudBeam);
+      } else if (slotKey === 'chest') {
+        btn.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          hudChestHeld = true;
+          sfx.unlock();
+          updateAim3D();
+          kaiju.triggerAbility('chest', frameWorld);
+        });
+        const releaseHudChest = () => { hudChestHeld = false; };
+        btn.addEventListener('pointerup', releaseHudChest);
+        btn.addEventListener('pointerleave', releaseHudChest);
+        btn.addEventListener('pointercancel', releaseHudChest);
       } else if (slotKey === 'melee' && ability.kind === 'mechaAssault') {
         btn.addEventListener('pointerdown', (e) => {
           if (e.button !== 0) return;
@@ -222,6 +332,32 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
   }
 
+  function beginScaleTransition(toHuman) {
+    scaleBlendTarget = toHuman ? 1 : 0;
+  }
+
+  function applyStreetHud(isHuman, def) {
+    if (ui.sprintHint) ui.sprintHint.textContent = isHuman ? 'Sprint' : 'Run & Ram';
+    if (ui.moveHintKeys) {
+      ui.moveHintKeys.innerHTML = isHuman
+        ? '<span class="key-pill">W/S</span> Move <span class="sep">&middot;</span> <span class="key-pill">A/D</span> Turn <span class="sep">&middot;</span> <span class="key-pill">Q/E</span> Strafe'
+        : '<span class="key-pill">WASD</span> Move';
+    }
+    if (ui.grabHint) ui.grabHint.classList.toggle('hidden', !isHuman || !(def.capabilities && def.capabilities.canGrab));
+    if (ui.touchBtnGrab) ui.touchBtnGrab.classList.toggle('hidden', !isHuman || !(def.capabilities && def.capabilities.canGrab));
+    if (ui.camLockBtn) ui.camLockBtn.classList.toggle('hidden', !isHuman);
+    if (ui.camLockHint) ui.camLockHint.classList.toggle('hidden', !isHuman);
+    if (ui.fightHint) ui.fightHint.classList.toggle('hidden', !isHuman);
+    if (ui.mouseHint) {
+      ui.mouseHint.innerHTML = isHuman
+        ? `<span class="key-pill">Click</span> ${def.abilities.beam?.name || 'Shoot'}`
+        : '<span class="key-pill">Mouse</span> Aim';
+    }
+    syncCamLockButton();
+    if (ui.humanSelect) ui.humanSelect.value = isHuman ? def.id : '';
+    if (ui.kaijuSelect) ui.kaijuSelect.value = isHuman ? '' : def.id;
+  }
+
   function spawnKaiju(kaijuId, preservePosition = false) {
     if (sfx && typeof sfx.stopBeamAudio === 'function') sfx.stopBeamAudio(0.05);
     touchState.beamHeld = false;
@@ -231,16 +367,35 @@ window.Kaiju3D = window.Kaiju3D || {};
     touchState.descendHeld = false;
     touchState.descendPointerId = null;
     hudBeamHeld = false;
+    hudChestHeld = false;
     mouseMeleeHeld = false;
+    mouseShootHeld = false;
+    if (sfx && typeof sfx.stopUnibeam === 'function') sfx.stopUnibeam();
+    if (sfx && typeof sfx.stopFlightThruster === 'function') sfx.stopFlightThruster();
+    if (sfx && typeof sfx.stopRepulsorCharge === 'function') sfx.stopRepulsorCharge();
     const def = KaijuRegistry.get(kaijuId) || KaijuRegistry.list()[0];
     if (!def) throw new Error('No Kaiju registered');
+    const switchingFromHuman = playScale === 'human';
+    playScale = 'kaiju';
     currentKaijuId = def.id;
+    currentHumanId = '';
+    soldiers.clear();
     const spawn = preservePosition && kaiju ? { x: kaiju.x, z: kaiju.z } : city.getSpawnPoint();
     kaiju = new KaijuRegistry.KaijuInstance3D(def, spawn.x, spawn.z);
+    lastKaijuCam.y = def.stats.cameraDistanceY ?? 420;
+    lastKaijuCam.z = def.stats.cameraDistanceZ ?? 370;
+    lastKaijuCam.targetY = def.stats.cameraTargetY ?? 42;
+    lastKaijuCam.back = 22;
+    if (switchingFromHuman) beginScaleTransition(false);
+    else {
+      scaleBlend = 0;
+      scaleBlendTarget = 0;
+      cameraNear = 10;
+    }
 
     ui.kaijuTitle.textContent = `${def.name} — ${def.title}`;
     hudCache.titleText = ui.kaijuTitle.textContent;
-    ui.kaijuSelect.value = def.id;
+    applyStreetHud(false, def);
     if (junior) junior.syncForKaiju(kaiju, city);
 
     const canFly = kaiju.canFly();
@@ -304,8 +459,69 @@ window.Kaiju3D = window.Kaiju3D || {};
     buildAbilityHUD();
   }
 
+  function spawnHuman(humanId, preservePosition = false) {
+    if (sfx && typeof sfx.stopBeamAudio === 'function') sfx.stopBeamAudio(0.05);
+    touchState.beamHeld = false;
+    touchState.beamPointerId = null;
+    touchState.meleeHeld = false;
+    touchState.meleePointerId = null;
+    hudBeamHeld = false;
+    hudChestHeld = false;
+    mouseMeleeHeld = false;
+    mouseShootHeld = false;
+    const def = HumanRegistry.get(humanId) || HumanRegistry.list()[0];
+    if (!def) throw new Error('No human registered');
+    const switchingFromKaiju = playScale !== 'human';
+    if (switchingFromKaiju && kaiju && kaiju.def && kaiju.def.stats) {
+      lastKaijuCam.y = kaiju.def.stats.cameraDistanceY ?? 420;
+      lastKaijuCam.z = kaiju.def.stats.cameraDistanceZ ?? 370;
+      lastKaijuCam.targetY = kaiju.def.stats.cameraTargetY ?? 42;
+    }
+    playScale = 'human';
+    currentHumanId = def.id;
+    military.clear();
+    if (junior) junior.active = false;
+    const spawn = preservePosition && kaiju ? { x: kaiju.x, z: kaiju.z } : city.getSpawnPoint();
+    kaiju = new HumanRegistry.HumanInstance3D(def, spawn.x, spawn.z);
+    if (typeof city.getHumanoidSupportY === 'function') {
+      kaiju.y = city.getHumanoidSupportY(kaiju.x, kaiju.z, kaiju.radius, 99);
+      kaiju.groundY = kaiju.y;
+    } else if (typeof city.getStreetGroundY === 'function') {
+      kaiju.y = city.getStreetGroundY(kaiju.x, kaiju.z);
+      kaiju.groundY = kaiju.y;
+    }
+    if (switchingFromKaiju) setHumanCamLocked(true);
+    else if (humanCamLocked) humanCamYaw = kaiju.yaw;
+    soldiers.clear();
+    if (switchingFromKaiju) beginScaleTransition(true);
+    else {
+      scaleBlend = 1;
+      scaleBlendTarget = 1;
+      cameraNear = 0.12;
+    }
+
+    ui.kaijuTitle.textContent = `${def.name} — ${def.title}`;
+    hudCache.titleText = ui.kaijuTitle.textContent;
+    applyStreetHud(true, def);
+    ui.altitudeStat.classList.remove('hidden');
+    const humanAltLabel = ui.altitudeStat.querySelector('.stat-label');
+    if (humanAltLabel) humanAltLabel.textContent = 'Altitude';
+    ui.flightHint.classList.remove('hidden');
+    ui.flightHint.innerHTML = '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Jump <span class="sep">&middot;</span> <span class="key-pill">Space x2</span> Fly <span class="sep">&middot;</span> <span class="key-pill">Space</span> Climb <span class="sep">&middot;</span> <span class="key-pill">X</span> Descend';
+    if (ui.touchBtnFly) {
+      ui.touchBtnFly.classList.remove('hidden');
+      ui.touchBtnFly.textContent = 'JUMP';
+    }
+    if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
+    if (ui.touchLabelSweep && def.abilities.sweep) ui.touchLabelSweep.textContent = def.abilities.sweep.name || 'Kick';
+    if (ui.touchLabelMelee && def.abilities.melee) ui.touchLabelMelee.textContent = def.abilities.melee.name || 'Fight';
+    if (ui.touchLabelBeam && def.abilities.beam) ui.touchLabelBeam.textContent = def.abilities.beam.name || 'Rifle';
+    buildAbilityHUD();
+  }
+
   function syncTouchVisibility() {
-    const show = touchState.mode === 'on' || (touchState.mode === 'auto' && (touchState.detected || window.innerWidth <= 900));
+    const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const show = touchState.mode === 'on' || (touchState.mode === 'auto' && (coarsePointer || (touchState.detected && window.innerWidth <= 900)));
     touchState.active = show;
     if (ui.touchControls) ui.touchControls.classList.toggle('hidden', !show);
     if (!show) {
@@ -325,31 +541,177 @@ window.Kaiju3D = window.Kaiju3D || {};
     minimapCache.lastCity = null;
     minimapCache.lastDestroyed = -1;
     military.clear();
+    soldiers.clear();
     if (junior) junior.active = false;
     vfx.clear();
     hudCache.victory = false;
     ui.victoryBanner.classList.add('hidden');
-    spawnKaiju(currentKaijuId, false);
+    if (playScale === 'human' && currentHumanId) spawnHuman(currentHumanId, false);
+    else spawnKaiju(currentKaijuId, false);
     snapCamera();
   }
 
+  function syncCamLockButton() {
+    if (!ui.camLockBtn) return;
+    ui.camLockBtn.textContent = humanCamLocked ? 'Cam: Lock' : 'Cam: Free';
+  }
+
+  function setHumanCamLocked(locked) {
+    humanCamLocked = Boolean(locked);
+    if (kaiju) humanCamYaw = humanCamLocked ? kaiju.yaw : Math.PI;
+    syncCamLockButton();
+  }
+
+  function toggleHumanCamLock() {
+    if (!isHumanMode()) return;
+    setHumanCamLocked(!humanCamLocked);
+  }
+
+  function sampleHumanControls() {
+    frameInput.humanoid = true;
+    frameInput.up = false;
+    frameInput.down = false;
+    frameInput.left = false;
+    frameInput.right = false;
+    frameInput.forward = 0;
+    frameInput.turn = 0;
+    frameInput.strafe = 0;
+    if (pressedCodes.has('KeyW') || pressedCodes.has('ArrowUp')) frameInput.forward += 1;
+    if (pressedCodes.has('KeyS') || pressedCodes.has('ArrowDown')) frameInput.forward -= 1;
+    if (pressedCodes.has('KeyA') || pressedCodes.has('ArrowLeft')) frameInput.turn += 1;
+    if (pressedCodes.has('KeyD') || pressedCodes.has('ArrowRight')) frameInput.turn -= 1;
+    if (pressedCodes.has('KeyQ')) frameInput.strafe -= 1;
+    if (pressedCodes.has('KeyE')) frameInput.strafe += 1;
+    if (touchState.active) {
+      frameInput.forward += -touchState.moveY;
+      frameInput.turn -= touchState.moveX;
+    }
+    frameInput.forward = MathUtil.clamp(frameInput.forward, -1, 1);
+    frameInput.turn = MathUtil.clamp(frameInput.turn, -1, 1);
+    frameInput.strafe = MathUtil.clamp(frameInput.strafe, -1, 1);
+    frameInput.moveX = 0;
+    frameInput.moveY = 0;
+  }
+
   function getEffectiveZoom() {
+    if (isHumanMode()) return view.zoom;
     if (!touchState.active) return view.zoom;
     const mobileScale = view.width < view.height ? 1.50 : 1.38;
     return view.zoom * mobileScale;
   }
 
+  function getBlendedCameraRig() {
+    const blend = easeInOut(MathUtil.clamp(scaleBlend, 0, 1));
+    const humanY = (isHumanMode() ? kaiju.def.stats.cameraDistanceY : 2.35) ?? 2.35;
+    const humanZ = (isHumanMode() ? kaiju.def.stats.cameraDistanceZ : 5.1) ?? 5.1;
+    const humanTarget = (isHumanMode() ? kaiju.def.stats.cameraTargetY : 1.42) ?? 1.42;
+    const kaijuY = isHumanMode() ? lastKaijuCam.y : (kaiju.def.stats.cameraDistanceY ?? 420);
+    const kaijuZ = isHumanMode() ? lastKaijuCam.z : (kaiju.def.stats.cameraDistanceZ ?? 370);
+    const kaijuTarget = isHumanMode() ? lastKaijuCam.targetY : (kaiju.def.stats.cameraTargetY ?? 42);
+    return {
+      camHeight: MathUtil.lerp(kaijuY, humanY, blend),
+      camBack: MathUtil.lerp(kaijuZ, humanZ, blend),
+      targetY: MathUtil.lerp(kaijuTarget, humanTarget, blend),
+      back: MathUtil.lerp(22, 0.35, blend),
+      near: MathUtil.lerp(10, 0.12, blend)
+    };
+  }
+
+  function humanStreetCameraActive() {
+    return isHumanMode() && scaleBlend >= 0.92;
+  }
+
+  function clipHumanCamera(fromX, fromY, fromZ, toX, toY, toZ) {
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const dz = toZ - fromZ;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 1e-4) return { x: toX, y: Math.max(0.35, toY), z: toZ };
+
+    const inv = 1 / dist;
+    const ndx = dx * inv;
+    const ndy = dy * inv;
+    const ndz = dz * inv;
+    const pad = 0.42;
+    const minDist = 0.62;
+    let travel = dist;
+    const hitT = city.raycastBuildings(fromX, fromY, fromZ, ndx, ndy, ndz, dist + pad);
+    if (hitT >= 0 && hitT < 1e8 && hitT < dist + pad) {
+      travel = Math.max(minDist, hitT - pad);
+    }
+
+    let x = fromX + ndx * travel;
+    let y = Math.max(0.35, fromY + ndy * travel);
+    if (isHumanMode() && kaiju) y = Math.max(y, (kaiju.groundY ?? 0) + 0.28);
+    let z = fromZ + ndz * travel;
+    const inside = city.findBuildingAtCircle(x, z, 0.22);
+    if (inside && y <= inside.curHeight + 0.2) {
+      const clear = city.resolveCircleCollision(x, z, 0.46);
+      x = clear.x;
+      z = clear.z;
+    }
+    return { x, y, z };
+  }
+
+  function applyHumanCameraWalls() {
+    if (!humanStreetCameraActive()) return;
+    const clipped = clipHumanCamera(cam.targetX, cam.targetY, cam.targetZ, cam.x, cam.y, cam.z);
+    cam.x = clipped.x;
+    cam.y = clipped.y;
+    cam.z = clipped.z;
+  }
+
   function snapCamera() {
-    const camHeight = kaiju.def.stats.cameraDistanceY ?? 420;
-    const camBack = kaiju.def.stats.cameraDistanceZ ?? 370;
-    const targetY = kaiju.def.stats.cameraTargetY ?? 42;
+    const rig = getBlendedCameraRig();
     const effZoom = getEffectiveZoom();
-    cam.targetX = kaiju.x;
-    cam.targetY = kaiju.y + targetY;
-    cam.targetZ = kaiju.z - 22;
-    cam.x = kaiju.x;
-    cam.y = kaiju.y + camHeight * effZoom;
-    cam.z = kaiju.z + camBack * effZoom;
+    const camYaw = ((isHumanMode() && humanCamLocked) ? humanCamYaw : Math.PI) + humanLookYawAmount();
+    const sinY = Math.sin(camYaw);
+    const cosY = Math.cos(camYaw);
+    cam.targetX = kaiju.x + sinY * rig.back;
+    cam.targetY = kaiju.y + rig.targetY;
+    cam.targetZ = kaiju.z + cosY * rig.back;
+    cam.x = kaiju.x - sinY * rig.camBack * effZoom;
+    cam.y = kaiju.y + rig.camHeight * effZoom;
+    cam.z = kaiju.z - cosY * rig.camBack * effZoom;
+    applyHumanCamPitch(cam, sinY, cosY);
+    cameraNear = rig.near;
+    applyHumanCameraWalls();
+  }
+
+  function humanPitchTarget() {
+    if (!isHumanMode() || !mouse.active) return 0;
+    const ny = MathUtil.clamp(mouse.screenY / Math.max(1, view.height), 0, 1);
+    const edge = 0.30;
+    const maxPitch = 0.38;
+    if (ny < edge) return ((edge - ny) / edge) * maxPitch;
+    if (ny > 1 - edge) return -((ny - (1 - edge)) / edge) * maxPitch;
+    return 0;
+  }
+
+  function humanLookYawTarget() {
+    if (!isHumanMode() || !mouse.active) return 0;
+    const nx = MathUtil.clamp(mouse.screenX / Math.max(1, view.width), 0, 1);
+    const edge = 0.30;
+    const maxLook = 0.40;
+    if (nx < edge) return ((edge - nx) / edge) * maxLook;
+    if (nx > 1 - edge) return -((nx - (1 - edge)) / edge) * maxLook;
+    return 0;
+  }
+
+  function humanLookYawAmount() {
+    if (!isHumanMode()) return 0;
+    return humanCamLookYaw * MathUtil.clamp(scaleBlend, 0, 1);
+  }
+
+  function applyHumanCamPitch(pose, sinY, cosY) {
+    if (!isHumanMode() || scaleBlend < 0.2) return;
+    const pitch = humanCamPitch * MathUtil.clamp(scaleBlend, 0, 1);
+    if (Math.abs(pitch) < 0.0001) return;
+    const look = 7.2;
+    pose.targetY += Math.sin(pitch) * look;
+    pose.targetX += sinY * (Math.cos(pitch) - 1) * 1.4;
+    pose.targetZ += cosY * (Math.cos(pitch) - 1) * 1.4;
+    pose.y = Math.max(0.42, pose.y - Math.sin(pitch) * 0.85);
   }
 
   function resizeCanvases() {
@@ -368,7 +730,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   function updateMatrices() {
     const aspect = view.width / view.height;
-    Mat4.perspective(projMat, Math.PI / 4, aspect, 10, 2800);
+    Mat4.perspective(projMat, Math.PI / 4, aspect, cameraNear, 2800);
     Mat4.lookAt(
       viewMat,
       cam.x + frameShake.x,
@@ -385,34 +747,58 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   function updateAim3D() {
     frameWorld.city = city;
+    const human = isHumanMode();
+    const aimDist = human ? 80 : 240;
+    const aimY = human ? (kaiju.y + 1.35) : 12;
+    if (!mouse.active && human) {
+      mouse.screenX = view.width * 0.5;
+      mouse.screenY = view.height * 0.52;
+      mouse.active = true;
+    }
     if (!mouse.active) {
-      frameWorld.aim.x = kaiju.x + Math.sin(kaiju.yaw) * 240;
-      frameWorld.aim.y = 12;
-      frameWorld.aim.z = kaiju.z + Math.cos(kaiju.yaw) * 240;
+      frameWorld.aim.x = kaiju.x + Math.sin(kaiju.yaw) * aimDist;
+      frameWorld.aim.y = aimY;
+      frameWorld.aim.z = kaiju.z + Math.cos(kaiju.yaw) * aimDist;
       return;
     }
 
     Mat4.screenToRay(mouse.screenX, mouse.screenY, view.width, view.height, invViewProjMat, rayOrigin, rayDir);
 
+    const maxRay = human ? 180 : 2600;
     let bestT = typeof city.raycastBuildings === 'function'
-      ? city.raycastBuildings(rayOrigin.x, rayOrigin.y, rayOrigin.z, rayDir.x, rayDir.y, rayDir.z, 2600)
+      ? city.raycastBuildings(rayOrigin.x, rayOrigin.y, rayOrigin.z, rayDir.x, rayDir.y, rayDir.z, maxRay)
       : 1e9;
 
-    if (rayDir.y < -0.001) {
+    if (rayDir.y < -0.0001) {
       const groundT = -rayOrigin.y / rayDir.y;
       if (groundT > 0 && groundT < bestT) {
         bestT = groundT;
       }
     }
 
+    if (human && soldiers && typeof soldiers.raycast === 'function') {
+      const soldierHit = soldiers.raycast(
+        rayOrigin.x, rayOrigin.y, rayOrigin.z,
+        rayDir.x, rayDir.y, rayDir.z,
+        Math.min(bestT, maxRay)
+      );
+      if (soldierHit && soldierHit.t < bestT) bestT = soldierHit.t;
+    }
+
     if (bestT < 1e8) {
       frameWorld.aim.x = rayOrigin.x + rayDir.x * bestT;
-      frameWorld.aim.y = Math.max(2, rayOrigin.y + rayDir.y * bestT);
+      frameWorld.aim.y = human
+        ? (rayOrigin.y + rayDir.y * bestT)
+        : Math.max(2, rayOrigin.y + rayDir.y * bestT);
       frameWorld.aim.z = rayOrigin.z + rayDir.z * bestT;
+    } else if (human) {
+      frameWorld.aim.x = rayOrigin.x + rayDir.x * aimDist;
+      frameWorld.aim.y = rayOrigin.y + rayDir.y * aimDist;
+      frameWorld.aim.z = rayOrigin.z + rayDir.z * aimDist;
     } else {
-      frameWorld.aim.x = kaiju.x + Math.sin(kaiju.yaw) * 240;
-      frameWorld.aim.y = 12;
-      frameWorld.aim.z = kaiju.z + Math.cos(kaiju.yaw) * 240;
+      frameWorld.aim.x = kaiju.x + Math.sin(kaiju.yaw) * aimDist;
+      frameWorld.aim.y = aimY;
+      frameWorld.aim.z = kaiju.z + Math.cos(kaiju.yaw) * aimDist;
     }
   }
 
@@ -441,9 +827,15 @@ window.Kaiju3D = window.Kaiju3D || {};
       hudCache.enPct = enPct;
       ui.energyFill.style.width = `${enPct}%`;
     }
-    if (enFloor !== hudCache.enText) {
-      hudCache.enText = enFloor;
-      ui.energyText.textContent = enFloor;
+    const enLabel = isHumanMode() && typeof kaiju.hp === 'number'
+      ? `${enFloor} · HP ${Math.ceil(kaiju.hp)}`
+      : String(enFloor);
+    if (enLabel !== hudCache.enText) {
+      hudCache.enText = enLabel;
+      ui.energyText.textContent = enLabel;
+    }
+    if (ui.touchBtnGrab && isHumanMode()) {
+      ui.touchBtnGrab.textContent = soldiers.held ? 'THROW' : 'GRAB';
     }
 
     if (kaiju.canFly()) {
@@ -453,7 +845,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         ui.altitudeText.textContent = alt;
       }
       if (ui.touchBtnFly) {
-        ui.touchBtnFly.textContent = kaiju.isFlying ? 'LAND' : 'FLY';
+        ui.touchBtnFly.textContent = isHumanMode() ? 'JUMP' : (kaiju.isFlying ? 'LAND' : 'FLY');
         ui.touchBtnFly.classList.remove('on-cooldown');
       }
       if (ui.touchBtnDescend) ui.touchBtnDescend.classList.toggle('hidden', !kaiju.isFlying && !kaiju.isAirborne());
@@ -536,21 +928,22 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
 
     for (const [slotKey, node] of Object.entries(abilityCardNodes)) {
-      const isActiveBeam = slotKey === 'beam' && kaiju.activeBeam;
+      const isActiveBeam = (slotKey === 'beam' && kaiju.activeBeam) || (slotKey === 'chest' && kaiju.activeChest);
       const cd = kaiju.cooldowns[slotKey] || 0;
       const maxCd = node.ability.cooldown || 1;
       const cost = node.ability.energyCost || 0;
-      const isBeamSlot = node.ability.kind === 'beam';
+      const isBeamSlot = node.ability.kind === 'beam' || node.ability.kind === 'repulsor' || node.ability.kind === 'unibeam';
       const cdTenth = cd > 0 ? cd.toFixed(1) : '';
-      const beamStateTag = isActiveBeam ? (kaiju.beamFiring ? `active:fire:${enPct}` : 'active:charge') : null;
+      const firingNow = slotKey === 'chest' ? (kaiju.chestChargeRatio >= 1) : kaiju.beamFiring;
+      const beamStateTag = isActiveBeam ? (firingNow ? `active:fire:${enPct}` : 'active:charge') : null;
       const stateKey = beamStateTag || (cd > 0 ? `cd:${cdTenth}` : kaiju.energy < cost ? 'low' : 'ready');
 
       if (hudCache.cards[slotKey] !== stateKey) {
         hudCache.cards[slotKey] = stateKey;
-        const costLabel = isBeamSlot ? 'Hold B' : cost > 0 ? `${cost} EN` : 'Emote';
+        const costLabel = isBeamSlot ? 'Hold B' : slotKey === 'grab' ? 'Grab' : cost > 0 ? `${cost} EN` : 'Emote';
         if (isActiveBeam) {
           node.btn.classList.remove('on-cooldown');
-          node.metaEl.textContent = kaiju.beamFiring ? 'Firing · Release to stop' : 'Charging...';
+          node.metaEl.textContent = firingNow ? 'Firing · Release to stop' : 'Charging...';
           node.cdBar.style.width = `${Math.max(4, enPct)}%`;
         } else if (cd > 0) {
           node.btn.classList.add('on-cooldown');
@@ -577,10 +970,14 @@ window.Kaiju3D = window.Kaiju3D || {};
   }
 
   function drawAimReticle2D(time) {
-    if (!mouse.active) return;
+    if (!mouse.active && !isHumanMode()) return;
+    if (!mouse.active && isHumanMode()) {
+      mouse.screenX = view.width * 0.5;
+      mouse.screenY = view.height * 0.5;
+    }
     Mat4.projectToScreen(frameWorld.aim.x, frameWorld.aim.y, frameWorld.aim.z, viewProjMat, view.width, view.height, aimProj);
-    const rx = aimProj.visible ? aimProj.x : mouse.screenX;
-    const ry = aimProj.visible ? aimProj.y : mouse.screenY;
+    const rx = isHumanMode() ? mouse.screenX : (aimProj.visible ? aimProj.x : mouse.screenX);
+    const ry = isHumanMode() ? mouse.screenY : (aimProj.visible ? aimProj.y : mouse.screenY);
 
     const pulse = 1 + Math.sin(time * 6) * 0.12;
     const color = kaiju.def.theme?.accentColor || '#38d9ff';
@@ -658,7 +1055,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
 
     ctx2d.drawImage(minimapCache.canvas, x0, y0);
-    if (junior) junior.renderMinimap2D(ctx2d, x0, y0, sx, sz);
+    if (junior && !isHumanMode()) junior.renderMinimap2D(ctx2d, x0, y0, sx, sz);
     ctx2d.fillStyle = kaiju.def.theme?.accentColor || '#38d9ff';
     ctx2d.beginPath();
     ctx2d.arc(x0 + kaiju.x * sx, y0 + kaiju.z * sz, 4, 0, Math.PI * 2);
@@ -683,11 +1080,19 @@ window.Kaiju3D = window.Kaiju3D || {};
         frameInput.moveX = touchState.moveX;
         frameInput.moveY = touchState.moveY;
         updateAim3D();
-        kaiju.toggleFlight(frameWorld);
+        if (isHumanMode() && typeof kaiju.handleSpacePress === 'function') kaiju.handleSpacePress(frameWorld);
+        else kaiju.toggleFlight(frameWorld);
+      } else if (code === 'KeyX' && isHumanMode()) {
+        e.preventDefault();
       } else if (code === 'KeyB') {
         e.preventDefault();
         updateAim3D();
-        kaiju.triggerAbility('beam', frameWorld);
+        if (isHumanMode() && kaiju && kaiju.def.abilities.chest) kaiju.triggerAbility('chest', frameWorld);
+        else kaiju.triggerAbility('beam', frameWorld);
+      } else if (code === 'KeyF' && isHumanMode()) {
+        e.preventDefault();
+        updateAim3D();
+        kaiju.triggerAbility('melee', frameWorld);
       } else if (code === 'KeyT') {
         e.preventDefault();
         updateAim3D();
@@ -696,6 +1101,15 @@ window.Kaiju3D = window.Kaiju3D || {};
         e.preventDefault();
         updateAim3D();
         kaiju.triggerAbility('roar', frameWorld);
+      } else if (code === 'KeyG') {
+        e.preventDefault();
+        updateAim3D();
+        kaiju.triggerAbility('grab', frameWorld);
+      } else if (code === 'KeyC') {
+        e.preventDefault();
+        toggleHumanCamLock();
+      } else if ((code === 'KeyQ' || code === 'KeyE') && isHumanMode()) {
+        e.preventDefault();
       } else if (code === 'KeyP' || code === 'F3') {
         e.preventDefault();
         togglePerfOverlay();
@@ -720,7 +1134,10 @@ window.Kaiju3D = window.Kaiju3D || {};
   window.addEventListener('blur', () => {
     pressedCodes.clear();
     hudBeamHeld = false;
+    hudChestHeld = false;
     mouseMeleeHeld = false;
+    mouseShootHeld = false;
+    if (sfx && typeof sfx.stopUnibeam === 'function') sfx.stopUnibeam();
     touchState.beamHeld = false;
     touchState.beamPointerId = null;
     touchState.meleeHeld = false;
@@ -746,6 +1163,9 @@ window.Kaiju3D = window.Kaiju3D || {};
   glCanvas.addEventListener('mousemove', (e) => {
     updateCanvasPointer(e);
   });
+  overlayCanvas.addEventListener('mousemove', (e) => {
+    updateCanvasPointer(e);
+  });
 
   glCanvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -768,16 +1188,24 @@ window.Kaiju3D = window.Kaiju3D || {};
       return;
     }
     if (e.button === 0) {
-      mouseMeleeHeld = true;
-      frameInput.meleeHeld = true;
       updateCanvasPointer(e);
       updateAim3D();
-      kaiju.triggerAbility('melee', frameWorld);
+      if (isHumanMode()) {
+        mouseShootHeld = true;
+        kaiju.triggerAbility('beam', frameWorld);
+      } else {
+        mouseMeleeHeld = true;
+        frameInput.meleeHeld = true;
+        kaiju.triggerAbility('melee', frameWorld);
+      }
     }
   });
 
   window.addEventListener('pointerup', (e) => {
-    if (e.button === 0) mouseMeleeHeld = false;
+    if (e.button === 0) {
+      mouseMeleeHeld = false;
+      mouseShootHeld = false;
+    }
   });
 
   glCanvas.addEventListener('pointermove', (e) => {
@@ -928,6 +1356,17 @@ window.Kaiju3D = window.Kaiju3D || {};
     });
   }
 
+  if (ui.touchBtnGrab) {
+    ui.touchBtnGrab.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      sfx.unlock();
+      updateAim3D();
+      kaiju.triggerAbility('grab', frameWorld);
+      ui.touchBtnGrab.textContent = soldiers.held ? 'THROW' : 'GRAB';
+    });
+  }
+
   if (ui.touchBtnFly) {
     ui.touchBtnFly.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -974,6 +1413,28 @@ window.Kaiju3D = window.Kaiju3D || {};
     ui.soundBtn.blur();
   });
 
+  function syncSkyButton() {
+    if (!ui.skyBtn) return;
+    const label = sky.mode === 'day' ? 'Sky: Day' : (sky.mode === 'night' ? 'Sky: Night' : 'Sky: Cycle');
+    ui.skyBtn.textContent = label;
+  }
+
+  if (ui.skyBtn) {
+    ui.skyBtn.addEventListener('click', () => {
+      sky.cycleMode();
+      renderer.setAtmosphere(blendSkyAtmosphere(sky.state));
+      syncSkyButton();
+      ui.skyBtn.blur();
+    });
+  }
+
+  if (ui.camLockBtn) {
+    ui.camLockBtn.addEventListener('click', () => {
+      toggleHumanCamLock();
+      ui.camLockBtn.blur();
+    });
+  }
+
   if (ui.touchToggleBtn) {
     ui.touchToggleBtn.addEventListener('click', () => {
       const order = ['auto', 'on', 'off'];
@@ -986,9 +1447,27 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     ui.kaijuSelect.addEventListener('change', (e) => {
     clearFrameError();
+    if (!e.target.value) {
+      ui.kaijuSelect.value = playScale === 'kaiju' ? currentKaijuId : '';
+      ui.kaijuSelect.blur();
+      return;
+    }
     spawnKaiju(e.target.value, true);
     ui.kaijuSelect.blur();
   });
+
+  if (ui.humanSelect) {
+    ui.humanSelect.addEventListener('change', (e) => {
+      clearFrameError();
+      if (!e.target.value) {
+        ui.humanSelect.value = playScale === 'human' ? currentHumanId : '';
+        ui.humanSelect.blur();
+        return;
+      }
+      spawnHuman(e.target.value, true);
+      ui.humanSelect.blur();
+    });
+  }
 
   ui.resetBtn.addEventListener('click', () => {
     clearFrameError();
@@ -1003,6 +1482,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   // Boot & Main Loop
   populateKaijuSelector();
+  populateHumanSelector();
   spawnKaiju(currentKaijuId, false);
   resizeCanvases();
   syncTouchVisibility();
@@ -1011,17 +1491,32 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   // Simulation step: input sampling, kaiju/military/city/vfx updates, camera follow.
   function stepSimulation(dt) {
-    frameInput.up = pressedCodes.has('KeyW') || pressedCodes.has('ArrowUp');
-    frameInput.down = pressedCodes.has('KeyS') || pressedCodes.has('ArrowDown');
-    frameInput.left = pressedCodes.has('KeyA') || pressedCodes.has('ArrowLeft');
-    frameInput.right = pressedCodes.has('KeyD') || pressedCodes.has('ArrowRight');
-    frameInput.moveX = touchState.moveX;
-    frameInput.moveY = touchState.moveY;
     frameInput.sprint = pressedCodes.has('ShiftLeft') || pressedCodes.has('ShiftRight') || touchState.sprintToggled;
-    frameInput.ascend = false;
-    frameInput.descend = pressedCodes.has('ControlLeft') || pressedCodes.has('ControlRight') || pressedCodes.has('KeyF') || touchState.descendHeld;
-    frameInput.beam = pressedCodes.has('KeyB') || hudBeamHeld || touchState.beamHeld;
+    frameInput.ascend = isHumanMode()
+      ? Boolean(kaiju && kaiju.isFlying && pressedCodes.has('Space'))
+      : false;
+    frameInput.descend = isHumanMode()
+      ? Boolean(kaiju && kaiju.isFlying && (pressedCodes.has('KeyX') || touchState.descendHeld))
+      : (pressedCodes.has('ControlLeft') || pressedCodes.has('ControlRight') || pressedCodes.has('KeyF') || touchState.descendHeld);
+    frameInput.beam = isHumanMode()
+      ? Boolean(hudBeamHeld || touchState.beamHeld || mouseShootHeld)
+      : (pressedCodes.has('KeyB') || hudBeamHeld || touchState.beamHeld);
+    frameInput.chest = isHumanMode() && Boolean(kaiju && kaiju.def.abilities.chest && (pressedCodes.has('KeyB') || hudChestHeld));
     frameInput.meleeHeld = mouseMeleeHeld || touchState.meleeHeld;
+    if (isHumanMode()) {
+      sampleHumanControls();
+    } else {
+      frameInput.humanoid = false;
+      frameInput.turn = 0;
+      frameInput.strafe = 0;
+      frameInput.forward = 0;
+      frameInput.up = pressedCodes.has('KeyW') || pressedCodes.has('ArrowUp');
+      frameInput.down = pressedCodes.has('KeyS') || pressedCodes.has('ArrowDown');
+      frameInput.left = pressedCodes.has('KeyA') || pressedCodes.has('ArrowLeft');
+      frameInput.right = pressedCodes.has('KeyD') || pressedCodes.has('ArrowRight');
+      frameInput.moveX = touchState.moveX;
+      frameInput.moveY = touchState.moveY;
+    }
 
     const stickMag = Math.hypot(touchState.moveX, touchState.moveY);
     const stickMoving = touchState.active && stickMag > 0.12;
@@ -1031,7 +1526,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
     if (!firingAimWeapon) {
       touchState.steeringBeam = false;
-      if (stickMoving && !touchState.touchAimOverride) {
+      if (!isHumanMode() && stickMoving && !touchState.touchAimOverride) {
         mouse.active = false;
       }
     }
@@ -1049,7 +1544,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
       const bAb = kaiju.activeBeam ? kaiju.activeBeam.ability : kaiju.activeMechaFire.ability;
       const maxR = (kaiju.isBloomed && bAb.bloomRange) ? bAb.bloomRange : (bAb.range || 640);
-      const steerDist = MathUtil.clamp(maxR * 0.56, 220, 460);
+      const steerDist = isHumanMode()
+        ? MathUtil.clamp(maxR * 0.56, 10, 28)
+        : MathUtil.clamp(maxR * 0.56, 220, 460);
       frameWorld.aim.x = kaiju.x + Math.sin(touchState.steerYaw) * steerDist;
       frameWorld.aim.y = 18;
       frameWorld.aim.z = kaiju.z + Math.cos(touchState.steerYaw) * steerDist;
@@ -1064,35 +1561,87 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (frameInput.beam && !kaiju.activeBeam) {
       kaiju.triggerAbility('beam', frameWorld);
     }
+    if (frameInput.chest && kaiju && !kaiju.activeChest) {
+      kaiju.triggerAbility('chest', frameWorld);
+    }
     // On mobile/touch, keep the kaiju stationary while firing breath so the left joystick cleanly steers aim.
     if (touchState.active && (kaiju.activeBeam || kaiju.activeMechaFire)) {
       frameInput.moveX = 0;
       frameInput.moveY = 0;
     }
+    frameInput.faceAim = isHumanMode() && !humanCamLocked && Boolean(frameInput.beam || kaiju.activeBeam);
     kaiju.update(dt, frameInput, frameWorld);
-    if (junior) junior.update(dt, kaiju, frameWorld);
-    military.update(dt, kaiju, frameWorld);
-    city.update(dt, vfx);
+    if (isHumanMode()) {
+      soldiers.update(dt, kaiju, frameWorld);
+    } else {
+      if (junior) junior.update(dt, kaiju, frameWorld);
+      military.update(dt, kaiju, frameWorld);
+    }
+    city.update(dt, vfx, kaiju.x, kaiju.z, (isHumanMode() ? 280 : 760) * getEffectiveZoom());
     vfx.update(dt);
+    sky.update(dt);
+    renderer.setAtmosphere(blendSkyAtmosphere(sky.state));
 
-    const camHeight = kaiju.def.stats.cameraDistanceY ?? 420;
-    const camBack = kaiju.def.stats.cameraDistanceZ ?? 370;
-    const targetY = kaiju.def.stats.cameraTargetY ?? 42;
+    if (scaleBlend !== scaleBlendTarget) {
+      const dir = scaleBlendTarget > scaleBlend ? 1 : -1;
+      scaleBlend = MathUtil.clamp(scaleBlend + dir * dt / 1.15, 0, 1);
+      if ((dir > 0 && scaleBlend >= 1) || (dir < 0 && scaleBlend <= 0)) scaleBlend = scaleBlendTarget;
+    }
+
+    const rig = getBlendedCameraRig();
+    cameraNear = rig.near;
     const effZoom = getEffectiveZoom();
-    const goalTargetX = kaiju.x;
-    const goalTargetY = Math.max(0, kaiju.y) + targetY;
-    const goalTargetZ = kaiju.z - 22;
-    const goalCamX = kaiju.x;
-    const goalCamY = Math.max(0, kaiju.y) + camHeight * effZoom;
-    const goalCamZ = kaiju.z + camBack * effZoom;
+    if (isHumanMode() && humanCamLocked) {
+      humanCamYaw = MathUtil.turnTowards(humanCamYaw, kaiju.yaw, 8.5 * dt, 12, dt);
+      humanCamYaw = Math.atan2(Math.sin(humanCamYaw), Math.cos(humanCamYaw));
+    } else {
+      humanCamYaw = Math.PI;
+    }
+    const pitchTarget = humanPitchTarget();
+    humanCamPitch = MathUtil.lerp(humanCamPitch, pitchTarget, Math.min(1, dt * 2.6));
+    if (!isHumanMode()) humanCamPitch = MathUtil.lerp(humanCamPitch, 0, Math.min(1, dt * 4));
+    const lookTarget = humanLookYawTarget();
+    humanCamLookYaw = MathUtil.lerp(humanCamLookYaw, lookTarget, Math.min(1, dt * 2.6));
+    if (!isHumanMode()) humanCamLookYaw = MathUtil.lerp(humanCamLookYaw, 0, Math.min(1, dt * 4));
+    const camYaw = ((isHumanMode() && humanCamLocked) ? humanCamYaw : Math.PI) + humanLookYawAmount();
+    const sinY = Math.sin(camYaw);
+    const cosY = Math.cos(camYaw);
+    let goalTargetX = kaiju.x + sinY * rig.back;
+    let goalTargetY = Math.max(0, kaiju.y) + rig.targetY;
+    let goalTargetZ = kaiju.z + cosY * rig.back;
+    let goalCamX = kaiju.x - sinY * rig.camBack * effZoom;
+    let goalCamY = Math.max(0, kaiju.y) + rig.camHeight * effZoom;
+    let goalCamZ = kaiju.z - cosY * rig.camBack * effZoom;
+    const pitchedGoal = {
+      targetX: goalTargetX,
+      targetY: goalTargetY,
+      targetZ: goalTargetZ,
+      x: goalCamX,
+      y: goalCamY,
+      z: goalCamZ
+    };
+    applyHumanCamPitch(pitchedGoal, sinY, cosY);
+    goalTargetX = pitchedGoal.targetX;
+    goalTargetY = pitchedGoal.targetY;
+    goalTargetZ = pitchedGoal.targetZ;
+    goalCamX = pitchedGoal.x;
+    goalCamY = pitchedGoal.y;
+    goalCamZ = pitchedGoal.z;
+    if (humanStreetCameraActive()) {
+      const clippedGoal = clipHumanCamera(goalTargetX, goalTargetY, goalTargetZ, goalCamX, goalCamY, goalCamZ);
+      goalCamX = clippedGoal.x;
+      goalCamY = clippedGoal.y;
+      goalCamZ = clippedGoal.z;
+    }
 
-    const camFollow = Math.min(1, dt * 7);
+    const camFollow = Math.min(1, dt * (scaleBlend !== scaleBlendTarget ? 4.2 : 7));
     cam.targetX = MathUtil.lerp(cam.targetX, goalTargetX, camFollow);
     cam.targetY = MathUtil.lerp(cam.targetY, goalTargetY, camFollow);
     cam.targetZ = MathUtil.lerp(cam.targetZ, goalTargetZ, camFollow);
     cam.x = MathUtil.lerp(cam.x, goalCamX, camFollow);
     cam.y = MathUtil.lerp(cam.y, goalCamY, camFollow);
     cam.z = MathUtil.lerp(cam.z, goalCamZ, camFollow);
+    applyHumanCameraWalls();
 
     vfx.writeShakeOffset(frameShake);
     updateMatrices();
@@ -1102,11 +1651,15 @@ window.Kaiju3D = window.Kaiju3D || {};
   // `timing` (optional) receives per-phase CPU milliseconds for benchmarking.
   function renderScene(elapsedSec, timing) {
     const t0 = timing ? performance.now() : 0;
-    const cullRadius = 760 * getEffectiveZoom();
+    const zoom = getEffectiveZoom();
+    const cullRadius = (isHumanMode() ? 280 : 760) * zoom;
+    const silhouetteRadius = isHumanMode() ? 620 * zoom : 0;
     renderer.beginFrame();
-    city.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
-    military.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
-    if (junior) junior.render3D(renderer, elapsedSec);
+    renderer.drawSky(invViewProjMat, cam.x, cam.y, cam.z, sky.state);
+    city.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius, isHumanMode(), silhouetteRadius);
+    if (isHumanMode()) soldiers.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
+    else military.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
+    if (junior && !isHumanMode()) junior.render3D(renderer, elapsedSec);
     kaiju.render3D(renderer, elapsedSec);
     vfx.render3D(renderer, kaiju.x, kaiju.z, cullRadius);
     const t1 = timing ? performance.now() : 0;
@@ -1115,7 +1668,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     ctx2d.clearRect(0, 0, view.width, view.height);
     vfx.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
-    if (junior) junior.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
+    if (junior && !isHumanMode()) junior.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
     drawAimReticle2D(elapsedSec);
     drawMinimap2D();
 
@@ -1177,10 +1730,16 @@ window.Kaiju3D = window.Kaiju3D || {};
   window.Kaiju3D.debug = {
     get kaiju() { return kaiju; },
     get city() { return city; },
-    renderer, military, junior, vfx, sfx, frameWorld, frameInput, pressedCodes,
+    renderer, military, soldiers, junior, vfx, sfx, sky, frameWorld, frameInput, pressedCodes, mouse,
+    get humanCamLocked() { return humanCamLocked; },
+    get humanCamYaw() { return humanCamYaw; },
+    get humanCamPitch() { return humanCamPitch; },
+    get humanCamLookYaw() { return humanCamLookYaw; },
+    setHumanCamLocked,
     setMouseMeleeHeld(v) { mouseMeleeHeld = Boolean(v); },
     togglePerf: togglePerfOverlay,
-    spawnKaiju, resetCity, snapCamera, updateAim3D, stepSimulation, renderScene
+    spawnKaiju, spawnHuman, resetCity, snapCamera, updateAim3D, stepSimulation, renderScene,
+    get cam() { return cam; }
   };
 
   function clearFrameError() {

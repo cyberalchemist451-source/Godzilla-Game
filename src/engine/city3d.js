@@ -164,6 +164,12 @@ window.Kaiju3D.City = (function () {
       this.parks = [];
       this.trees = [];
       this.rubble = [];
+      this.streetProps = [];
+      this.streetPropGrid = [];
+      this.cars = [];
+      this.carLanes = [];
+      this.carMemory = {};
+      this.parkedSlots = [];
       this.score = 0;
       this.totalBuildings = 0;
       this.destroyedBuildings = 0;
@@ -177,6 +183,12 @@ window.Kaiju3D.City = (function () {
       this.parks = [];
       this.trees = [];
       this.rubble = [];
+      this.streetProps = [];
+      this.streetPropGrid = [];
+      this.cars = [];
+      this.carLanes = [];
+      this.carMemory = {};
+      this.parkedSlots = [];
       this.score = 0;
       this.destroyedBuildings = 0;
 
@@ -234,6 +246,324 @@ window.Kaiju3D.City = (function () {
       }
 
       this.totalBuildings = this.buildings.length;
+      this._generateStreetProps();
+    }
+
+    _addStreetProp(kind, x, z, yaw = 0, extra = {}) {
+      const prop = { kind, x, z, yaw, ...extra };
+      this.streetProps.push(prop);
+      if (!this.streetPropGrid.length) {
+        this.streetPropGrid = Array.from({ length: this.gridCols * this.gridRows }, () => []);
+      }
+      this.streetPropGrid[this._cellIdx(x, z)].push(prop);
+    }
+
+    _generateStreetProps() {
+      this.streetProps = [];
+      this.streetPropGrid = Array.from({ length: this.gridCols * this.gridRows }, () => []);
+      const landDepth = this.depth - this.bayDepth;
+
+      for (let i = 0; i < this.roads.length; i++) {
+        const r = this.roads[i];
+        if (r.dir === 'v') {
+          const left = r.x + 3.2;
+          const right = r.x + r.w - 3.2;
+          for (let z = 18; z < Math.min(r.d, landDepth - 12); z += 36) {
+            this._addStreetProp('lamp', left, z, 0);
+            this._addStreetProp('lamp', right, z + 18, Math.PI);
+            if (((z / 36) | 0) % 3 === 0) {
+              this._addStreetProp('hydrant', right - 1.4, z + 4, 0);
+            }
+          }
+          for (let z = 12; z < Math.min(r.d, landDepth - 8); z += 14) {
+            this._addStreetProp('dash', r.x + r.w * 0.5, z, 0);
+          }
+        } else {
+          const near = r.z + 3.2;
+          const far = r.z + r.d - 3.2;
+          for (let x = 18; x < this.width - 18; x += 36) {
+            this._addStreetProp('lamp', x, near, Math.PI * 0.5);
+            this._addStreetProp('lamp', x + 18, far, -Math.PI * 0.5);
+          }
+          for (let x = 12; x < this.width - 12; x += 14) {
+            this._addStreetProp('dash', x, r.z + r.d * 0.5, Math.PI * 0.5);
+          }
+        }
+      }
+
+      for (let i = 0; i < this.parks.length; i++) {
+        const p = this.parks[i];
+        const count = p.isSpawn ? 10 : 4;
+        for (let t = 0; t < count; t++) {
+          const tx = p.x + 18 + ((t * 37) % Math.max(20, p.w - 36));
+          const tz = p.z + 18 + ((t * 53) % Math.max(20, p.d - 36));
+          if (p.isSpawn && Math.hypot(tx - (p.x + p.w * 0.5), tz - (p.z + p.d * 0.5)) < 16) continue;
+          const tree = {
+            x: tx,
+            z: tz,
+            r: 2.4 + (t % 3) * 0.4,
+            h: 7.5 + (t % 4) * 1.1,
+            alive: true,
+            streetDetail: true
+          };
+          this.trees.push(tree);
+          this._insertTree(tree);
+        }
+        this._addStreetProp('bench', p.x + 28, p.z + p.d * 0.5, Math.PI * 0.5);
+        this._addStreetProp('bench', p.x + p.w - 28, p.z + p.d * 0.5, -Math.PI * 0.5);
+        this._addStreetProp('lamp', p.x + 16, p.z + 16, 0);
+        this._addStreetProp('lamp', p.x + p.w - 16, p.z + p.d - 16, Math.PI);
+        if (p.isSpawn) {
+          this._addStreetProp('path', p.x + p.w * 0.5, p.z + p.d * 0.5, 0, { w: 4.2, d: p.d - 18 });
+        }
+      }
+
+      this._spawnTrafficCars();
+    }
+
+    _spawnTrafficCars() {
+      this.cars = [];
+      this.carLanes = [];
+      this.carMemory = {};
+      this.parkedSlots = [];
+      this._carSpawnSerial = 0;
+      this._buildParkedSlots();
+      this._streamCars(this._viewFocusX || 2805, this._viewFocusZ || 2541, this._carCullRadius || 760);
+    }
+
+    _nearCrossing(x, z, road) {
+      const pad = 12;
+      for (let i = 0; i < this.roads.length; i++) {
+        const other = this.roads[i];
+        if (other.dir === road.dir) continue;
+        if (x >= other.x - pad && x <= other.x + other.w + pad &&
+            z >= other.z - pad && z <= other.z + other.d + pad) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    _buildParkedSlots() {
+      this.parkedSlots = [];
+      const landDepth = this.depth - this.bayDepth;
+      const spacing = 108;
+      const curb = 6.4;
+      for (let i = 0; i < this.roads.length; i++) {
+        const r = this.roads[i];
+        if (r.dir === 'v') {
+          const left = r.x + curb;
+          const right = r.x + r.w - curb;
+          const z0 = 28;
+          const z1 = Math.min(r.d, landDepth - 20);
+          let slot = 0;
+          for (let z = z0; z < z1; z += spacing) {
+            const jitter = ((z * 17) % 9) - 4;
+            if (!this._nearCrossing(left, z + jitter, r)) {
+              this.parkedSlots.push({
+                id: `p:${i}:0:${slot}`,
+                x: left, z: z + jitter, yaw: 0, roadId: i, hue: ((z * 19) % 7)
+              });
+            }
+            if (!this._nearCrossing(right, z + spacing * 0.5 + jitter, r)) {
+              this.parkedSlots.push({
+                id: `p:${i}:1:${slot}`,
+                x: right, z: z + spacing * 0.5 + jitter, yaw: Math.PI, roadId: i, hue: ((z * 23) % 7)
+              });
+            }
+            slot++;
+          }
+        } else {
+          const near = r.z + curb;
+          const far = r.z + r.d - curb;
+          let slot = 0;
+          for (let x = 28; x < this.width - 28; x += spacing) {
+            const jitter = ((x * 13) % 9) - 4;
+            if (!this._nearCrossing(x + jitter, near, r)) {
+              this.parkedSlots.push({
+                id: `p:${i}:0:${slot}`,
+                x: x + jitter, z: near, yaw: Math.PI * 0.5, roadId: i, hue: ((x * 29) % 7)
+              });
+            }
+            if (!this._nearCrossing(x + spacing * 0.5 + jitter, far, r)) {
+              this.parkedSlots.push({
+                id: `p:${i}:1:${slot}`,
+                x: x + spacing * 0.5 + jitter, z: far, yaw: -Math.PI * 0.5, roadId: i, hue: ((x * 31) % 7)
+              });
+            }
+            slot++;
+          }
+        }
+      }
+    }
+
+    _rememberCar(car) {
+      if (!car || !car.id) return;
+      if (car.alive && car.hp >= car.maxHp) {
+        delete this.carMemory[car.id];
+        return;
+      }
+      this.carMemory[car.id] = {
+        hp: car.hp,
+        alive: car.alive,
+        x: car.x,
+        z: car.z,
+        yaw: car.yaw,
+        parked: Boolean(car.parked),
+        roadId: car.roadId,
+        lane: car.lane,
+        dir: car.dir,
+        speed: car.speed,
+        hue: car.hue
+      };
+    }
+
+    _localRoadBounds(road, focusX, focusZ, radius, landDepth) {
+      if (road.dir === 'v') {
+        const rcx = road.x + road.w * 0.5;
+        if (Math.abs(rcx - focusX) > radius + road.w) return null;
+        const min = Math.max(18, focusZ - radius);
+        const max = Math.min(road.d, landDepth - 12, focusZ + radius);
+        if (max - min < 36) return null;
+        return { min, max };
+      }
+      const rcz = road.z + road.d * 0.5;
+      if (Math.abs(rcz - focusZ) > radius + road.d) return null;
+      const min = Math.max(18, focusX - radius);
+      const max = Math.min(this.width - 18, focusX + radius);
+      if (max - min < 36) return null;
+      return { min, max };
+    }
+
+    _trafficSpotClear(roadId, lane, x, z) {
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.alive || car.parked || car.roadId !== roadId || car.lane !== lane) continue;
+        if (Math.hypot(car.x - x, car.z - z) < 14) return false;
+      }
+      return true;
+    }
+
+    _fillLocalTraffic(focusX, focusZ, spawnR) {
+      const landDepth = this.depth - this.bayDepth;
+      const spacing = 152;
+      for (let i = 0; i < this.roads.length; i++) {
+        const road = this.roads[i];
+        const bounds = this._localRoadBounds(road, focusX, focusZ, spawnR, landDepth);
+        if (!bounds) continue;
+        const target = Math.max(1, Math.floor((bounds.max - bounds.min) / spacing));
+        for (let lane = 0; lane < 2; lane++) {
+          let count = 0;
+          for (let c = 0; c < this.cars.length; c++) {
+            const car = this.cars[c];
+            if (!car.alive || car.parked || car.roadId !== i || car.lane !== lane) continue;
+            if (Math.hypot(car.x - focusX, car.z - focusZ) > spawnR + 20) continue;
+            const along = road.dir === 'v' ? car.z : car.x;
+            if (along >= bounds.min - 8 && along <= bounds.max + 8) count++;
+          }
+          let guard = 0;
+          while (count < target && guard < target + 2) {
+            guard++;
+            const dir = lane === 0 ? 1 : -1;
+            const along = dir > 0 ? bounds.min + 10 + (count * 18) : bounds.max - 10 - (count * 18);
+            const x = road.dir === 'v' ? road.x + road.w * (lane === 0 ? 0.32 : 0.68) : along;
+            const z = road.dir === 'v' ? along : road.z + road.d * (lane === 0 ? 0.32 : 0.68);
+            const yaw = road.dir === 'v' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+            if (Math.hypot(x - focusX, z - focusZ) > spawnR || !this._trafficSpotClear(i, lane, x, z)) {
+              count++;
+              continue;
+            }
+            const serial = this._carSpawnSerial++;
+            const id = `t:${i}:${lane}:${serial}`;
+            const speed = 8.6 + (serial % 5) * 0.28;
+            this._addCar(x, z, yaw, i, lane, dir, speed, serial % 7, false, id);
+            count++;
+          }
+        }
+      }
+    }
+
+    _streamCars(focusX, focusZ, cullRadius) {
+      this._viewFocusX = focusX;
+      this._viewFocusZ = focusZ;
+      this._carCullRadius = cullRadius;
+      const spawnR = cullRadius + 40;
+      const keepR = spawnR + 80;
+      this._carSpawnRadius = spawnR;
+      const spawnSq = spawnR * spawnR;
+      const keepSq = keepR * keepR;
+      const kept = [];
+      const liveIds = {};
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        const dx = car.x - focusX;
+        const dz = car.z - focusZ;
+        if (!car.alive || dx * dx + dz * dz > keepSq) {
+          this._rememberCar(car);
+          continue;
+        }
+        kept.push(car);
+        if (car.id) liveIds[car.id] = true;
+      }
+      this.cars = kept;
+
+      for (let i = 0; i < this.parkedSlots.length; i++) {
+        const slot = this.parkedSlots[i];
+        if (liveIds[slot.id]) continue;
+        const dx = slot.x - focusX;
+        const dz = slot.z - focusZ;
+        if (dx * dx + dz * dz > spawnSq) continue;
+        const mem = this.carMemory[slot.id];
+        if (mem && !mem.alive) continue;
+        this._addCar(slot.x, slot.z, slot.yaw, slot.roadId, -1, 0, 0, slot.hue, true, slot.id);
+        const car = this.cars[this.cars.length - 1];
+        if (mem) car.hp = mem.hp;
+        liveIds[slot.id] = true;
+      }
+
+      const memoryIds = Object.keys(this.carMemory);
+      for (let i = 0; i < memoryIds.length; i++) {
+        const id = memoryIds[i];
+        const mem = this.carMemory[id];
+        if (!mem || mem.parked || liveIds[id] || !mem.alive) continue;
+        const dx = mem.x - focusX;
+        const dz = mem.z - focusZ;
+        if (dx * dx + dz * dz > spawnSq) continue;
+        this._addCar(mem.x, mem.z, mem.yaw, mem.roadId, mem.lane, mem.dir, mem.speed, mem.hue, false, id);
+        this.cars[this.cars.length - 1].hp = mem.hp;
+        liveIds[id] = true;
+      }
+
+      this._fillLocalTraffic(focusX, focusZ, spawnR);
+      this._rebuildCarLanes();
+    }
+
+    _rebuildCarLanes() {
+      const lanes = [];
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (car.parked) continue;
+        const key = car.roadId * 2 + car.lane;
+        if (!lanes[key]) lanes[key] = [];
+        lanes[key].push(car);
+      }
+      this.carLanes = lanes;
+    }
+
+    _addCar(x, z, yaw, roadId, lane, dir, speed, hue, parked = false, id = '') {
+      this.cars.push({
+        id,
+        x, z, yaw,
+        roadId, lane, dir,
+        speed: parked ? 0 : speed,
+        hue,
+        parked: Boolean(parked),
+        hp: 40,
+        maxHp: 40,
+        alive: true,
+        smokeTimer: 0,
+        hitFlash: 0
+      });
     }
 
     _cellIdx(cx, cz) {
@@ -391,6 +721,251 @@ window.Kaiju3D.City = (function () {
       return null;
     }
 
+    resolveHumanoidBuildingCollision(x, z, radius, feetY, prevFeetY) {
+      let nx = x;
+      let nz = z;
+      const feet = feetY ?? 0;
+      const prevFeet = prevFeetY ?? feet;
+      for (let pass = 0; pass < 3; pass++) {
+        const c0 = MathUtil.clamp(Math.floor((nx - radius) / this.cellSize), 0, this.gridCols - 1);
+        const c1 = MathUtil.clamp(Math.floor((nx + radius) / this.cellSize), 0, this.gridCols - 1);
+        const r0 = MathUtil.clamp(Math.floor((nz - radius) / this.cellSize), 0, this.gridRows - 1);
+        const r1 = MathUtil.clamp(Math.floor((nz + radius) / this.cellSize), 0, this.gridRows - 1);
+        let pushed = false;
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            const list = this.grid[r * this.gridCols + c];
+            for (let i = 0; i < list.length; i++) {
+              const b = list[i];
+              if (b.destroyed) continue;
+              if (feet >= b.curHeight - 0.08) continue;
+              if (prevFeet >= b.curHeight - 0.05) continue;
+              const closestX = Math.max(b.x, Math.min(nx, b.x + b.w));
+              const closestZ = Math.max(b.z, Math.min(nz, b.z + b.d));
+              const dx = nx - closestX;
+              const dz = nz - closestZ;
+              const distSq = dx * dx + dz * dz;
+              if (distSq >= radius * radius) continue;
+              if (distSq > 1e-8) {
+                const dist = Math.sqrt(distSq);
+                const overlap = radius - dist;
+                nx += (dx / dist) * overlap;
+                nz += (dz / dist) * overlap;
+              } else {
+                const left = Math.abs(nx - b.x);
+                const right = Math.abs(b.x + b.w - nx);
+                const top = Math.abs(nz - b.z);
+                const bottom = Math.abs(b.z + b.d - nz);
+                const m = Math.min(left, right, top, bottom);
+                if (m === left) nx = b.x - radius;
+                else if (m === right) nx = b.x + b.w + radius;
+                else if (m === top) nz = b.z - radius;
+                else nz = b.z + b.d + radius;
+              }
+              pushed = true;
+            }
+          }
+        }
+        if (!pushed) break;
+      }
+      return { x: nx, z: nz };
+    }
+
+    resolveCircleCollision(x, z, radius) {
+      let nx = x;
+      let nz = z;
+      for (let pass = 0; pass < 3; pass++) {
+        const c0 = MathUtil.clamp(Math.floor((nx - radius) / this.cellSize), 0, this.gridCols - 1);
+        const c1 = MathUtil.clamp(Math.floor((nx + radius) / this.cellSize), 0, this.gridCols - 1);
+        const r0 = MathUtil.clamp(Math.floor((nz - radius) / this.cellSize), 0, this.gridRows - 1);
+        const r1 = MathUtil.clamp(Math.floor((nz + radius) / this.cellSize), 0, this.gridRows - 1);
+        let pushed = false;
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            const list = this.grid[r * this.gridCols + c];
+            for (let i = 0; i < list.length; i++) {
+              const b = list[i];
+              if (b.destroyed) continue;
+              const closestX = Math.max(b.x, Math.min(nx, b.x + b.w));
+              const closestZ = Math.max(b.z, Math.min(nz, b.z + b.d));
+              const dx = nx - closestX;
+              const dz = nz - closestZ;
+              const distSq = dx * dx + dz * dz;
+              if (distSq >= radius * radius) continue;
+              if (distSq > 1e-8) {
+                const dist = Math.sqrt(distSq);
+                const overlap = radius - dist;
+                nx += (dx / dist) * overlap;
+                nz += (dz / dist) * overlap;
+              } else {
+                const left = Math.abs(nx - b.x);
+                const right = Math.abs(b.x + b.w - nx);
+                const top = Math.abs(nz - b.z);
+                const bottom = Math.abs(b.z + b.d - nz);
+                const m = Math.min(left, right, top, bottom);
+                if (m === left) nx = b.x - radius;
+                else if (m === right) nx = b.x + b.w + radius;
+                else if (m === top) nz = b.z - radius;
+                else nz = b.z + b.d + radius;
+              }
+              pushed = true;
+            }
+          }
+        }
+        if (!pushed) break;
+      }
+      return { x: nx, z: nz };
+    }
+
+    getStreetGroundY(x, z) {
+      let y = 0;
+      for (let i = 0; i < this.roads.length; i++) {
+        const r = this.roads[i];
+        if (x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d) y = Math.max(y, 0.4);
+      }
+      for (let i = 0; i < this.parks.length; i++) {
+        const p = this.parks[i];
+        if (x >= p.x && x <= p.x + p.w && z >= p.z && z <= p.z + p.d) y = Math.max(y, 0.7);
+      }
+      if (this.streetPropGrid.length) {
+        const c0 = MathUtil.clamp(Math.floor((x - 3) / this.cellSize), 0, this.gridCols - 1);
+        const c1 = MathUtil.clamp(Math.floor((x + 3) / this.cellSize), 0, this.gridCols - 1);
+        const r0 = MathUtil.clamp(Math.floor((z - 3) / this.cellSize), 0, this.gridRows - 1);
+        const r1 = MathUtil.clamp(Math.floor((z + 3) / this.cellSize), 0, this.gridRows - 1);
+        for (let row = r0; row <= r1; row++) {
+          for (let col = c0; col <= c1; col++) {
+            const list = this.streetPropGrid[row * this.gridCols + col] || [];
+            for (let i = 0; i < list.length; i++) {
+              const p = list[i];
+              if (p.kind !== 'path') continue;
+              const hw = (p.w || 4) * 0.5;
+              const hd = (p.d || 40) * 0.5;
+              if (Math.abs(x - p.x) <= hw && Math.abs(z - p.z) <= hd) y = Math.max(y, 0.76);
+            }
+          }
+        }
+      }
+      return y;
+    }
+
+    _pushCircleOutOfAabb(x, z, radius, minX, minZ, maxX, maxZ) {
+      const closestX = Math.max(minX, Math.min(x, maxX));
+      const closestZ = Math.max(minZ, Math.min(z, maxZ));
+      const dx = x - closestX;
+      const dz = z - closestZ;
+      const distSq = dx * dx + dz * dz;
+      if (distSq >= radius * radius) return { x, z, hit: false };
+      if (distSq > 1e-8) {
+        const dist = Math.sqrt(distSq);
+        const overlap = radius - dist;
+        return { x: x + (dx / dist) * overlap, z: z + (dz / dist) * overlap, hit: true };
+      }
+      const left = Math.abs(x - minX);
+      const right = Math.abs(maxX - x);
+      const top = Math.abs(z - minZ);
+      const bottom = Math.abs(maxZ - z);
+      const m = Math.min(left, right, top, bottom);
+      if (m === left) return { x: minX - radius, z, hit: true };
+      if (m === right) return { x: maxX + radius, z, hit: true };
+      if (m === top) return { x, z: minZ - radius, hit: true };
+      return { x, z: maxZ + radius, hit: true };
+    }
+
+    _carAabb(p) {
+      const c = Math.abs(Math.cos(p.yaw || 0));
+      const s = Math.abs(Math.sin(p.yaw || 0));
+      const hx = 0.5 * (2.28 * c + 4.62 * s);
+      const hz = 0.5 * (2.28 * s + 4.62 * c);
+      return { minX: p.x - hx, maxX: p.x + hx, minZ: p.z - hz, maxZ: p.z + hz, top: 1.72 };
+    }
+
+    _chunkAabb(c) {
+      const rot = c.rot || 0;
+      const cs = Math.abs(Math.cos(rot));
+      const sn = Math.abs(Math.sin(rot));
+      const hx = 0.5 * (c.sx * cs + c.sz * sn);
+      const hz = 0.5 * (c.sx * sn + c.sz * cs);
+      return { minX: c.x - hx, maxX: c.x + hx, minZ: c.z - hz, maxZ: c.z + hz, top: c.sy };
+    }
+
+    _forEachHumanoidObstacle(x, z, radius, fn) {
+      const pad = radius + 1.2;
+      if (this.cars.length) {
+        for (let i = 0; i < this.cars.length; i++) {
+          const car = this.cars[i];
+          if (!car.alive) continue;
+          if (Math.abs(car.x - x) > pad + 4 || Math.abs(car.z - z) > pad + 4) continue;
+          fn(this._carAabb(car));
+        }
+      }
+      const c0 = MathUtil.clamp(Math.floor((x - pad - 40) / this.cellSize), 0, this.gridCols - 1);
+      const c1 = MathUtil.clamp(Math.floor((x + pad + 40) / this.cellSize), 0, this.gridCols - 1);
+      const r0 = MathUtil.clamp(Math.floor((z - pad - 40) / this.cellSize), 0, this.gridRows - 1);
+      const r1 = MathUtil.clamp(Math.floor((z + pad + 40) / this.cellSize), 0, this.gridRows - 1);
+      const qId = ++this._queryStamp;
+      for (let row = r0; row <= r1; row++) {
+        for (let col = c0; col <= c1; col++) {
+          const list = this.rubbleGrid[row * this.gridCols + col];
+          for (let i = 0; i < list.length; i++) {
+            const rb = list[i];
+            if (rb._qId === qId) continue;
+            rb._qId = qId;
+            fn({
+              minX: rb.cx - rb.w * 0.5,
+              maxX: rb.cx + rb.w * 0.5,
+              minZ: rb.cz - rb.d * 0.5,
+              maxZ: rb.cz + rb.d * 0.5,
+              top: rb.molten ? 1.1 : 1.0
+            });
+            for (let j = 0; j < rb.chunks.length; j++) fn(this._chunkAabb(rb.chunks[j]));
+          }
+        }
+      }
+    }
+
+    resolveHumanoidObstacles(x, z, radius, feetY, stepHeight = 0.48) {
+      let nx = x;
+      let nz = z;
+      for (let pass = 0; pass < 3; pass++) {
+        let pushed = false;
+        this._forEachHumanoidObstacle(nx, nz, radius, (box) => {
+          if (feetY >= box.top - stepHeight) return;
+          const clear = this._pushCircleOutOfAabb(nx, nz, radius, box.minX, box.minZ, box.maxX, box.maxZ);
+          if (clear.hit) {
+            nx = clear.x;
+            nz = clear.z;
+            pushed = true;
+          }
+        });
+        if (!pushed) break;
+      }
+      return { x: nx, z: nz };
+    }
+
+    getHumanoidSupportY(x, z, radius, feetY) {
+      let support = this.getStreetGroundY(x, z);
+      this._forEachHumanoidObstacle(x, z, radius, (box) => {
+        if (x + radius < box.minX || x - radius > box.maxX || z + radius < box.minZ || z - radius > box.maxZ) return;
+        if (feetY >= box.top - 0.2) support = Math.max(support, box.top);
+      });
+      const c0 = MathUtil.clamp(Math.floor((x - radius) / this.cellSize), 0, this.gridCols - 1);
+      const c1 = MathUtil.clamp(Math.floor((x + radius) / this.cellSize), 0, this.gridCols - 1);
+      const r0 = MathUtil.clamp(Math.floor((z - radius) / this.cellSize), 0, this.gridRows - 1);
+      const r1 = MathUtil.clamp(Math.floor((z + radius) / this.cellSize), 0, this.gridRows - 1);
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const list = this.grid[r * this.gridCols + c];
+          for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            if (b.destroyed) continue;
+            if (x + radius <= b.x || x - radius >= b.x + b.w || z + radius <= b.z || z - radius >= b.z + b.d) continue;
+            if (feetY >= b.curHeight - 0.55) support = Math.max(support, b.curHeight);
+          }
+        }
+      }
+      return support;
+    }
+
     raycastBuildings(ox, oy, oz, dx, dy, dz, maxDist = 2600) {
       const ex = ox + dx * maxDist;
       const ez = oz + dz * maxDist;
@@ -423,6 +998,81 @@ window.Kaiju3D.City = (function () {
       return bestT;
     }
 
+    raycastBuildingHit(ox, oy, oz, dx, dy, dz, maxDist = 2600) {
+      const ex = ox + dx * maxDist;
+      const ez = oz + dz * maxDist;
+      const minX = Math.min(ox, ex);
+      const maxX = Math.max(ox, ex);
+      const minZ = Math.min(oz, ez);
+      const maxZ = Math.max(oz, ez);
+      const c0 = MathUtil.clamp(Math.floor(minX / this.cellSize), 0, this.gridCols - 1);
+      const c1 = MathUtil.clamp(Math.floor(maxX / this.cellSize), 0, this.gridCols - 1);
+      const r0 = MathUtil.clamp(Math.floor(minZ / this.cellSize), 0, this.gridRows - 1);
+      const r1 = MathUtil.clamp(Math.floor(maxZ / this.cellSize), 0, this.gridRows - 1);
+
+      const qId = ++this._queryStamp;
+      let bestT = 1e9;
+      let best = null;
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const list = this.grid[r * this.gridCols + c];
+          for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            if (b.destroyed || b._qId === qId) continue;
+            b._qId = qId;
+            const t = MathUtil.rayIntersectsBox3D(
+              ox, oy, oz, dx, dy, dz,
+              b.x, 0, b.z, b.x + b.w, b.curHeight, b.z + b.d
+            );
+            if (t >= 0 && t < bestT) {
+              bestT = t;
+              best = b;
+            }
+          }
+        }
+      }
+      if (!best) return null;
+      const x = ox + dx * bestT;
+      const y = oy + dy * bestT;
+      const z = oz + dz * bestT;
+      const face = this.buildingFaceNormal(best, x, y, z);
+      return { t: bestT, building: best, x, y, z, nx: face.nx, ny: face.ny, nz: face.nz };
+    }
+
+    buildingFaceNormal(b, x, y, z) {
+      const dx0 = Math.abs(x - b.x);
+      const dx1 = Math.abs(x - (b.x + b.w));
+      const dz0 = Math.abs(z - b.z);
+      const dz1 = Math.abs(z - (b.z + b.d));
+      const dy1 = Math.abs(y - b.curHeight);
+      let best = dx0;
+      let nx = -1, ny = 0, nz = 0;
+      if (dx1 < best) { best = dx1; nx = 1; ny = 0; nz = 0; }
+      if (dz0 < best) { best = dz0; nx = 0; ny = 0; nz = -1; }
+      if (dz1 < best) { best = dz1; nx = 0; ny = 0; nz = 1; }
+      if (dy1 < best) { nx = 0; ny = 1; nz = 0; }
+      return { nx, ny, nz };
+    }
+
+    snapToBuildingFace(b, x, y, z) {
+      const face = this.buildingFaceNormal(b, x, y, z);
+      let mx = x;
+      let my = Math.max(0.08, Math.min(b.curHeight - 0.04, y));
+      let mz = z;
+      if (face.ny > 0.5) {
+        my = b.curHeight;
+        mx = Math.max(b.x + 0.06, Math.min(b.x + b.w - 0.06, x));
+        mz = Math.max(b.z + 0.06, Math.min(b.z + b.d - 0.06, z));
+      } else if (Math.abs(face.nx) > 0.5) {
+        mx = face.nx < 0 ? b.x : b.x + b.w;
+        mz = Math.max(b.z + 0.06, Math.min(b.z + b.d - 0.06, z));
+      } else {
+        mz = face.nz < 0 ? b.z : b.z + b.d;
+        mx = Math.max(b.x + 0.06, Math.min(b.x + b.w - 0.06, x));
+      }
+      return { x: mx, y: my, z: mz, nx: face.nx, ny: face.ny, nz: face.nz };
+    }
+
     getSpawnPoint() {
       const spawnPark = this.parks.find((p) => p.isSpawn);
       if (spawnPark) {
@@ -443,8 +1093,11 @@ window.Kaiju3D.City = (function () {
     damageBuilding(building, amount, vfx) {
       if (building.destroyed || amount <= 0) return false;
       building.hp = Math.max(0, building.hp - amount);
-      building.curHeight = building.height * (0.3 + 0.7 * (building.hp / building.maxHp));
-      building.hitFlash = 0.14;
+      const ratio = building.hp / Math.max(1, building.maxHp);
+      // Keep the shell standing through early hits; only shear the top once the structure is badly wrecked.
+      building.curHeight = ratio >= 0.52
+        ? building.height
+        : building.height * (0.68 + 0.32 * (ratio / 0.52));
       if (!building.inDamagedList) {
         building.inDamagedList = true;
         this.damagedBuildings.push(building);
@@ -756,7 +1409,240 @@ window.Kaiju3D.City = (function () {
       }
     }
 
-    update(dt, vfx) {
+    _explodeCar(car, vfx) {
+      if (!car || !car.alive) return;
+      car.alive = false;
+      car.hp = 0;
+      this._rememberCar(car);
+      if (vfx) {
+        if (typeof vfx.spawnCarExplosion === 'function') vfx.spawnCarExplosion(car.x, 0.85, car.z);
+        else vfx.spawnExplosion(car.x, 1.1, car.z, 0.12);
+      }
+    }
+
+    damageCar(car, amount, vfx) {
+      if (!car || !car.alive || amount <= 0) return false;
+      car.hp = Math.max(0, car.hp - amount);
+      car.hitFlash = 0.12;
+      this._rememberCar(car);
+      if (car.hp <= 0) {
+        this._explodeCar(car, vfx);
+        return true;
+      }
+      return false;
+    }
+
+    damageCarsInArc(x, z, yaw, range, arcRadians, amount, vfx) {
+      let hits = 0;
+      const half = (arcRadians ?? 1.1) * 0.5;
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.alive) continue;
+        const dx = car.x - x;
+        const dz = car.z - z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > range + 2.1) continue;
+        if (MathUtil.angleDiff(yaw, Math.atan2(dx, dz)) > half) continue;
+        this.damageCar(car, amount, vfx);
+        hits++;
+      }
+      return hits;
+    }
+
+    raycastCar(ox, oy, oz, dx, dy, dz, range) {
+      let best = null;
+      let bestT = range;
+      const reach = range + 4;
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.alive) continue;
+        if (Math.abs(car.x - ox) > reach || Math.abs(car.z - oz) > reach) continue;
+        const box = this._carAabb(car);
+        const minY = 0.35;
+        const maxY = 1.74;
+        let tmin = 0;
+        let tmax = bestT;
+        const axes = [
+          [ox, dx, box.minX, box.maxX],
+          [oy, dy, minY, maxY],
+          [oz, dz, box.minZ, box.maxZ]
+        ];
+        let hit = true;
+        for (let a = 0; a < 3; a++) {
+          const o = axes[a][0], d = axes[a][1], mn = axes[a][2], mx = axes[a][3];
+          if (Math.abs(d) < 1e-8) {
+            if (o < mn || o > mx) { hit = false; break; }
+            continue;
+          }
+          let t1 = (mn - o) / d;
+          let t2 = (mx - o) / d;
+          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+          tmin = Math.max(tmin, t1);
+          tmax = Math.min(tmax, t2);
+          if (tmin > tmax) { hit = false; break; }
+        }
+        if (!hit || tmin < 0.15 || tmin >= bestT) continue;
+        bestT = tmin;
+        best = car;
+      }
+      if (!best) return null;
+      return { car: best, t: bestT, x: ox + dx * bestT, y: oy + dy * bestT, z: oz + dz * bestT };
+    }
+
+    destroyCarsInRadius(x, z, radius, vfx) {
+      let hits = 0;
+      const rSq = radius * radius;
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.alive) continue;
+        const dx = car.x - x;
+        const dz = car.z - z;
+        if (dx * dx + dz * dz > rSq) continue;
+        this._explodeCar(car, vfx);
+        hits++;
+      }
+      return hits;
+    }
+
+    destroyCarsInCone(x, z, yaw, halfConeRad, range, vfx) {
+      let hits = 0;
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.alive) continue;
+        const dx = car.x - x;
+        const dz = car.z - z;
+        const d = Math.hypot(dx, dz);
+        if (d > range + 2) continue;
+        if (d > 28 && MathUtil.angleDiff(yaw, Math.atan2(dx, dz)) > halfConeRad + 0.22) continue;
+        this._explodeCar(car, vfx);
+        hits++;
+      }
+      return hits;
+    }
+
+    destroyCarsInBeam(ax, ay, az, bx, by, bz, radius, vfx) {
+      let hits = 0;
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.alive) continue;
+        if (MathUtil.pointToSegmentDist3D(car.x, 0.9, car.z, ax, ay, az, bx, by, bz) <= radius + 2.2) {
+          this._explodeCar(car, vfx);
+          hits++;
+        }
+      }
+      return hits;
+    }
+
+    _updateCars(dt, vfx) {
+      const landDepth = this.depth - this.bayDepth;
+      const lanes = this.carLanes || [];
+      const focusX = this._viewFocusX || 0;
+      const focusZ = this._viewFocusZ || 0;
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.alive) continue;
+        if (car.hitFlash > 0) car.hitFlash = Math.max(0, car.hitFlash - dt);
+        if (car.parked) {
+          const nearParked = Math.abs(car.x - focusX) < 240 && Math.abs(car.z - focusZ) < 240;
+          if (nearParked && car.hp < car.maxHp * 0.55 && vfx) {
+            car.smokeTimer -= dt;
+            if (car.smokeTimer <= 0) {
+              car.smokeTimer = 0.16 + Math.random() * 0.14;
+              const fiery = car.hp < car.maxHp * 0.28;
+              vfx.spawnParticle({
+                x: car.x + (Math.random() - 0.5) * 0.6,
+                y: 1.25,
+                z: car.z + (Math.random() - 0.5) * 0.6,
+                vx: (Math.random() - 0.5) * 1.4,
+                vy: 2.8 + Math.random() * 1.8,
+                vz: (Math.random() - 0.5) * 1.4,
+                size: fiery ? 0.62 : 0.48,
+                endSize: fiery ? 1.35 : 1.15,
+                r: fiery ? 1.0 : 0.32,
+                g: fiery ? 0.42 : 0.32,
+                b: fiery ? 0.16 : 0.32,
+                a: 0.62,
+                emissive: fiery ? 0.85 : 0,
+                life: 0.72,
+                drag: 0.96
+              });
+            }
+          }
+          continue;
+        }
+        const road = this.roads[car.roadId];
+        if (!road) continue;
+        let blocked = false;
+        const laneCars = lanes[car.roadId * 2 + car.lane] || this.cars;
+        for (let j = 0; j < laneCars.length; j++) {
+          const other = laneCars[j];
+          if (other === car || !other.alive) continue;
+          const ahead = road.dir === 'v'
+            ? (other.z - car.z) * car.dir
+            : (other.x - car.x) * car.dir;
+          if (ahead > 0.4 && ahead < 8.5) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked) {
+          const step = car.speed * dt;
+          car.x += Math.sin(car.yaw) * step;
+          car.z += Math.cos(car.yaw) * step;
+        }
+        const bounds = this._localRoadBounds(road, focusX, focusZ, this._carSpawnRadius || 800, landDepth);
+        if (road.dir === 'v') {
+          const z0 = bounds ? bounds.min : 18;
+          const z1 = bounds ? bounds.max : Math.min(road.d, landDepth - 12);
+          if (car.z > z1) car.z = z0;
+          if (car.z < z0) car.z = z1;
+          if (Math.hypot(car.x - focusX, car.z - focusZ) > (this._carSpawnRadius || 800) + 40) {
+            car.z = MathUtil.clamp(focusZ, z0, z1);
+          }
+        } else {
+          const x0 = bounds ? bounds.min : 18;
+          const x1 = bounds ? bounds.max : this.width - 18;
+          if (car.x > x1) car.x = x0;
+          if (car.x < x0) car.x = x1;
+          if (Math.hypot(car.x - focusX, car.z - focusZ) > (this._carSpawnRadius || 800) + 40) {
+            car.x = MathUtil.clamp(focusX, x0, x1);
+          }
+        }
+        const nearView = Math.abs(car.x - focusX) < 240 && Math.abs(car.z - focusZ) < 240;
+        if (nearView && car.hp < car.maxHp * 0.55 && vfx) {
+          car.smokeTimer -= dt;
+          if (car.smokeTimer <= 0) {
+            car.smokeTimer = 0.16 + Math.random() * 0.14;
+            const fiery = car.hp < car.maxHp * 0.28;
+            vfx.spawnParticle({
+              x: car.x + (Math.random() - 0.5) * 0.6,
+              y: 1.25,
+              z: car.z + (Math.random() - 0.5) * 0.6,
+              vx: (Math.random() - 0.5) * 1.4,
+              vy: 2.8 + Math.random() * 1.8,
+              vz: (Math.random() - 0.5) * 1.4,
+              size: fiery ? 0.62 : 0.48,
+              endSize: fiery ? 1.35 : 1.15,
+              r: fiery ? 1.0 : 0.32,
+              g: fiery ? 0.42 : 0.32,
+              b: fiery ? 0.16 : 0.32,
+              a: 0.62,
+              emissive: fiery ? 0.85 : 0,
+              life: 0.72,
+              drag: 0.96
+            });
+          }
+        }
+      }
+    }
+
+    update(dt, vfx, focusX, focusZ, cullRadius) {
+      this._streamCars(
+        focusX ?? this._viewFocusX ?? 2805,
+        focusZ ?? this._viewFocusZ ?? 2541,
+        cullRadius ?? this._carCullRadius ?? 760
+      );
+      this._updateCars(dt, vfx);
       for (let i = this.damagedBuildings.length - 1; i >= 0; i--) {
         const b = this.damagedBuildings[i];
         if (b.destroyed) {
@@ -826,17 +1712,26 @@ window.Kaiju3D.City = (function () {
       }
     }
 
-    render3D(renderer, time, focusX, focusZ, cullRadius) {
+    render3D(renderer, time, focusX, focusZ, cullRadius, streetDetail = false, silhouetteRadius = 0) {
+      this._viewFocusX = focusX;
+      this._viewFocusZ = focusZ;
       const cullSq = cullRadius * cullRadius;
       const heroDetailCullSq = (cullRadius * 0.58) * (cullRadius * 0.58);
       const windowCullSq = (cullRadius * 0.74) * (cullRadius * 0.74);
       const detailCullSq = (cullRadius * 0.88) * (cullRadius * 0.88);
+      const silRadius = Math.max(cullRadius, silhouetteRadius || 0);
+      const silSq = silRadius * silRadius;
       const landDepth = this.depth - this.bayDepth;
+      const queryPad = silRadius > cullRadius ? 80 : 120;
 
       const c0 = MathUtil.clamp(Math.floor((focusX - cullRadius - 120) / this.cellSize), 0, this.gridCols - 1);
       const c1 = MathUtil.clamp(Math.floor((focusX + cullRadius + 120) / this.cellSize), 0, this.gridCols - 1);
       const r0 = MathUtil.clamp(Math.floor((focusZ - cullRadius - 120) / this.cellSize), 0, this.gridRows - 1);
       const r1 = MathUtil.clamp(Math.floor((focusZ + cullRadius + 120) / this.cellSize), 0, this.gridRows - 1);
+      const sc0 = MathUtil.clamp(Math.floor((focusX - silRadius - queryPad) / this.cellSize), 0, this.gridCols - 1);
+      const sc1 = MathUtil.clamp(Math.floor((focusX + silRadius + queryPad) / this.cellSize), 0, this.gridCols - 1);
+      const sr0 = MathUtil.clamp(Math.floor((focusZ - silRadius - queryPad) / this.cellSize), 0, this.gridRows - 1);
+      const sr1 = MathUtil.clamp(Math.floor((focusZ + silRadius + queryPad) / this.cellSize), 0, this.gridRows - 1);
 
       // Ground slab
       renderer.pushBox(this.width * 0.5, -2, landDepth * 0.5, this.width, 4, landDepth, 0.13, 0.15, 0.19, 1, 0);
@@ -861,6 +1756,37 @@ window.Kaiju3D.City = (function () {
         if (dx * dx + dz * dz > (cullRadius + 160) * (cullRadius + 160)) continue;
         renderer.pushBox(pcx, 0.35, pcz, p.w, 0.7, p.d, 0.14, 0.25, 0.17, 1, 0);
       }
+
+      // 3D Destructible Buildings via spatial grid (with stamp deduplication + 3-tier LOD)
+      const qId = ++this._queryStamp;
+      const fog = renderer.atmosphere && renderer.atmosphere.fog ? renderer.atmosphere.fog : [0.055, 0.08, 0.125];
+      for (let row = sr0; row <= sr1; row++) {
+        for (let col = sc0; col <= sc1; col++) {
+          const bList = this.grid[row * this.gridCols + col];
+          for (let i = 0; i < bList.length; i++) {
+            const b = bList[i];
+            if (b.destroyed || b._qId === qId) continue;
+            b._qId = qId;
+            const dx = b.cx - focusX, dz = b.cz - focusZ;
+            const dSq = dx * dx + dz * dz;
+            if (dSq > silSq) continue;
+
+            if (dSq <= cullSq) {
+              const dmg = 1 - b.hp / Math.max(1, b.maxHp);
+              this._renderBuilding3D(renderer, time, b, dSq <= windowCullSq && dmg < 0.58, dSq <= detailCullSq, dSq <= heroDetailCullSq);
+              if (dmg > 0.04) this._renderBuildingWounds3D(renderer, b, dSq <= detailCullSq);
+              if (b.moltenCuts && b.moltenCuts.length > 0) {
+                this._renderMoltenScars3D(renderer, time, b);
+              }
+            } else {
+              this._renderBuildingSilhouette3D(renderer, b, Math.sqrt(dSq), cullRadius, silRadius, fog);
+            }
+          }
+        }
+      }
+
+      if (streetDetail) this._renderStreetProps3D(renderer, focusX, focusZ, cullRadius);
+      this._renderCars3D(renderer, focusX, focusZ, cullRadius, streetDetail);
 
       // Bay water + seawall
       if (focusZ + cullRadius >= landDepth - 30) {
@@ -903,6 +1829,7 @@ window.Kaiju3D.City = (function () {
           for (let i = 0; i < tList.length; i++) {
             const t = tList[i];
             if (!t.alive) continue;
+            if (t.streetDetail && !streetDetail) continue;
             const dx = t.x - focusX, dz = t.z - focusZ;
             if (dx * dx + dz * dz > cullSq) continue;
             renderer.pushCylinder(t.x, t.h * 0.24, t.z, 0, 0, 0, t.r * 0.45, t.h * 0.48, t.r * 0.45, 0.34, 0.23, 0.15, 1, 0);
@@ -910,26 +1837,186 @@ window.Kaiju3D.City = (function () {
           }
         }
       }
+    }
 
-      // 3D Destructible Buildings via spatial grid (with stamp deduplication + 3-tier LOD)
-      const qId = ++this._queryStamp;
+    _renderBuildingSilhouette3D(renderer, b, dist, nearRadius, farRadius, fog) {
+      const h = Math.max(4, b.curHeight || b.height || 24);
+      const span = Math.max(1, farRadius - nearRadius);
+      const fade = MathUtil.clamp((dist - nearRadius) / span, 0, 1);
+      const haze = 0.28 + fade * 0.52;
+      const wr = b.wallColor[0] + (fog[0] - b.wallColor[0]) * haze;
+      const wg = b.wallColor[1] + (fog[1] - b.wallColor[1]) * haze;
+      const wb = b.wallColor[2] + (fog[2] - b.wallColor[2]) * haze;
+      renderer.pushBox(b.cx, h * 0.5, b.cz, b.w, h, b.d, wr, wg, wb, 1, 0);
+    }
+
+    _renderStreetProps3D(renderer, focusX, focusZ, cullRadius) {
+      const cullSq = cullRadius * cullRadius;
+      const carColors = [
+        [0.62, 0.16, 0.14],
+        [0.18, 0.28, 0.52],
+        [0.72, 0.72, 0.74],
+        [0.16, 0.16, 0.18],
+        [0.22, 0.42, 0.28],
+        [0.78, 0.62, 0.18],
+        [0.42, 0.22, 0.48]
+      ];
+      const c0 = MathUtil.clamp(Math.floor((focusX - cullRadius) / this.cellSize), 0, this.gridCols - 1);
+      const c1 = MathUtil.clamp(Math.floor((focusX + cullRadius) / this.cellSize), 0, this.gridCols - 1);
+      const r0 = MathUtil.clamp(Math.floor((focusZ - cullRadius) / this.cellSize), 0, this.gridRows - 1);
+      const r1 = MathUtil.clamp(Math.floor((focusZ + cullRadius) / this.cellSize), 0, this.gridRows - 1);
       for (let row = r0; row <= r1; row++) {
         for (let col = c0; col <= c1; col++) {
-          const bList = this.grid[row * this.gridCols + col];
-          for (let i = 0; i < bList.length; i++) {
-            const b = bList[i];
-            if (b.destroyed || b._qId === qId) continue;
-            b._qId = qId;
-            const dx = b.cx - focusX, dz = b.cz - focusZ;
-            const dSq = dx * dx + dz * dz;
-            if (dSq > cullSq) continue;
-
-            this._renderBuilding3D(renderer, time, b, dSq <= windowCullSq, dSq <= detailCullSq, dSq <= heroDetailCullSq);
-            if (b.moltenCuts && b.moltenCuts.length > 0) {
-              this._renderMoltenScars3D(renderer, time, b);
+          const list = this.streetPropGrid[row * this.gridCols + col] || [];
+          for (let i = 0; i < list.length; i++) {
+            const p = list[i];
+            const dx = p.x - focusX;
+            const dz = p.z - focusZ;
+            if (dx * dx + dz * dz > cullSq) continue;
+            if (p.kind === 'lamp') {
+              renderer.pushCylinder(p.x, 2.3, p.z, 0, 0, 0, 0.12, 4.6, 0.12, 0.22, 0.24, 0.28, 1, 0);
+              renderer.pushBox(p.x + Math.sin(p.yaw) * 0.55, 4.55, p.z + Math.cos(p.yaw) * 0.55, 0.18, 0.12, 0.7, 0.28, 0.30, 0.34, 1, 0, p.yaw);
+              renderer.pushSphere(p.x + Math.sin(p.yaw) * 0.85, 4.42, p.z + Math.cos(p.yaw) * 0.85, 0.22, 0.16, 0.22, 1.0, 0.92, 0.62, 1, 0.85);
+            } else if (p.kind === 'hydrant') {
+              renderer.pushCylinder(p.x, 0.38, p.z, 0, 0, 0, 0.18, 0.76, 0.18, 0.72, 0.12, 0.10, 1, 0);
+              renderer.pushSphere(p.x, 0.78, p.z, 0.16, 0.12, 0.16, 0.78, 0.16, 0.12, 1, 0);
+            } else if (p.kind === 'dash') {
+              renderer.pushBox(p.x, 0.42, p.z, 0.18, 0.04, 2.4, 0.86, 0.82, 0.55, 1, 0, p.yaw);
+            } else if (p.kind === 'bench') {
+              renderer.pushBox(p.x, 0.42, p.z, 1.6, 0.12, 0.48, 0.38, 0.26, 0.16, 1, 0, p.yaw);
+              renderer.pushBox(p.x, 0.72, p.z - Math.cos(p.yaw) * 0.18, 1.6, 0.42, 0.10, 0.34, 0.23, 0.14, 1, 0, p.yaw);
+            } else if (p.kind === 'path') {
+              renderer.pushBox(p.x, 0.72, p.z, p.w || 4, 0.08, p.d || 40, 0.42, 0.38, 0.30, 1, 0, p.yaw);
             }
           }
         }
+      }
+    }
+
+    _renderCars3D(renderer, focusX, focusZ, cullRadius, streetDetail) {
+      const cullSq = cullRadius * cullRadius;
+      const detailSq = (streetDetail ? cullRadius : Math.min(cullRadius, 180)) * (streetDetail ? cullRadius : Math.min(cullRadius, 180));
+      const carColors = [
+        [0.62, 0.16, 0.14],
+        [0.18, 0.28, 0.52],
+        [0.72, 0.72, 0.74],
+        [0.16, 0.16, 0.18],
+        [0.22, 0.42, 0.28],
+        [0.78, 0.62, 0.18],
+        [0.42, 0.22, 0.48]
+      ];
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.alive) continue;
+        const dx = car.x - focusX;
+        const dz = car.z - focusZ;
+        const dSq = dx * dx + dz * dz;
+        if (dSq > cullSq) continue;
+        this._renderCar3D(renderer, car, carColors[(car.hue || 0) % carColors.length], dSq <= detailSq, streetDetail);
+      }
+    }
+
+    _carLocal(car, ox, oz) {
+      const sinY = Math.sin(car.yaw);
+      const cosY = Math.cos(car.yaw);
+      return {
+        x: car.x + cosY * ox + sinY * oz,
+        z: car.z - sinY * ox + cosY * oz
+      };
+    }
+
+    _pushCarWheel(renderer, car, ox, oz, yaw, y, dmg) {
+      const p = this._carLocal(car, ox, oz);
+      const tire = dmg > 0.7 ? 0.04 : 0.07;
+      renderer.pushCylinder(p.x, y + 0.30, p.z, yaw, 0, Math.PI * 0.5, 0.30, 0.22, 0.30, tire, tire, tire, 1, 0);
+      renderer.pushCylinder(p.x, y + 0.30, p.z, yaw, 0, Math.PI * 0.5, 0.13, 0.24, 0.13, 0.58, 0.58, 0.60, 1, 0);
+    }
+
+    _renderCar3D(renderer, car, color, detailed, streetDetail = false) {
+      const dmg = 1 - car.hp / Math.max(1, car.maxHp);
+      const flash = car.hitFlash > 0 ? 0.42 : 0;
+      const char = 1 - dmg * 0.52;
+      const r = Math.min(1, color[0] * char + flash);
+      const g = Math.min(1, color[1] * char + flash * 0.45);
+      const b = Math.min(1, color[2] * char + flash * 0.22);
+      const yaw = car.yaw;
+      const y = 0.4;
+      const s = 1.18;
+      const cabin = this._carLocal(car, 0, -0.14 * s);
+      const glass = this._carLocal(car, 0, -0.10 * s);
+      renderer.pushBox(car.x, y + 0.62, car.z, 1.74 * s, 0.42, 3.92 * s, r, g, b, 1, 0, yaw);
+      renderer.pushBox(cabin.x, y + 1.02, cabin.z, 1.50 * s, 0.52, 2.08 * s, r * 0.80, g * 0.80, b * 0.84, 1, 0, yaw);
+      const glassA = dmg > 0.62 ? 0.22 : dmg > 0.38 ? 0.38 : 0.64;
+      const glassR = dmg > 0.38 ? 0.16 : 0.36;
+      const glassG = dmg > 0.62 ? 0.22 : 0.50;
+      renderer.pushBox(glass.x, y + 1.06, glass.z, 1.32 * s, 0.36, 1.74 * s, glassR, glassG, 0.62, glassA, dmg > 0.62 ? 0 : 0.12, yaw);
+      if (!detailed) {
+        if (!streetDetail) return;
+        this._pushCarWheel(renderer, car, -1.08, 1.38, yaw, y, dmg);
+        this._pushCarWheel(renderer, car, 1.08, 1.38, yaw, y, dmg);
+        this._pushCarWheel(renderer, car, -1.08, -1.38, yaw, y, dmg);
+        this._pushCarWheel(renderer, car, 1.08, -1.38, yaw, y, dmg);
+        return;
+      }
+
+      const hood = this._carLocal(car, 0, 1.38);
+      const trunk = this._carLocal(car, 0, -1.50);
+      const roof = this._carLocal(car, 0, -0.20 * s);
+      const frontBumper = this._carLocal(car, 0, 2.28);
+      const rearBumper = this._carLocal(car, 0, -2.28);
+      const grille = this._carLocal(car, 0, 2.18);
+      const plate = this._carLocal(car, 0, -2.32);
+      renderer.pushBox(hood.x, y + 0.82, hood.z, 1.58 * s, 0.12, 1.18 * s, r * 0.92, g * 0.92, b * 0.94, 1, 0, yaw);
+      renderer.pushBox(trunk.x, y + 0.80, trunk.z, 1.52 * s, 0.12, 0.92 * s, r * 0.88, g * 0.88, b * 0.90, 1, 0, yaw);
+      renderer.pushBox(roof.x, y + 1.30, roof.z, 1.38 * s, 0.10, 1.42 * s, r * 0.74, g * 0.74, b * 0.78, 1, 0, yaw);
+      renderer.pushBox(frontBumper.x, y + 0.46, frontBumper.z, 1.62 * s, 0.18, 0.18, 0.14, 0.14, 0.15, 1, 0, yaw);
+      renderer.pushBox(rearBumper.x, y + 0.46, rearBumper.z, 1.62 * s, 0.18, 0.18, 0.14, 0.14, 0.15, 1, 0, yaw);
+      renderer.pushBox(grille.x, y + 0.62, grille.z, 0.72 * s, 0.18, 0.07, 0.08, 0.08, 0.09, 1, 0, yaw);
+      renderer.pushBox(plate.x, y + 0.54, plate.z, 0.48, 0.14, 0.05, 0.86, 0.84, 0.72, 1, 0, yaw);
+
+      const headL = this._carLocal(car, -0.66, 2.14);
+      const headR = this._carLocal(car, 0.66, 2.14);
+      const tailL = this._carLocal(car, -0.68, -2.18);
+      const tailR = this._carLocal(car, 0.68, -2.18);
+      const lamp = dmg > 0.48 ? 0.28 : 0.95;
+      renderer.pushBox(headL.x, y + 0.64, headL.z, 0.32, 0.14, 0.09, lamp, lamp * 0.96, lamp * 0.72, 1, dmg > 0.48 ? 0.08 : 0.72, yaw);
+      renderer.pushBox(headR.x, y + 0.64, headR.z, 0.32, 0.14, 0.09, lamp, lamp * 0.96, lamp * 0.72, 1, dmg > 0.48 ? 0.08 : 0.72, yaw);
+      renderer.pushBox(tailL.x, y + 0.64, tailL.z, 0.34, 0.12, 0.09, 0.82, 0.10, 0.08, 1, dmg > 0.7 ? 0.12 : 0.48, yaw);
+      renderer.pushBox(tailR.x, y + 0.64, tailR.z, 0.34, 0.12, 0.09, 0.82, 0.10, 0.08, 1, dmg > 0.7 ? 0.12 : 0.48, yaw);
+
+      const mirrorL = this._carLocal(car, -1.02, 0.48);
+      const mirrorR = this._carLocal(car, 1.02, 0.48);
+      renderer.pushBox(mirrorL.x, y + 1.04, mirrorL.z, 0.09, 0.12, 0.18, 0.10, 0.10, 0.11, 1, 0, yaw);
+      renderer.pushBox(mirrorR.x, y + 1.04, mirrorR.z, 0.09, 0.12, 0.18, 0.10, 0.10, 0.11, 1, 0, yaw);
+
+      const sideL = this._carLocal(car, -0.88, -0.10);
+      const sideR = this._carLocal(car, 0.88, -0.10);
+      renderer.pushBox(sideL.x, y + 1.04, sideL.z, 0.06, 0.32, 1.66, glassR, glassG, 0.62, glassA, 0.08, yaw);
+      renderer.pushBox(sideR.x, y + 1.04, sideR.z, 0.06, 0.32, 1.66, glassR, glassG, 0.62, glassA, 0.08, yaw);
+
+      this._pushCarWheel(renderer, car, -1.08, 1.38, yaw, y, dmg);
+      this._pushCarWheel(renderer, car, 1.08, 1.38, yaw, y, dmg);
+      this._pushCarWheel(renderer, car, -1.08, -1.38, yaw, y, dmg);
+      this._pushCarWheel(renderer, car, 1.08, -1.38, yaw, y, dmg);
+
+      if (dmg > 0.18) {
+        const dent = this._carLocal(car, 0.48, 0.64);
+        renderer.pushBox(dent.x, y + 0.76, dent.z, 0.52, 0.09, 0.82, 0.12, 0.11, 0.10, 1, 0, yaw + 0.18);
+      }
+      if (dmg > 0.42) {
+        const scrape = this._carLocal(car, -0.74, -0.40);
+        renderer.pushBox(scrape.x, y + 0.68, scrape.z, 0.12, 0.20, 1.32, 0.18, 0.16, 0.14, 1, 0, yaw);
+      }
+      if (dmg > 0.45) {
+        const smoke = this._carLocal(car, 0.06, 1.10);
+        renderer.pushBox(smoke.x, y + 1.58, smoke.z, 0.48, 0.62, 0.48, 0.28, 0.28, 0.28, 0.42, 0, yaw);
+        renderer.pushBox(smoke.x, y + 2.06, smoke.z, 0.66, 0.54, 0.66, 0.24, 0.24, 0.24, 0.28, 0, yaw);
+      }
+      if (dmg > 0.68) {
+        const burn = this._carLocal(car, 0.12, 0.98);
+        renderer.pushBox(burn.x, y + 0.90, burn.z, 1.02, 0.07, 0.80, 0.08, 0.05, 0.04, 1, 0.15, yaw);
+        renderer.pushBox(burn.x, y + 1.14, burn.z, 0.38, 0.36, 0.38, 1.0, 0.42, 0.08, 0.9, 0.95, yaw);
+        renderer.pushBox(burn.x, y + 1.50, burn.z, 0.26, 0.32, 0.26, 1.0, 0.72, 0.18, 0.75, 1.0, yaw);
       }
     }
 
@@ -1023,16 +2110,107 @@ window.Kaiju3D.City = (function () {
       }
     }
 
+    _buildingHash(b, salt) {
+      const n = Math.sin((b.cx * 12.9898 + b.cz * 78.233 + salt * 37.719) * 0.017) * 43758.5453;
+      return n - Math.floor(n);
+    }
+
+    _renderBuildingWounds3D(renderer, b, showDetail) {
+      const dmg = 1 - b.hp / Math.max(1, b.maxHp);
+      if (dmg <= 0.04) return;
+      const h = Math.max(6, b.curHeight);
+      const seed = b.cx * 0.13 + b.cz * 0.07;
+      const side = this._buildingHash(b, 1) > 0.5 ? 1 : -1;
+      const faceZ = this._buildingHash(b, 2) > 0.5;
+      const chipR = b.wallColor[0] * 0.58;
+      const chipG = b.wallColor[1] * 0.54;
+      const chipB = b.wallColor[2] * 0.50;
+      const crackR = 0.16;
+      const crackG = 0.14;
+      const crackB = 0.13;
+
+      // Thin cracks instead of filled black facade panels
+      const crackN = dmg > 0.5 ? 4 : dmg > 0.22 ? 3 : 2;
+      for (let i = 0; i < crackN; i++) {
+        const u = this._buildingHash(b, 10 + i) - 0.5;
+        const v = 0.2 + this._buildingHash(b, 20 + i) * 0.58;
+        const crackH = 2.8 + this._buildingHash(b, 70 + i) * (3.4 + dmg * 4.2);
+        const crackW = 0.45 + this._buildingHash(b, 80 + i) * 0.4;
+        const sx = faceZ ? b.cx + u * b.w * 0.58 : b.cx + side * (b.w * 0.505);
+        const sz = faceZ ? b.cz + side * (b.d * 0.505) : b.cz + u * b.d * 0.58;
+        renderer.pushBox(sx, h * v, sz, faceZ ? crackW : 0.7, crackH, faceZ ? 0.7 : crackW, crackR, crackG, crackB, 1, 0);
+      }
+
+      // Small chipped wall plates in a darkened version of the building color
+      if (dmg > 0.14) {
+        const chipN = dmg > 0.48 ? 3 : 2;
+        for (let i = 0; i < chipN; i++) {
+          const u = this._buildingHash(b, 90 + i) - 0.5;
+          const v = 0.26 + this._buildingHash(b, 100 + i) * 0.5;
+          const cw = 1.8 + this._buildingHash(b, 110 + i) * 2.1;
+          const ch = 1.5 + this._buildingHash(b, 120 + i) * 1.8;
+          const sx = faceZ ? b.cx + u * b.w * 0.5 : b.cx + side * (b.w * 0.5);
+          const sz = faceZ ? b.cz + side * (b.d * 0.5) : b.cz + u * b.d * 0.5;
+          renderer.pushBox(sx, h * v, sz, faceZ ? cw : 1.05, ch, faceZ ? 1.05 : cw, chipR, chipG, chipB, 1, 0, (this._buildingHash(b, 130 + i) - 0.5) * 0.35);
+        }
+      }
+
+      // Broken corner chips
+      if (dmg > 0.28) {
+        const cx = b.cx + side * b.w * 0.46;
+        const cz = b.cz + (faceZ ? 1 : -1) * b.d * 0.46;
+        const cy = Math.min(h - 3, Math.max(6, h * (0.55 + this._buildingHash(b, 5) * 0.22)));
+        renderer.pushBox(cx, cy, cz, 3.1, 3.6, 3.1, chipR, chipG, chipB, 1, 0, 0.28 * side);
+        renderer.pushWedge(cx + side * 0.8, cy - 2.4, cz, 0.4 * side, 0, 0, 2.6, 2.2, 2.4, chipR * 0.9, chipG * 0.9, chipB * 0.9, 1, 0);
+      }
+
+      // Thin broken floor lip, not a full dark slab
+      if (dmg > 0.4) {
+        const fy = Math.min(h - 3, Math.max(8, h * 0.46));
+        renderer.pushBox(
+          b.cx + side * b.w * 0.22,
+          fy,
+          b.cz + side * b.d * 0.18,
+          Math.min(8, b.w * 0.28),
+          1.15,
+          Math.min(5.5, b.d * 0.22),
+          0.30, 0.28, 0.26, 1, 0, 0.18 * side
+        );
+      }
+
+      // Small roof chips once the top starts to fail
+      if (dmg > 0.52) {
+        renderer.pushBox(b.cx + side * b.w * 0.18, h + 1.1, b.cz - side * b.d * 0.1, 4.2, 1.6, 3.4, chipR, chipG, chipB, 1, 0, 0.4 * side);
+        renderer.pushWedge(b.cx - side * b.w * 0.16, h + 0.6, b.cz + side * b.d * 0.14, -0.3 * side, 0, 0, 3.4, 1.8, 2.8, 0.24, 0.22, 0.20, 1, 0);
+      }
+
+      // Street-level rubble piled against the damaged face
+      const rubbleN = showDetail ? (dmg > 0.55 ? 4 : dmg > 0.28 ? 3 : 2) : (dmg > 0.4 ? 2 : 1);
+      for (let i = 0; i < rubbleN; i++) {
+        const rx = b.cx + (this._buildingHash(b, 30 + i) - 0.5) * b.w * 0.9;
+        const rz = b.cz + side * (b.d * 0.52 + 3 + this._buildingHash(b, 40 + i) * 7);
+        const rs = 2.4 + this._buildingHash(b, 50 + i) * (3.2 + dmg * 2.6);
+        renderer.pushBox(rx, rs * 0.38, rz, rs, rs * 0.72, rs * 0.85, 0.22, 0.20, 0.19, 1, 0, this._buildingHash(b, 60 + i) * 1.4);
+      }
+
+      if (dmg > 0.72) {
+        const glow = 0.35 + 0.2 * Math.sin(seed + h);
+        renderer.pushBox(b.cx + side * b.w * 0.12, Math.min(h * 0.38, 12), b.cz + side * b.d * 0.1, 3.4, 2.2, 3.4, 0.92, 0.28, 0.08, 1, glow);
+      }
+    }
+
     _renderBuilding3D(renderer, time, b, showWindows, showDetail, showHeroDetail) {
       const h = b.curHeight;
-      const flash = b.hitFlash > 0;
-      const fR = flash ? 1.0 : b.wallColor[0];
-      const fG = flash ? 0.92 : b.wallColor[1];
-      const fB = flash ? 0.85 : b.wallColor[2];
-      const rR = flash ? 1.0 : b.roofColor[0];
-      const rG = flash ? 0.92 : b.roofColor[1];
-      const rB = flash ? 0.85 : b.roofColor[2];
-      const fEm = flash ? 0.8 : 0;
+      const flash = false;
+      const dmg = 1 - b.hp / Math.max(1, b.maxHp);
+      const char = 1 - Math.min(0.42, dmg * 0.48);
+      const fR = b.wallColor[0] * char;
+      const fG = b.wallColor[1] * char;
+      const fB = b.wallColor[2] * char;
+      const rR = b.roofColor[0] * char;
+      const rG = b.roofColor[1] * char;
+      const rB = b.roofColor[2] * char;
+      const fEm = 0;
 
       if (b.type === 'stadium') {
         // Grand Tokyo Dome Arena landmark

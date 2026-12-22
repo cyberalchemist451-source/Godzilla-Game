@@ -50,9 +50,13 @@
       <div class="controls-right">
         <label class="kaiju-picker-label" for="kaiju-select">Kaiju</label>
         <select id="kaiju-select" class="kaiju-select" title="Switch playable Kaiju"></select>
+        <label class="kaiju-picker-label" for="human-select">Human</label>
+        <select id="human-select" class="kaiju-select" title="Switch street-scale character"></select>
         <button id="music-btn" class="btn-reset" type="button" title="Toggle background music">Music: On</button>
         <button id="sound-btn" class="btn-reset" type="button" title="Toggle sound effects">Sound: On</button>
+        <button id="sky-btn" class="btn-reset" type="button" title="Cycle sky mode: auto day/night, locked day, or locked night">Sky: Cycle</button>
         <button id="touch-toggle-btn" class="btn-reset" type="button" title="Toggle on-screen touch joystick and buttons">Touch: Auto</button>
+        <button id="cam-lock-btn" class="btn-reset hidden" type="button" title="Lock or unlock the street camera behind the character">Cam: Lock</button>
         <button id="reset-btn" class="btn-reset" type="button">Rebuild City</button>
       </div>
     </header>
@@ -73,6 +77,7 @@
             <button id="touch-btn-fly" class="touch-btn touch-btn-utility hidden" type="button">FLY</button>
             <button id="touch-btn-descend" class="touch-btn touch-btn-utility hidden" type="button">DOWN</button>
             <button id="touch-btn-sprint" class="touch-btn touch-btn-utility" type="button">RUN</button>
+            <button id="touch-btn-grab" class="touch-btn touch-btn-utility hidden" type="button">GRAB</button>
             <button id="touch-btn-roar" class="touch-btn touch-btn-roar" type="button">ROAR</button>
           </div>
           <div class="touch-main-row">
@@ -112,13 +117,25 @@
 
     <footer class="hud-bottom">
       <div class="move-hint">
-        <span class="key-pill">WASD</span> Move
+        <span id="move-hint-keys"><span class="key-pill">WASD</span> Move</span>
         <span class="sep">&middot;</span>
-        <span class="key-pill">Shift</span> Run &amp; Ram
+        <span class="key-pill">Shift</span> <span id="sprint-hint">Run &amp; Ram</span>
+        <span id="grab-hint" class="hidden">
+          <span class="sep">&middot;</span>
+          <span class="key-pill">G</span> Grab / Throw
+        </span>
         <span class="sep">&middot;</span>
-        <span class="key-pill">Mouse</span> Aim
+        <span id="mouse-hint"><span class="key-pill">Mouse</span> Aim</span>
+        <span id="fight-hint" class="hidden">
+          <span class="sep">&middot;</span>
+          <span class="key-pill">F</span> Fight
+        </span>
         <span class="sep">&middot;</span>
         <span class="key-pill">Scroll</span> Zoom
+        <span id="cam-lock-hint" class="hidden">
+          <span class="sep">&middot;</span>
+          <span class="key-pill">C</span> Camera lock
+        </span>
         <span id="flight-hint" class="hidden">
           <span class="sep">&middot;</span>
           <span class="key-pill">Space</span> Fly / Land
@@ -131,15 +148,19 @@
 
   <script defer src="src/engine/math3d.js"></script>
   <script defer src="src/engine/renderer3d.js"></script>
+  <script defer src="src/engine/sky3d.js"></script>
   <script defer src="src/engine/sfx.js"></script>
   <script defer src="src/engine/sfxKaiju.js"></script>
   <script defer src="src/engine/vfx3d.js"></script>
   <script defer src="src/engine/city3d.js"></script>
   <script defer src="src/engine/military3d.js"></script>
+  <script defer src="src/engine/soldiers3d.js"></script>
   <script defer src="src/engine/junior3d.js"></script>
   <script defer src="src/abilities/abilitySystem3d.js"></script>
   <script defer src="src/abilities/specialAbilities3d.js"></script>
   <script defer src="src/kaiju/registry.js"></script>
+  <script defer src="src/humans/registry.js"></script>
+  <script defer src="src/humans/ironman3d.js"></script>
   <script defer src="src/kaiju/wingHelper3d.js"></script>
   <script defer src="src/kaiju/godzilla3d.js"></script>
   <script defer src="src/kaiju/minusone3d.js"></script>
