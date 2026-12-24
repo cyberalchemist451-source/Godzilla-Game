@@ -418,20 +418,49 @@ window.Kaiju3D = window.Kaiju3D || {};
         torsoTwist = Math.max(-1.15, Math.min(1.15, delta));
       }
       const xf = makeXform(human, bodyPitch, bodyRoll);
-      const torsoHuman = torsoTwist ? { x: human.x, y: human.y, z: human.z, yaw: yaw + torsoTwist } : human;
-      const baseTorsoXf = makeXform(torsoHuman, bodyPitch, bodyRoll);
-      const torsoXf = landTorsoPitch > 0.001
-        ? (lx, ly, lz) => {
-          const dy = ly - pelvisY;
-          const cp = Math.cos(landTorsoPitch), sp = Math.sin(landTorsoPitch);
-          return baseTorsoXf(lx, pelvisY + dy * cp - lz * sp, dy * sp + lz * cp);
+      const clp = Math.cos(landTorsoPitch), slp = Math.sin(landTorsoPitch);
+      const ct = Math.cos(torsoTwist), st = Math.sin(torsoTwist);
+      const torsoXf = (lx, ly, lz) => {
+        const dy = ly - pelvisY;
+        const y1 = pelvisY + dy * clp - lz * slp;
+        const z1 = dy * slp + lz * clp;
+        const x2 = lx * ct + z1 * st;
+        const z2 = -lx * st + z1 * ct;
+        return xf(x2, y1, z2);
+      };
+      const rotDir = (vx, vy, vz, dy, dp, dr) => {
+        const cy = Math.cos(dy), sy = Math.sin(dy), cp = Math.cos(dp), sp = Math.sin(dp), cr = Math.cos(dr), sr = Math.sin(dr);
+        const x1 = vx * cr - vy * sr;
+        const y1 = vx * sr + vy * cr;
+        const y2 = y1 * cp - vz * sp;
+        const z2 = y1 * sp + vz * cp;
+        return { x: x1 * cy + z2 * sy, y: y2, z: -x1 * sy + z2 * cy };
+      };
+      const torsoWorldDir = (vx, vy, vz) => {
+        const vy1 = vy * clp - vz * slp;
+        const vz1 = vy * slp + vz * clp;
+        const vx2 = vx * ct + vz1 * st;
+        const vz2 = -vx * st + vz1 * ct;
+        return localDir(human, bodyPitch, bodyRoll, vx2, vy1, vz2);
+      };
+      const torsoOri = (dy = 0, dp = 0, dr = 0) => {
+        if (!dy && !dp && !dr && !torsoTwist && !landTorsoPitch) {
+          return { yaw, pitch: bodyPitch, roll: bodyRoll };
         }
-        : baseTorsoXf;
-      const torsoYaw = yaw + torsoTwist;
+        const rx = rotDir(1, 0, 0, dy, dp, dr);
+        const ry = rotDir(0, 1, 0, dy, dp, dr);
+        const rz = rotDir(0, 0, 1, dy, dp, dr);
+        return basisYXZ(
+          torsoWorldDir(rx.x, rx.y, rx.z),
+          torsoWorldDir(ry.x, ry.y, ry.z),
+          torsoWorldDir(rz.x, rz.y, rz.z)
+        );
+      };
       const bodyRightW = localDir(human, bodyPitch, bodyRoll, 1, 0, 0);
       const bodyFwdW = localDir(human, bodyPitch, bodyRoll, 0, 0, 1);
-      const torsoRightW = localDir(torsoHuman, torsoPitch, bodyRoll, 1, 0, 0);
-      const torsoFwdW = localDir(torsoHuman, torsoPitch, bodyRoll, 0, 0, 1);
+      const torsoRightW = torsoWorldDir(1, 0, 0);
+      const torsoFwdW = torsoWorldDir(0, 0, 1);
+      const oTorso = torsoOri();
 
       const stride = Math.sin(human.walkPhase) * 0.44 * human.walkIntensity * (pose.flying || pose.landPose ? 0.05 : 1);
       const punch = human.clawTimer > 0 ? (1 - human.clawTimer / (human.clawDuration || 0.24)) : 0;
@@ -522,63 +551,70 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // 2. Athletic V-Taper Mark III Pelvis, Filled Crimson-Titanium Midriff, Chevron Obliques & Pectoral Armor
-      drawHi(renderer, torsoXf(0, pelvisY + 0.01, 0.01), torsoYaw, torsoPitch, bodyRoll, 0.275, 0.148, 0.195, redDeep, 1, 0);
-      drawBox(renderer, torsoXf(0, pelvisY + 0.025, 0.098), torsoYaw, torsoPitch, bodyRoll, 0.124, 0.088, 0.042, gold, 1, 0);
+      drawHi(renderer, torsoXf(0, pelvisY + 0.01, 0.01), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.275, 0.148, 0.195, redDeep, 1, 0);
+      drawBox(renderer, torsoXf(0, pelvisY + 0.025, 0.098), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.124, 0.088, 0.042, gold, 1, 0);
       for (const side of [-1, 1]) {
-        drawHi(renderer, torsoXf(side * 0.122, pelvisY + 0.005, 0.02), torsoYaw, torsoPitch, bodyRoll, 0.092, 0.124, 0.128, gold, 1, 0);
+        drawHi(renderer, torsoXf(side * 0.122, pelvisY + 0.005, 0.02), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.092, 0.124, 0.128, gold, 1, 0);
       }
 
       // Full sculpted waist core (no pinched dark gap) + chevron golden abdominal segments
-      drawHi(renderer, torsoXf(0, pelvisY + 0.145, 0.005), torsoYaw, torsoPitch, bodyRoll, 0.295, 0.22, 0.195, redDeep, 1, 0);
+      drawHi(renderer, torsoXf(0, pelvisY + 0.145, 0.005), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.295, 0.22, 0.195, redDeep, 1, 0);
       for (const side of [-1, 1]) {
-        drawBox(renderer, torsoXf(side * 0.132, pelvisY + 0.145, 0.015), torsoYaw, torsoPitch, bodyRoll, 0.068, 0.16, 0.115, titanium, 1, 0);
+        drawBox(renderer, torsoXf(side * 0.132, pelvisY + 0.145, 0.015), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.068, 0.16, 0.115, titanium, 1, 0);
       }
       for (let i = 0; i < 4; i++) {
         const ay = pelvisY + 0.088 + i * 0.042;
         const w = 0.098 + i * 0.012;
         for (const side of [-1, 1]) {
+          const oAb = torsoOri(0, 0, -side * 0.24);
           drawBox(
             renderer,
             torsoXf(side * (0.064 + i * 0.004), ay, 0.084),
-            torsoYaw, torsoPitch, bodyRoll - side * 0.24,
+            oAb.yaw, oAb.pitch, oAb.roll,
             w, 0.032, 0.052, i % 2 === 0 ? gold : goldLit, 1, 0
           );
         }
-        drawBox(renderer, torsoXf(0, ay - 0.006, 0.094), torsoYaw, torsoPitch, bodyRoll, 0.058, 0.028, 0.044, red, 1, 0);
+        drawBox(renderer, torsoXf(0, ay - 0.006, 0.094), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.058, 0.028, 0.044, red, 1, 0);
       }
 
       // Sculpted Upper Chest & Shoulder Yoke + Titanium Clavicles
-      drawHi(renderer, torsoXf(0, torsoY + 0.025, 0.01), torsoYaw, torsoPitch, bodyRoll, 0.43, 0.34, 0.255, red, 1, 0);
+      drawHi(renderer, torsoXf(0, torsoY + 0.025, 0.01), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.43, 0.34, 0.255, red, 1, 0);
       for (const side of [-1, 1]) {
-        drawHi(renderer, torsoXf(side * 0.105, torsoY + 0.075, 0.088), torsoYaw, torsoPitch, bodyRoll - side * 0.14, 0.185, 0.145, 0.115, redLit, 1, 0);
-        drawBox(renderer, torsoXf(side * 0.102, torsoY + 0.175, 0.052), torsoYaw, torsoPitch - 0.28, bodyRoll - side * 0.22, 0.135, 0.048, 0.11, goldLit, 1, 0);
-        drawBox(renderer, torsoXf(side * 0.175, torsoY + 0.005, 0.055), torsoYaw, torsoPitch, bodyRoll - side * 0.12, 0.055, 0.175, 0.095, gold, 1, 0);
+        const oPec = torsoOri(0, 0, -side * 0.14);
+        const oClav = torsoOri(0, -0.28, -side * 0.22);
+        const oRib = torsoOri(0, 0, -side * 0.12);
+        drawHi(renderer, torsoXf(side * 0.105, torsoY + 0.075, 0.088), oPec.yaw, oPec.pitch, oPec.roll, 0.185, 0.145, 0.115, redLit, 1, 0);
+        drawBox(renderer, torsoXf(side * 0.102, torsoY + 0.175, 0.052), oClav.yaw, oClav.pitch, oClav.roll, 0.135, 0.048, 0.11, goldLit, 1, 0);
+        drawBox(renderer, torsoXf(side * 0.175, torsoY + 0.005, 0.055), oRib.yaw, oRib.pitch, oRib.roll, 0.055, 0.175, 0.095, gold, 1, 0);
       }
-      drawBox(renderer, torsoXf(0, torsoY - 0.11, 0.115), torsoYaw, torsoPitch, bodyRoll, 0.16, 0.06, 0.036, goldDeep, 1, 0);
+      drawBox(renderer, torsoXf(0, torsoY - 0.11, 0.115), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.16, 0.06, 0.036, goldDeep, 1, 0);
 
       // Detailed 2008 Mark III Circular Arc Reactor
       const reactor = torsoXf(0, torsoY + 0.048, 0.144);
       human.chestWorld = { x: reactor.x, y: reactor.y, z: reactor.z };
       const reactorBoost = charge * 1.65 + (human.activeChest ? 1.55 : 0) + (pose.flying ? 0.35 : 0);
-      drawCyl(renderer, reactor, torsoYaw, torsoPitch + Math.PI / 2, bodyRoll, 0.132, 0.026, 0.132, SILVER, 1, 0.18);
-      drawCyl(renderer, reactor, torsoYaw, torsoPitch + Math.PI / 2, bodyRoll, 0.105, 0.030, 0.105, titanium, 1, 0.12);
-      drawCyl(renderer, reactor, torsoYaw, torsoPitch + Math.PI / 2, bodyRoll, 0.092, 0.036, 0.092, CORE, 1, 0.65 + reactorBoost * 0.35);
+      const oReact = torsoOri(0, Math.PI / 2, 0);
+      drawCyl(renderer, reactor, oReact.yaw, oReact.pitch, oReact.roll, 0.132, 0.026, 0.132, SILVER, 1, 0.18);
+      drawCyl(renderer, reactor, oReact.yaw, oReact.pitch, oReact.roll, 0.105, 0.030, 0.105, titanium, 1, 0.12);
+      drawCyl(renderer, reactor, oReact.yaw, oReact.pitch, oReact.roll, 0.092, 0.036, 0.092, CORE, 1, 0.65 + reactorBoost * 0.35);
       drawGlow(renderer, reactor, 0.072, 0.072, 0.042, CORE, 1, 1.9 + reactorBoost);
 
       // 3. Articulated 2008 Mark III Back Assembly + 4 Deployable Flight Control Spoilers (Air-Brakes!)
-      drawHi(renderer, torsoXf(0, torsoY + 0.02, -0.115), torsoYaw, torsoPitch, bodyRoll, 0.34, 0.30, 0.12, redDeep, 1, 0);
-      drawBox(renderer, torsoXf(0, torsoY + 0.04, -0.155), torsoYaw, torsoPitch, bodyRoll, 0.12, 0.24, 0.045, titanium, 1, 0);
+      drawHi(renderer, torsoXf(0, torsoY + 0.02, -0.115), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.34, 0.30, 0.12, redDeep, 1, 0);
+      drawBox(renderer, torsoXf(0, torsoY + 0.04, -0.155), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.12, 0.24, 0.045, titanium, 1, 0);
       for (const side of [-1, 1]) {
         const diffBank = Math.max(0, side * bodyRoll * 0.9);
         const flap = Math.min(1.05, pose.flapOpen + diffBank);
         const fUp = torsoXf(side * 0.11, torsoY + 0.12 + flap * 0.045, -0.148 - flap * 0.065);
-        drawBox(renderer, torsoXf(side * 0.105, torsoY + 0.10, -0.145), torsoYaw, torsoPitch, bodyRoll, 0.08, 0.11, 0.03, titanium, 1, 0.06);
+        drawBox(renderer, torsoXf(side * 0.105, torsoY + 0.10, -0.145), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.08, 0.11, 0.03, titanium, 1, 0.06);
         if (flap > 0.18) {
           drawGlow(renderer, torsoXf(side * 0.105, torsoY + 0.10, -0.158), 0.024, 0.038, 0.024, CORE, 0.65 * flap, 1.2 * flap);
         }
-        drawBox(renderer, fUp, torsoYaw - side * (0.14 + flap * 0.22), torsoPitch - (0.18 + flap * 0.72), bodyRoll - side * 0.15, 0.135, 0.175, 0.022, red, 1, 0);
+        const oFlapUp = torsoOri(-side * (0.14 + flap * 0.22), -(0.18 + flap * 0.72), -side * 0.15);
+        drawBox(renderer, fUp, oFlapUp.yaw, oFlapUp.pitch, oFlapUp.roll, 0.135, 0.175, 0.022, red, 1, 0);
         const fLow = torsoXf(side * 0.092, torsoY - 0.06 + flap * 0.025, -0.142 - flap * 0.048);
-        drawBox(renderer, fLow, torsoYaw - side * (0.10 + flap * 0.18), torsoPitch - (0.14 + flap * 0.62), bodyRoll - side * 0.12, 0.105, 0.135, 0.020, goldDeep, 1, 0);
+        const oFlapLow = torsoOri(-side * (0.10 + flap * 0.18), -(0.14 + flap * 0.62), -side * 0.12);
+        drawBox(renderer, fLow, oFlapLow.yaw, oFlapLow.pitch, oFlapLow.roll, 0.105, 0.135, 0.020, goldDeep, 1, 0);
       }
 
       // 4. Hinged Crimson Shoulder Pauldrons & Articulated Arms (Flush Segments)
@@ -641,9 +677,11 @@ window.Kaiju3D = window.Kaiju3D || {};
         // Articulated shoulder pauldron sits cleanly over upper humerus without floating
         const shRaise = Math.max(0, Math.min(0.65, armPitch * 0.32));
         const shLocal = { x: side * 0.236, y: torsoY + 0.115, z: 0.006 };
-        drawHi(renderer, torsoXf(side * 0.168, torsoY + 0.115, 0.008), torsoYaw, torsoPitch, bodyRoll, 0.11, 0.10, 0.12, titanium, 1, 0);
-        drawHi(renderer, torsoXf(shLocal.x, shLocal.y + 0.022, shLocal.z), torsoYaw, torsoPitch + shRaise, bodyRoll - side * (0.12 + shRaise * 0.5), 0.175, 0.155, 0.175, red, 1, 0);
-        drawHi(renderer, torsoXf(side * 0.244, shLocal.y + 0.056, shLocal.z + 0.012), torsoYaw, torsoPitch + shRaise, bodyRoll - side * (0.25 + shRaise * 0.6), 0.128, 0.056, 0.134, goldLit, 1, 0);
+        const oPauldron = torsoOri(0, shRaise, -side * (0.12 + shRaise * 0.5));
+        const oPTrim = torsoOri(0, shRaise, -side * (0.25 + shRaise * 0.6));
+        drawHi(renderer, torsoXf(side * 0.168, torsoY + 0.115, 0.008), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.11, 0.10, 0.12, titanium, 1, 0);
+        drawHi(renderer, torsoXf(shLocal.x, shLocal.y + 0.022, shLocal.z), oPauldron.yaw, oPauldron.pitch, oPauldron.roll, 0.175, 0.155, 0.175, red, 1, 0);
+        drawHi(renderer, torsoXf(side * 0.244, shLocal.y + 0.056, shLocal.z + 0.012), oPTrim.yaw, oPTrim.pitch, oPTrim.roll, 0.128, 0.056, 0.134, goldLit, 1, 0);
 
         const shoulder = { x: shLocal.x, y: shLocal.y - 0.01, z: shLocal.z };
         const elbow = limbStep(shoulder, armPitch, armSpread, 0.30);
@@ -655,14 +693,14 @@ window.Kaiju3D = window.Kaiju3D || {};
         const wrW = torsoXf(wrist.x, wrist.y, wrist.z);
         const palmW = torsoXf(palm.x, palm.y, palm.z);
 
-        drawSph(renderer, shW, torsoYaw, torsoPitch, bodyRoll, 0.115, 0.11, 0.115, titanium, 1, 0);
+        drawSph(renderer, shW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.115, 0.11, 0.115, titanium, 1, 0);
         drawBoneSeg(renderer, shW, elW, 0.108, 0.104, gold, 1, 0);
         drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, 0.028, 0, 0, 0.078, 0.20, 0.046, goldLit, 'hi');
-        drawSph(renderer, elW, torsoYaw, torsoPitch, bodyRoll, 0.102, 0.095, 0.102, titanium, 1, 0);
+        drawSph(renderer, elW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.102, 0.095, 0.102, titanium, 1, 0);
         drawBoneSeg(renderer, elW, wrW, 0.116, 0.110, red, 1, 0);
         drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.030, 0, 0, 0.080, 0.20, 0.048, redLit, 'hi');
         drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0, side * 0.042, 0, 0.024, 0.18, 0.056, goldDeep, 'box');
-        drawSph(renderer, wrW, torsoYaw, torsoPitch, bodyRoll, 0.104, 0.090, 0.104, goldDeep, 1, 0);
+        drawSph(renderer, wrW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.104, 0.090, 0.104, goldDeep, 1, 0);
 
         const pOrient = drawBoneSeg(renderer, wrW, palmW, 0.095, 0.070, red, 1, 0);
         drawBox(renderer, palmW, pOrient.yaw, pOrient.pitch, 0, 0.088, 0.075, 0.052, redLit, 1, 0);
@@ -684,33 +722,40 @@ window.Kaiju3D = window.Kaiju3D || {};
       human.palmWorld = palms.map((p) => ({ side: p.side, x: p.world.x, y: p.world.y, z: p.world.z }));
 
       // 5. Unified 2008 Mark III Helmet Dome, Chamfered Gold Faceplate & Squint Eyes (No Crown Bump)
-      const headLookPitch = pose.landPose
-        ? torsoPitch - 0.92 * pose.landAmt
-        : (human.roarTimer > 0 ? torsoPitch - 0.16 : torsoPitch * 0.86);
+      const headPitchDelta = pose.landPose
+        ? -0.92 * pose.landAmt
+        : (human.roarTimer > 0 ? -0.16 : -torsoPitch * 0.14);
+      const oHead = torsoOri(0, headPitchDelta, 0);
+      const oHeadDome = torsoOri(0, headPitchDelta - 0.05, 0);
+      const oHeadRidge = torsoOri(0, headPitchDelta - 0.08, 0);
+      const oHeadBrow = torsoOri(0, headPitchDelta + 0.22, 0);
+      const oEar = torsoOri(0, headPitchDelta, Math.PI / 2);
       const headY = torsoY + 0.362 + (human.roarTimer > 0 ? 0.025 : 0);
-      drawCyl(renderer, torsoXf(0, torsoY + 0.23, 0.00), torsoYaw, torsoPitch, bodyRoll, 0.105, 0.085, 0.105, titanium, 1, 0);
-      drawHi(renderer, torsoXf(0, torsoY + 0.265, 0.00), torsoYaw, torsoPitch, bodyRoll, 0.135, 0.055, 0.135, goldDeep, 1, 0);
+      drawCyl(renderer, torsoXf(0, torsoY + 0.23, 0.00), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.105, 0.085, 0.105, titanium, 1, 0);
+      drawHi(renderer, torsoXf(0, torsoY + 0.265, 0.00), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.135, 0.055, 0.135, goldDeep, 1, 0);
 
       // Single streamlined crimson dome + subtle flush crown ridge + rotary ear discs
-      drawHi(renderer, torsoXf(0, headY + 0.015, -0.020), torsoYaw, headLookPitch - 0.05, bodyRoll, 0.190, 0.222, 0.214, red, 1, 0);
-      drawHi(renderer, torsoXf(0, headY + 0.082, -0.028), torsoYaw, headLookPitch - 0.08, bodyRoll, 0.092, 0.036, 0.145, redDeep, 1, 0);
+      drawHi(renderer, torsoXf(0, headY + 0.015, -0.020), oHeadDome.yaw, oHeadDome.pitch, oHeadDome.roll, 0.190, 0.222, 0.214, red, 1, 0);
+      drawHi(renderer, torsoXf(0, headY + 0.082, -0.028), oHeadRidge.yaw, oHeadRidge.pitch, oHeadRidge.roll, 0.092, 0.036, 0.145, redDeep, 1, 0);
       for (const side of [-1, 1]) {
-        drawHi(renderer, torsoXf(side * 0.072, headY + 0.00, 0.015), torsoYaw, headLookPitch, bodyRoll, 0.068, 0.145, 0.105, red, 1, 0);
-        drawCyl(renderer, torsoXf(side * 0.096, headY + 0.008, 0.0), torsoYaw, headLookPitch, bodyRoll + Math.PI / 2, 0.052, 0.026, 0.052, goldDeep, 1, 0);
-        drawCyl(renderer, torsoXf(side * 0.102, headY + 0.008, 0.0), torsoYaw, headLookPitch, bodyRoll + Math.PI / 2, 0.032, 0.016, 0.032, SILVER, 1, 0.08);
+        drawHi(renderer, torsoXf(side * 0.072, headY + 0.00, 0.015), oHead.yaw, oHead.pitch, oHead.roll, 0.068, 0.145, 0.105, red, 1, 0);
+        drawCyl(renderer, torsoXf(side * 0.096, headY + 0.008, 0.0), oEar.yaw, oEar.pitch, oEar.roll, 0.052, 0.026, 0.052, goldDeep, 1, 0);
+        drawCyl(renderer, torsoXf(side * 0.102, headY + 0.008, 0.0), oEar.yaw, oEar.pitch, oEar.roll, 0.032, 0.016, 0.032, SILVER, 1, 0.08);
       }
 
       // Flush Mark III metallic-gold faceplate + recessed upper forehead crest + fierce angled eyes
-      drawHi(renderer, torsoXf(0, headY + 0.008, 0.058), torsoYaw, headLookPitch, bodyRoll, 0.126, 0.160, 0.082, face, 1, 0);
-      drawBox(renderer, torsoXf(0, headY + 0.068, 0.078), torsoYaw, headLookPitch + 0.22, bodyRoll, 0.086, 0.032, 0.034, goldLit, 1, 0);
+      drawHi(renderer, torsoXf(0, headY + 0.008, 0.058), oHead.yaw, oHead.pitch, oHead.roll, 0.126, 0.160, 0.082, face, 1, 0);
+      drawBox(renderer, torsoXf(0, headY + 0.068, 0.078), oHeadBrow.yaw, oHeadBrow.pitch, oHeadBrow.roll, 0.086, 0.032, 0.034, goldLit, 1, 0);
       for (const side of [-1, 1]) {
-        drawBox(renderer, torsoXf(side * 0.050, headY - 0.006, 0.072), torsoYaw, headLookPitch, bodyRoll - side * 0.14, 0.026, 0.095, 0.042, gold, 1, 0);
-        drawBox(renderer, torsoXf(side * 0.031, headY + 0.028, 0.096), torsoYaw, headLookPitch, bodyRoll - side * 0.18, 0.044, 0.011, 0.014, EYE, 1, 2.6);
+        const oCheek = torsoOri(0, headPitchDelta, -side * 0.14);
+        const oEye = torsoOri(0, headPitchDelta, -side * 0.18);
+        drawBox(renderer, torsoXf(side * 0.050, headY - 0.006, 0.072), oCheek.yaw, oCheek.pitch, oCheek.roll, 0.026, 0.095, 0.042, gold, 1, 0);
+        drawBox(renderer, torsoXf(side * 0.031, headY + 0.028, 0.096), oEye.yaw, oEye.pitch, oEye.roll, 0.044, 0.011, 0.014, EYE, 1, 2.6);
       }
       // Mouth vent & Mark III red lower chin guard
-      drawBox(renderer, torsoXf(0, headY - 0.036, 0.096), torsoYaw, headLookPitch, bodyRoll, 0.036, 0.008, 0.014, DARK, 1, 0);
-      drawHi(renderer, torsoXf(0, headY - 0.060, 0.072), torsoYaw, headLookPitch, bodyRoll, 0.096, 0.050, 0.072, goldDeep, 1, 0);
-      drawBox(renderer, torsoXf(0, headY - 0.074, 0.078), torsoYaw, headLookPitch, bodyRoll, 0.068, 0.024, 0.046, red, 1, 0);
+      drawBox(renderer, torsoXf(0, headY - 0.036, 0.096), oHead.yaw, oHead.pitch, oHead.roll, 0.036, 0.008, 0.014, DARK, 1, 0);
+      drawHi(renderer, torsoXf(0, headY - 0.060, 0.072), oHead.yaw, oHead.pitch, oHead.roll, 0.096, 0.050, 0.072, goldDeep, 1, 0);
+      drawBox(renderer, torsoXf(0, headY - 0.074, 0.078), oHead.yaw, oHead.pitch, oHead.roll, 0.068, 0.024, 0.046, red, 1, 0);
 
       // 6. Boot & Palm Afterburner / Stabilizer Plumes + Palm Repulsor Laser
       const thrusting = pose.flying || pose.slamDive;

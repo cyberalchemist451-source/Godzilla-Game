@@ -697,7 +697,7 @@ window.Kaiju3D.HumanRegistry = (function () {
           targetPitch = 0.04 + this.walkIntensity * 0.04 + (this.sprintIntensity || 0) * 0.07;
           targetRoll = MathUtil.clamp((turn || 0) * 0.09, -0.12, 0.12);
         }
-        if (this.activeChest) targetPitch *= 0.25;
+        if (this.activeChest || this.activeBeam || this.fireArmTimer > 0) targetPitch *= 0.24;
         this.visualPitch = MathUtil.lerp(this.visualPitch, targetPitch, Math.min(1, dt * 9));
         this.visualRoll = MathUtil.lerp(this.visualRoll, targetRoll, Math.min(1, dt * 8.5));
 
