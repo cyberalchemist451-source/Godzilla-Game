@@ -577,6 +577,11 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + (this.def.stats.hpRegen ?? 3) * dt);
 
       const turn = MathUtil.clamp(input.turn || 0, -1, 1);
+      const rawStrafe = MathUtil.clamp(input.strafe || 0, -1, 1);
+      const strafeSteer = this.isFlying
+        ? -rawStrafe * ((this.activeBeam || this.activeChest) ? 0.25 : 0.72)
+        : 0;
+      const effectiveTurn = MathUtil.clamp(turn + strafeSteer, -1, 1);
       if (input.faceAim && world && world.aim) {
         const dx = world.aim.x - this.x;
         const dz = world.aim.z - this.z;
@@ -585,13 +590,13 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.yaw = MathUtil.turnTowards(this.yaw, aimYaw, (this.def.stats.turnSpeed ?? 2.6) * 2.8 * dt, 16, dt);
           this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw));
         }
-      } else if (Math.abs(turn) > 0.04) {
-        this.yaw += turn * (this.def.stats.turnSpeed ?? 2.6) * dt;
+      } else if (Math.abs(effectiveTurn) > 0.04) {
+        this.yaw += effectiveTurn * (this.def.stats.turnSpeed ?? 2.6) * dt;
         this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw));
       }
 
       let forward = MathUtil.clamp(input.forward || 0, -1, 1);
-      let strafe = MathUtil.clamp(input.strafe || 0, -1, 1);
+      let strafe = rawStrafe;
       const rawMag = Math.hypot(forward, strafe);
       const moving = rawMag > 0.08;
       const wantsSprint = moving && Boolean(input.sprint);
@@ -784,11 +789,11 @@ window.Kaiju3D.HumanRegistry = (function () {
             targetPitch = cruise;
           }
           const lateralVel = this.vx * Math.cos(this.yaw) - this.vz * Math.sin(this.yaw);
-          const turnBank = (turn || 0) * (0.28 + flySpeed * 0.34);
-          targetRoll = MathUtil.clamp(lateralVel * 0.018 + turnBank, -0.44, 0.44);
+          const turnBank = -effectiveTurn * (0.28 + flySpeed * 0.34);
+          targetRoll = MathUtil.clamp(-lateralVel * 0.018 + turnBank, -0.48, 0.48);
         } else if (this.walkIntensity > 0.06) {
           targetPitch = 0.04 + this.walkIntensity * 0.04 + (this.sprintIntensity || 0) * 0.07;
-          targetRoll = MathUtil.clamp((turn || 0) * 0.09, -0.12, 0.12);
+          targetRoll = MathUtil.clamp(-(turn || 0) * 0.09, -0.12, 0.12);
         }
         if (this.activeChest || this.activeBeam || this.fireArmTimer > 0) targetPitch *= 0.24;
         else if (this.clawTimer > 0) targetPitch *= 0.28;

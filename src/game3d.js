@@ -342,7 +342,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (isHuman) {
       moveRows.push(['W / S', 'Move', 'Walk forward or step backward.']);
       moveRows.push(['A / D', 'Turn', 'Turn character heading left or right.']);
-      moveRows.push(['Q / E', 'Strafe', 'Sidestep left or right cleanly.']);
+      moveRows.push(['Q / E', 'Strafe', 'Sidestep on the ground; bank and steer while flying.']);
       moveRows.push(['Shift', 'Sprint / Boost', 'Hold while moving or flying to boost speed.']);
       moveRows.push(['Space', 'Jump / Fly', 'Tap to jump; double-tap to fly and hold to climb.']);
       moveRows.push(['X', 'Descend / Land', 'Hold while airborne to drop altitude and land.']);
