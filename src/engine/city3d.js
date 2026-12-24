@@ -435,6 +435,53 @@ window.Kaiju3D.City = (function () {
       return { min, max };
     }
 
+    isDestroyedArea(x, z, pad = 36, vfx = this._lastVfx) {
+      // 1. Collapsed building rubble blocks & adjacent lane perimeter
+      const reach = pad + 110;
+      const c0 = MathUtil.clamp(Math.floor((x - reach) / this.cellSize), 0, this.gridCols - 1);
+      const c1 = MathUtil.clamp(Math.floor((x + reach) / this.cellSize), 0, this.gridCols - 1);
+      const r0 = MathUtil.clamp(Math.floor((z - reach) / this.cellSize), 0, this.gridRows - 1);
+      const r1 = MathUtil.clamp(Math.floor((z + reach) / this.cellSize), 0, this.gridRows - 1);
+      for (let row = r0; row <= r1; row++) {
+        for (let col = c0; col <= c1; col++) {
+          const list = this.rubbleGrid[row * this.gridCols + col];
+          for (let i = 0; i < list.length; i++) {
+            const rb = list[i];
+            if (Math.abs(x - rb.cx) <= rb.w * 0.5 + pad && Math.abs(z - rb.cz) <= rb.d * 0.5 + pad) {
+              return true;
+            }
+          }
+        }
+      }
+
+      // 2. Explosion scorches / craters & toxic pools
+      if (vfx) {
+        const decals = vfx.decals;
+        if (decals) {
+          for (let i = 0; i < decals.length; i++) {
+            const d = decals[i];
+            if (!d.active || d.radius < 3.5) continue;
+            const rLim = d.radius + 10;
+            const dx = x - d.x;
+            const dz = z - d.z;
+            if (dx * dx + dz * dz <= rLim * rLim) return true;
+          }
+        }
+        const pools = vfx.poisonPools;
+        if (pools) {
+          for (let i = 0; i < pools.length; i++) {
+            const p = pools[i];
+            if (!p.active) continue;
+            const rLim = p.radius + 8;
+            const dx = x - p.x;
+            const dz = z - p.z;
+            if (dx * dx + dz * dz <= rLim * rLim) return true;
+          }
+        }
+      }
+      return false;
+    }
+
     _trafficSpotClear(roadId, lane, x, z) {
       for (let i = 0; i < this.cars.length; i++) {
         const car = this.cars[i];
@@ -469,7 +516,7 @@ window.Kaiju3D.City = (function () {
             const x = road.dir === 'v' ? road.x + road.w * (lane === 0 ? 0.32 : 0.68) : along;
             const z = road.dir === 'v' ? along : road.z + road.d * (lane === 0 ? 0.32 : 0.68);
             const yaw = road.dir === 'v' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
-            if (Math.hypot(x - focusX, z - focusZ) > spawnR || !this._trafficSpotClear(i, lane, x, z)) {
+            if (Math.hypot(x - focusX, z - focusZ) > spawnR || !this._trafficSpotClear(i, lane, x, z) || this.isDestroyedArea(x, z, 36)) {
               count++;
               continue;
             }
@@ -529,6 +576,7 @@ window.Kaiju3D.City = (function () {
         const dx = mem.x - focusX;
         const dz = mem.z - focusZ;
         if (dx * dx + dz * dz > spawnSq) continue;
+        if (this.isDestroyedArea(mem.x, mem.z, 36)) continue;
         this._addCar(mem.x, mem.z, mem.yaw, mem.roadId, mem.lane, mem.dir, mem.speed, mem.hue, false, id);
         this.cars[this.cars.length - 1].hp = mem.hp;
         liveIds[id] = true;
@@ -562,7 +610,8 @@ window.Kaiju3D.City = (function () {
         maxHp: 40,
         alive: true,
         smokeTimer: 0,
-        hitFlash: 0
+        hitFlash: 0,
+        avoidCooldown: 0
       });
     }
 
@@ -1835,10 +1884,12 @@ window.Kaiju3D.City = (function () {
       const lanes = this.carLanes || [];
       const focusX = this._viewFocusX || 0;
       const focusZ = this._viewFocusZ || 0;
+      let lanesDirty = false;
       for (let i = 0; i < this.cars.length; i++) {
         const car = this.cars[i];
         if (!car.alive) continue;
         if (car.hitFlash > 0) car.hitFlash = Math.max(0, car.hitFlash - dt);
+        if (car.avoidCooldown > 0) car.avoidCooldown = Math.max(0, car.avoidCooldown - dt);
         if (car.parked) {
           const nearParked = Math.abs(car.x - focusX) < 240 && Math.abs(car.z - focusZ) < 240;
           if (nearParked && car.hp < car.maxHp * 0.55 && vfx) {
@@ -1882,6 +1933,37 @@ window.Kaiju3D.City = (function () {
             break;
           }
         }
+
+        // Look ahead for destroyed buildings, rubble, and blast craters; U-turn away if clear or stop before entering
+        if (this.rubble.length > 0 || (vfx && ((vfx.decals && vfx.decals.length > 0) || (vfx.poisonPools && vfx.poisonPools.length > 0)))) {
+          const fx = Math.sin(car.yaw);
+          const fz = Math.cos(car.yaw);
+          const inHazardNow = this.isDestroyedArea(car.x, car.z, 32, vfx);
+          const hazardAhead =
+            this.isDestroyedArea(car.x + fx * 14, car.z + fz * 14, 36, vfx) ||
+            this.isDestroyedArea(car.x + fx * 28, car.z + fz * 28, 36, vfx);
+          if (hazardAhead && !inHazardNow) {
+            const newLane = 1 - car.lane;
+            const oppX = road.dir === 'v' ? road.x + road.w * (newLane === 0 ? 0.32 : 0.68) : car.x;
+            const oppZ = road.dir === 'v' ? car.z : road.z + road.d * (newLane === 0 ? 0.32 : 0.68);
+            const backClear = !this.isDestroyedArea(oppX - fx * 22, oppZ - fz * 22, 34, vfx);
+            if (car.avoidCooldown <= 0 && backClear && this._trafficSpotClear(car.roadId, newLane, oppX, oppZ)) {
+              car.lane = newLane;
+              car.dir = -car.dir;
+              car.yaw = road.dir === 'v'
+                ? (car.dir > 0 ? 0 : Math.PI)
+                : (car.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+              car.x = oppX;
+              car.z = oppZ;
+              car.speed = Math.max(car.speed, 11.4);
+              car.avoidCooldown = 2.0;
+              lanesDirty = true;
+            } else {
+              blocked = true;
+            }
+          }
+        }
+
         if (!blocked) {
           const step = car.speed * dt;
           car.x += Math.sin(car.yaw) * step;
@@ -1891,18 +1973,32 @@ window.Kaiju3D.City = (function () {
         if (road.dir === 'v') {
           const z0 = bounds ? bounds.min : 18;
           const z1 = bounds ? bounds.max : Math.min(road.d, landDepth - 12);
-          if (car.z > z1) car.z = z0;
-          if (car.z < z0) car.z = z1;
+          if (car.z > z1) {
+            if (!this.isDestroyedArea(car.x, z0, 36, vfx)) car.z = z0;
+            else car.z = z1;
+          }
+          if (car.z < z0) {
+            if (!this.isDestroyedArea(car.x, z1, 36, vfx)) car.z = z1;
+            else car.z = z0;
+          }
           if (Math.hypot(car.x - focusX, car.z - focusZ) > (this._carSpawnRadius || 800) + 40) {
-            car.z = MathUtil.clamp(focusZ, z0, z1);
+            const clampedZ = MathUtil.clamp(focusZ, z0, z1);
+            if (!this.isDestroyedArea(car.x, clampedZ, 36, vfx)) car.z = clampedZ;
           }
         } else {
           const x0 = bounds ? bounds.min : 18;
           const x1 = bounds ? bounds.max : this.width - 18;
-          if (car.x > x1) car.x = x0;
-          if (car.x < x0) car.x = x1;
+          if (car.x > x1) {
+            if (!this.isDestroyedArea(x0, car.z, 36, vfx)) car.x = x0;
+            else car.x = x1;
+          }
+          if (car.x < x0) {
+            if (!this.isDestroyedArea(x1, car.z, 36, vfx)) car.x = x1;
+            else car.x = x0;
+          }
           if (Math.hypot(car.x - focusX, car.z - focusZ) > (this._carSpawnRadius || 800) + 40) {
-            car.x = MathUtil.clamp(focusX, x0, x1);
+            const clampedX = MathUtil.clamp(focusX, x0, x1);
+            if (!this.isDestroyedArea(clampedX, car.z, 36, vfx)) car.x = clampedX;
           }
         }
         const nearView = Math.abs(car.x - focusX) < 240 && Math.abs(car.z - focusZ) < 240;
@@ -1931,9 +2027,11 @@ window.Kaiju3D.City = (function () {
           }
         }
       }
+      if (lanesDirty) this._rebuildCarLanes();
     }
 
     update(dt, vfx, focusX, focusZ, cullRadius) {
+      this._lastVfx = vfx || null;
       this._streamCars(
         focusX ?? this._viewFocusX ?? 2805,
         focusZ ?? this._viewFocusZ ?? 2541,
