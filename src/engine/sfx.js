@@ -2670,6 +2670,10 @@ window.Kaiju3D.SFX = (function () {
       if (this.muted) return;
       try {
         if (typeof speechSynthesis !== 'undefined') {
+          if (this._staneSpeechTimer) {
+            clearTimeout(this._staneSpeechTimer);
+            this._staneSpeechTimer = null;
+          }
           speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(line);
           utter.rate = 0.92;
@@ -2694,6 +2698,110 @@ window.Kaiju3D.SFX = (function () {
         osc.connect(gain); gain.connect(out);
         osc.start(now + offset); osc.stop(now + offset + 0.075);
       }
+    }
+
+    _pickStaneVoice() {
+      if (typeof speechSynthesis === 'undefined' || typeof speechSynthesis.getVoices !== 'function') return null;
+      const voices = speechSynthesis.getVoices() || [];
+      if (!voices.length) return null;
+      const en = voices.filter((v) => /^en/i.test(v.lang || ''));
+      const pool = en.length ? en : voices;
+      return pool.find((v) => /\b(david|mark|george|daniel|guy|arthur|james|ryan|richard|christopher|eric)\b/i.test(v.name || ''))
+        || pool.find((v) => /male/i.test(v.name || ''))
+        || pool[0];
+    }
+
+    /**
+     * Angry Obadiah Stane (Jeff Bridges) rant with immediate interruption & restart
+     * so rapid R-key taps cleanly reset to the opening "Tony..." syllable.
+     */
+    playIronMongerLine(line = 'Tony Stark built this in a cave! With a box of scraps!') {
+      if (this.muted) return;
+      try {
+        if (typeof speechSynthesis !== 'undefined') {
+          if (this._staneSpeechTimer) {
+            clearTimeout(this._staneSpeechTimer);
+            this._staneSpeechTimer = null;
+          }
+          const seq = (this._staneSpeakSeq = (this._staneSpeakSeq || 0) + 1);
+          const wasBusy = speechSynthesis.speaking || speechSynthesis.pending;
+          speechSynthesis.cancel();
+          const speakNow = () => {
+            if (seq !== this._staneSpeakSeq) return;
+            const utter = new SpeechSynthesisUtterance(line);
+            const voice = this._pickStaneVoice();
+            if (voice) utter.voice = voice;
+            // Deep, rough baritone pitch + snapped angry cadence
+            utter.pitch = 0.52;
+            utter.rate = 1.12;
+            utter.volume = 1.0;
+            speechSynthesis.speak(utter);
+          };
+          if (wasBusy) {
+            // Brief yield prevents Chromium SAPI5 from swallowing speak() right after cancel()
+            this._staneSpeechTimer = setTimeout(speakNow, 22);
+          } else {
+            speakNow();
+          }
+        }
+      } catch (_) {}
+
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Interrupt any previous suit-comms bark immediately so rapid taps cut cleanly ("tony-tony-tony")
+      if (this._staneBark) {
+        try { this._staneBark.g.gain.setTargetAtTime(0, now, 0.004); } catch (_) {}
+        try { this._staneBark.osc.stop(now + 0.018); } catch (_) {}
+        try { this._staneBark.sub.stop(now + 0.018); } catch (_) {}
+        this._staneBark = null;
+      }
+
+      // Heavy helmet comms squawk + gravelly low-baritone bark impulse
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(0.085, now + 0.008);
+      g.gain.linearRampToValueAtTime(0.036, now + 0.065);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.145);
+      g.connect(out);
+
+      const sub = ctx.createOscillator();
+      sub.type = 'sawtooth';
+      sub.frequency.setValueAtTime(108, now);
+      sub.frequency.exponentialRampToValueAtTime(76, now + 0.12);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(520, now);
+      const subG = ctx.createGain();
+      subG.gain.value = 0.45;
+      sub.connect(lp); lp.connect(subG); subG.connect(g);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.09);
+      const oG = ctx.createGain();
+      oG.gain.value = 0.35;
+      osc.connect(oG); oG.connect(g);
+
+      if (this.noiseBuffer) {
+        const nz = ctx.createBufferSource();
+        nz.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.value = 960; bp.Q.value = 1.4;
+        const nG = ctx.createGain();
+        nG.gain.setValueAtTime(0, now);
+        nG.gain.linearRampToValueAtTime(0.035, now + 0.003);
+        nG.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+        nz.connect(bp); bp.connect(nG); nG.connect(out);
+        nz.start(now, Math.random() * 0.5, 0.04);
+      }
+
+      sub.start(now); osc.start(now);
+      sub.stop(now + 0.16); osc.stop(now + 0.16);
+      this._staneBark = { g, osc, sub };
     }
 
     playJump() {

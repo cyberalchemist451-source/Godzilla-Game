@@ -113,8 +113,11 @@ window.Kaiju3D = window.Kaiju3D || {};
     };
   }
 
-  function drawLaserBeam(renderer, origin, dirX, dirY, dirZ, length, radius, power, time = 0) {
+  function drawLaserBeam(renderer, origin, dirX, dirY, dirZ, length, radius, power, time = 0, palette = null) {
     if (power <= 0.04 || length <= 0.04) return;
+    const cCore = (palette && palette.core) || LASER_CORE;
+    const cMid = (palette && palette.mid) || LASER_MID;
+    const cGlow = (palette && palette.glow) || LASER_GLOW;
     const b = beamBasis(dirX, dirY, dirZ);
     const tNow = time || 0;
     const shimmer = 1 + 0.09 * Math.sin(tNow * 48) + 0.04 * Math.cos(tNow * 77);
@@ -131,19 +134,19 @@ window.Kaiju3D = window.Kaiju3D || {};
       origin.y + b.dirY * (0.05 + coreLen * 0.5),
       origin.z + b.dirZ * (0.05 + coreLen * 0.5),
       b.yaw, b.pitch, 0, core * 0.90, coreLen, core * 0.90,
-      LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 1.0, 1.0
+      cCore[0], cCore[1], cCore[2], 1.0, 1.0
     );
-    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, outer, length, outer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], Math.min(0.92, 0.64 + power * 0.18), 3.6);
-    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, mid, length, mid, LASER_MID[0], LASER_MID[1], LASER_MID[2], Math.min(1.0, 0.92 + power * 0.08), 3.9);
-    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, core, length, core, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 1.0, 4.2);
+    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, outer, length, outer, cGlow[0], cGlow[1], cGlow[2], Math.min(0.92, 0.64 + power * 0.18), 3.6);
+    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, mid, length, mid, cMid[0], cMid[1], cMid[2], Math.min(1.0, 0.92 + power * 0.08), 3.9);
+    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, core, length, core, cCore[0], cCore[1], cCore[2], 1.0, 4.2);
 
     // Muzzle flash disc + warm yellow-orange optical flare right off the palm
     renderer.pushGlowCylinder(
       origin.x + b.dirX * 0.05, origin.y + b.dirY * 0.05, origin.z + b.dirZ * 0.05,
-      b.yaw, b.pitch, 0, core * 3.4, 0.024, core * 3.4, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.92, 4.0
+      b.yaw, b.pitch, 0, core * 3.4, 0.024, core * 3.4, cMid[0], cMid[1], cMid[2], 0.92, 4.0
     );
-    drawGlow(renderer, origin, core * 2.5 * shimmer, core * 2.5 * shimmer, core * 2.5 * shimmer, LASER_CORE, 1.0, 3.0 + power * 0.5);
-    renderer.pushGlowSphere(origin.x, origin.y, origin.z, 0.32 * shimmer, 0.032, 0.032, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.88, 2.8);
+    drawGlow(renderer, origin, core * 2.5 * shimmer, core * 2.5 * shimmer, core * 2.5 * shimmer, cCore, 1.0, 3.0 + power * 0.5);
+    renderer.pushGlowSphere(origin.x, origin.y, origin.z, 0.32 * shimmer, 0.032, 0.032, cMid[0], cMid[1], cMid[2], 0.88, 2.8);
 
     // 3 rapid yellow-orange plasma concussion shockwave rings zooming down the beam
     for (let k = 0; k < 3; k++) {
@@ -152,18 +155,21 @@ window.Kaiju3D = window.Kaiju3D || {};
       const rw = core * (2.65 - ph * 0.85);
       renderer.pushGlowCylinder(
         origin.x + b.dirX * d, origin.y + b.dirY * d, origin.z + b.dirZ * d,
-        b.yaw, b.pitch, 0, rw, 0.024, rw, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.84 * (1 - ph * 0.35), 3.9
+        b.yaw, b.pitch, 0, rw, 0.024, rw, cMid[0], cMid[1], cMid[2], 0.84 * (1 - ph * 0.35), 3.9
       );
     }
 
     // Impact orange-gold plasma starburst & shock disc
     const endP = { x: origin.x + b.dirX * length, y: origin.y + b.dirY * length, z: origin.z + b.dirZ * length };
-    renderer.pushGlowCylinder(endP.x, endP.y, endP.z, b.yaw, b.pitch, 0, core * 3.6 * shimmer, 0.028, core * 3.6 * shimmer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.88, 3.8);
-    drawGlow(renderer, endP, core * 2.6 * shimmer, core * 2.6 * shimmer, core * 2.6 * shimmer, LASER_CORE, 0.98, 3.0 + power * 0.4);
+    renderer.pushGlowCylinder(endP.x, endP.y, endP.z, b.yaw, b.pitch, 0, core * 3.6 * shimmer, 0.028, core * 3.6 * shimmer, cGlow[0], cGlow[1], cGlow[2], 0.88, 3.8);
+    drawGlow(renderer, endP, core * 2.6 * shimmer, core * 2.6 * shimmer, core * 2.6 * shimmer, cCore, 0.98, 3.0 + power * 0.4);
   }
 
-  function drawTaperedBeam(renderer, origin, dirX, dirY, dirZ, length, radius, power, time = 0) {
+  function drawTaperedBeam(renderer, origin, dirX, dirY, dirZ, length, radius, power, time = 0, palette = null) {
     if (power <= 0.04 || length <= 0.04) return;
+    const cCore = (palette && palette.core) || LASER_CORE;
+    const cMid = (palette && palette.mid) || LASER_MID;
+    const cGlow = (palette && palette.glow) || LASER_GLOW;
     const b = beamBasis(dirX, dirY, dirZ);
     const tNow = time || 0;
     const flicker = 0.92 + 0.12 * Math.sin(tNow * 44 + origin.x * 2);
@@ -176,17 +182,17 @@ window.Kaiju3D = window.Kaiju3D || {};
       const mx = origin.x + b.dirX * length * t;
       const my = origin.y + b.dirY * length * t;
       const mz = origin.z + b.dirZ * length * t;
-      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r * 2.1, segLen, r * 2.1, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.44 + fade * 0.24, 3.6);
-      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r, segLen, r, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.88 + fade * 0.12, 3.9);
+      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r * 2.1, segLen, r * 2.1, cGlow[0], cGlow[1], cGlow[2], 0.44 + fade * 0.24, 3.6);
+      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r, segLen, r, cCore[0], cCore[1], cCore[2], 0.88 + fade * 0.12, 3.9);
     }
     if (power > 0.65) {
       for (let m = 0; m < 2; m++) {
         const md = length * (0.24 + m * 0.28);
         const mr = radius * (0.72 - m * 0.18) * flicker;
-        renderer.pushGlowSphere(origin.x + b.dirX * md, origin.y + b.dirY * md, origin.z + b.dirZ * md, mr * 1.4, mr * 1.8, mr * 1.4, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.86, 2.8);
+        renderer.pushGlowSphere(origin.x + b.dirX * md, origin.y + b.dirY * md, origin.z + b.dirZ * md, mr * 1.4, mr * 1.8, mr * 1.4, cMid[0], cMid[1], cMid[2], 0.86, 2.8);
       }
     }
-    drawGlow(renderer, origin, radius * 1.8 * flicker, radius * 1.8 * flicker, radius * 1.8 * flicker, LASER_CORE, 0.96, 2.7 + power * 0.4);
+    drawGlow(renderer, origin, radius * 1.8 * flicker, radius * 1.8 * flicker, radius * 1.8 * flicker, cCore, 0.96, 2.7 + power * 0.4);
   }
 
   function drawBoneSeg(renderer, aW, bW, radX, radZ, rgb, a, em) {
@@ -286,13 +292,32 @@ window.Kaiju3D = window.Kaiju3D || {};
     return bodyPitch + Math.PI - jointPitch;
   }
 
+  window.Kaiju3D.HumanRig = {
+    tint,
+    makeXform,
+    localDir,
+    poseOf,
+    drawBox,
+    drawCyl,
+    drawSph,
+    drawHi,
+    drawGlow,
+    drawLaserBeam,
+    drawTaperedBeam,
+    drawBoneSeg,
+    basisYXZ,
+    drawPlateOnBone,
+    limbStep
+  };
+
   HumanRegistry.register({
     id: 'ironman',
     name: 'Iron Man',
     title: 'Mark III Armor',
     capabilities: {
       canGrab: true,
-      canDamageBuildings: true
+      canDamageBuildings: true,
+      poweredArmor: true
     },
     stats: {
       speed: 6.4,
