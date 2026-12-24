@@ -1946,23 +1946,23 @@ window.Kaiju3D.SFX = (function () {
       const thud = ctx.createOscillator();
       const tG = ctx.createGain();
       thud.type = 'sine';
-      thud.frequency.setValueAtTime(sprint ? 112 : 92, now);
-      thud.frequency.exponentialRampToValueAtTime(36, now + 0.075);
-      tG.gain.setValueAtTime(sprint ? 0.065 : 0.042, now);
-      tG.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+      thud.frequency.setValueAtTime(sprint ? 98 : 80, now);
+      thud.frequency.exponentialRampToValueAtTime(32, now + 0.08);
+      tG.gain.setValueAtTime(sprint ? 0.068 : 0.044, now);
+      tG.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
       thud.connect(tG); tG.connect(out);
-      thud.start(now); thud.stop(now + 0.09);
+      thud.start(now); thud.stop(now + 0.095);
 
-      // Crisp servo actuator click
-      const click = ctx.createOscillator();
+      // Low mechanical titanium boot knock
+      const clack = ctx.createOscillator();
       const cG = ctx.createGain();
-      click.type = 'triangle';
-      click.frequency.setValueAtTime(sprint ? 720 : 560, now);
-      click.frequency.exponentialRampToValueAtTime(280, now + 0.032);
-      cG.gain.setValueAtTime(sprint ? 0.024 : 0.015, now);
-      cG.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
-      click.connect(cG); cG.connect(out);
-      click.start(now); click.stop(now + 0.042);
+      clack.type = 'triangle';
+      clack.frequency.setValueAtTime(sprint ? 360 : 280, now);
+      clack.frequency.exponentialRampToValueAtTime(125, now + 0.036);
+      cG.gain.setValueAtTime(sprint ? 0.024 : 0.016, now);
+      cG.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
+      clack.connect(cG); cG.connect(out);
+      clack.start(now); clack.stop(now + 0.046);
     }
 
     playRepulsorCharge(duration = 0.55) {
@@ -1972,107 +1972,113 @@ window.Kaiju3D.SFX = (function () {
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
       const dur = Math.max(0.25, duration);
-      const tMid = now + dur * 0.42;
+      const tMid = now + dur * 0.45;
       const tPeak = now + dur;
       const tEnd = now + dur + 0.08;
 
-      // 1. Crisp Mark III gauntlet wrist lock-in click + pneumatic micro-hiss
-      const servo = ctx.createOscillator();
-      const servoGain = ctx.createGain();
-      servo.type = 'triangle';
-      servo.frequency.setValueAtTime(1480, now);
-      servo.frequency.exponentialRampToValueAtTime(420, now + 0.045);
-      servoGain.gain.setValueAtTime(0.06, now);
-      servoGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-      servo.connect(servoGain); servoGain.connect(out);
-      servo.start(now); servo.stop(now + 0.06);
+      const activeOscs = [];
+      const activeGains = [];
+      const activeBufs = [];
 
-      const lockAir = ctx.createBufferSource();
-      lockAir.buffer = this.noiseBuffer;
-      const lBp = ctx.createBiquadFilter();
-      lBp.type = 'bandpass';
-      lBp.frequency.setValueAtTime(2600, now);
-      lBp.Q.value = 1.8;
-      const lG = ctx.createGain();
-      lG.gain.setValueAtTime(0.04, now);
-      lG.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
-      lockAir.connect(lBp); lBp.connect(lG); lG.connect(out);
-      lockAir.start(now, 0.02, 0.075);
+      // 1. Movie mechanical gauntlet servo ratchets & palm plate lock-ins (3 crisp metallic ticks)
+      const ratchetSteps = [
+        [0, 620, 240, 0.062],
+        [Math.min(0.085, dur * 0.16), 790, 310, 0.058],
+        [Math.min(0.17, dur * 0.32), 980, 360, 0.068]
+      ];
+      for (const [off, f0, f1, amp] of ratchetSteps) {
+        const t = now + off;
+        const click = ctx.createOscillator();
+        const cG = ctx.createGain();
+        click.type = 'triangle';
+        click.frequency.setValueAtTime(f0, t);
+        click.frequency.exponentialRampToValueAtTime(f1, t + 0.045);
+        cG.gain.setValueAtTime(amp, t);
+        cG.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+        click.connect(cG); cG.connect(out);
+        click.start(t); click.stop(t + 0.06);
+        activeOscs.push(click); activeGains.push(cG);
+      }
 
-      // 2. Signature 2008 high-voltage harmonic capacitor whine synchronized to windup duration
+      // Pneumatic/mechanical gear actuator slide during wrist articulate
+      const mechNoise = ctx.createBufferSource();
+      mechNoise.buffer = this.noiseBuffer;
+      const mBp = ctx.createBiquadFilter();
+      mBp.type = 'bandpass';
+      mBp.frequency.setValueAtTime(950, now);
+      mBp.frequency.exponentialRampToValueAtTime(1650, now + Math.min(0.24, dur * 0.45));
+      mBp.Q.value = 1.6;
+      const mG = ctx.createGain();
+      mG.gain.setValueAtTime(0.001, now);
+      mG.gain.linearRampToValueAtTime(0.055, now + 0.04);
+      mG.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.28, dur * 0.55));
+      mechNoise.connect(mBp); mBp.connect(mG); mG.connect(out);
+      mechNoise.start(now, 0.02, Math.min(0.30, dur * 0.58));
+      activeBufs.push(mechNoise); activeGains.push(mG);
+
+      // 2. Deeper-octave iconic 2008 Mark III capacitor whine (175 -> 860 Hz sine core)
       const whine = ctx.createOscillator();
       const whineGain = ctx.createGain();
       whine.type = 'sine';
-      whine.frequency.setValueAtTime(420, now);
-      whine.frequency.exponentialRampToValueAtTime(920, tMid);
-      whine.frequency.exponentialRampToValueAtTime(2420, tPeak);
+      whine.frequency.setValueAtTime(175, now);
+      whine.frequency.exponentialRampToValueAtTime(380, tMid);
+      whine.frequency.exponentialRampToValueAtTime(860, tPeak);
       whineGain.gain.setValueAtTime(0.001, now);
-      whineGain.gain.exponentialRampToValueAtTime(0.052, now + Math.min(0.14, dur * 0.25));
-      whineGain.gain.exponentialRampToValueAtTime(0.115, tPeak);
+      whineGain.gain.exponentialRampToValueAtTime(0.065, now + Math.min(0.14, dur * 0.28));
+      whineGain.gain.exponentialRampToValueAtTime(0.125, tPeak);
       whineGain.gain.exponentialRampToValueAtTime(0.001, tEnd);
       whine.connect(whineGain); whineGain.connect(out);
       if (this.sfxHallSend) whineGain.connect(this.sfxHallSend);
       whine.start(now); whine.stop(tEnd + 0.02);
+      activeOscs.push(whine); activeGains.push(whineGain);
 
-      // 3. Octave crystal harmonic coil overtone + filtered edge shimmer
+      // 3. Clean upper harmonic glow (350 -> 1720 Hz, well below shrill whistle range)
       const coil = ctx.createOscillator();
       const coilGain = ctx.createGain();
       coil.type = 'triangle';
-      coil.frequency.setValueAtTime(840, now);
-      coil.frequency.exponentialRampToValueAtTime(1840, tMid);
-      coil.frequency.exponentialRampToValueAtTime(4720, tPeak);
+      coil.frequency.setValueAtTime(350, now);
+      coil.frequency.exponentialRampToValueAtTime(760, tMid);
+      coil.frequency.exponentialRampToValueAtTime(1720, tPeak);
       coilGain.gain.setValueAtTime(0.001, now);
-      coilGain.gain.exponentialRampToValueAtTime(0.024, now + dur * 0.35);
-      coilGain.gain.exponentialRampToValueAtTime(0.055, tPeak);
+      coilGain.gain.exponentialRampToValueAtTime(0.025, now + dur * 0.35);
+      coilGain.gain.exponentialRampToValueAtTime(0.052, tPeak);
       coilGain.gain.exponentialRampToValueAtTime(0.001, tEnd);
       coil.connect(coilGain); coilGain.connect(out);
       coil.start(now); coil.stop(tEnd + 0.02);
+      activeOscs.push(coil); activeGains.push(coilGain);
 
+      // 4. Heavy mechanical gyro / flywheel spool underneath (88 -> 410 Hz warm lowpassed saw)
       const harm = ctx.createOscillator();
       const harmFilter = ctx.createBiquadFilter();
       const harmGain = ctx.createGain();
       harm.type = 'sawtooth';
-      harm.frequency.setValueAtTime(240, now);
-      harm.frequency.exponentialRampToValueAtTime(1240, tPeak);
-      harmFilter.type = 'bandpass';
-      harmFilter.frequency.setValueAtTime(520, now);
-      harmFilter.frequency.exponentialRampToValueAtTime(2900, tPeak);
-      harmFilter.Q.value = 2.4;
+      harm.frequency.setValueAtTime(88, now);
+      harm.frequency.exponentialRampToValueAtTime(410, tPeak);
+      harmFilter.type = 'lowpass';
+      harmFilter.frequency.setValueAtTime(240, now);
+      harmFilter.frequency.exponentialRampToValueAtTime(1150, tPeak);
+      harmFilter.Q.value = 1.8;
       harmGain.gain.setValueAtTime(0.001, now);
-      harmGain.gain.exponentialRampToValueAtTime(0.032, now + dur * 0.45);
-      harmGain.gain.exponentialRampToValueAtTime(0.072, tPeak);
+      harmGain.gain.exponentialRampToValueAtTime(0.042, now + dur * 0.35);
+      harmGain.gain.exponentialRampToValueAtTime(0.088, tPeak);
       harmGain.gain.exponentialRampToValueAtTime(0.001, tEnd);
       harm.connect(harmFilter); harmFilter.connect(harmGain); harmGain.connect(out);
       harm.start(now); harm.stop(tEnd + 0.02);
+      activeOscs.push(harm); activeGains.push(harmGain);
 
-      // 4. Accelerating peak capacitor tremor right before fire
-      const lfo = ctx.createOscillator();
-      const lfoDepth = ctx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(18, now);
-      lfo.frequency.linearRampToValueAtTime(38, tPeak);
-      lfoDepth.gain.setValueAtTime(0.001, now);
-      lfoDepth.gain.linearRampToValueAtTime(0.018, tPeak);
-      lfo.connect(lfoDepth); lfoDepth.connect(harmGain.gain);
-      lfo.start(now); lfo.stop(tEnd + 0.02);
-
-      this._repulsorCharge = { whine, coil, harm, lfo, whineGain, coilGain, harmGain };
+      this._repulsorCharge = { oscs: activeOscs, gains: activeGains, bufs: activeBufs };
     }
 
     stopRepulsorCharge() {
       if (!this._repulsorCharge || !this.ctx) return;
       const now = this.ctx.currentTime;
       const rc = this._repulsorCharge;
-      try {
-        rc.whineGain.gain.setTargetAtTime(0.0001, now, 0.025);
-        rc.coilGain.gain.setTargetAtTime(0.0001, now, 0.025);
-        rc.harmGain.gain.setTargetAtTime(0.0001, now, 0.025);
-        rc.whine.stop(now + 0.07);
-        rc.coil.stop(now + 0.07);
-        rc.harm.stop(now + 0.07);
-        rc.lfo.stop(now + 0.07);
-      } catch (_) {}
       this._repulsorCharge = null;
+      try {
+        for (const g of rc.gains) g.gain.setTargetAtTime(0.0001, now, 0.02);
+        for (const o of rc.oscs) o.stop(now + 0.06);
+        for (const b of rc.bufs) b.stop(now + 0.06);
+      } catch (_) {}
     }
 
     playRepulsor() {
@@ -2080,63 +2086,65 @@ window.Kaiju3D.SFX = (function () {
       const nowMs = performance.now();
       if (nowMs - (this.lastRepulsorTime || 0) < 90) return;
       this.lastRepulsorTime = nowMs;
-      this._duckMusic(0.62, 0.32, 0.45);
+      this._duckMusic(0.56, 0.38, 0.50);
       const ctx = this.ctx;
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
 
-      // 1. Sub-concussion shockwave punch (215 -> 36 Hz)
+      // 1. Deeper-octave heavy sub-cannon concussion punch (135 -> 27 Hz)
       const boom = ctx.createOscillator();
       const boomGain = ctx.createGain();
       boom.type = 'sine';
-      boom.frequency.setValueAtTime(215, now);
-      boom.frequency.exponentialRampToValueAtTime(36, now + 0.24);
-      boomGain.gain.setValueAtTime(0.24, now);
-      boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      boom.frequency.setValueAtTime(135, now);
+      boom.frequency.exponentialRampToValueAtTime(27, now + 0.34);
+      boomGain.gain.setValueAtTime(0.28, now);
+      boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
       boom.connect(boomGain); boomGain.connect(out);
-      boom.start(now); boom.stop(now + 0.27);
+      if (this.sfxHallSend) boomGain.connect(this.sfxHallSend);
+      boom.start(now); boom.stop(now + 0.40);
 
-      // 2. Signature Mark III high-voltage plasma whip crack + resonant chime decay
+      // 2. Deeper resonant plasma punch sweep (720 -> 54 Hz through warm closing filter)
       const blast = ctx.createOscillator();
-      const bBp = ctx.createBiquadFilter();
+      const bLp = ctx.createBiquadFilter();
       const blastGain = ctx.createGain();
       blast.type = 'sawtooth';
-      blast.frequency.setValueAtTime(1650, now);
-      blast.frequency.exponentialRampToValueAtTime(125, now + 0.21);
-      bBp.type = 'lowpass';
-      bBp.frequency.setValueAtTime(4200, now);
-      bBp.frequency.exponentialRampToValueAtTime(680, now + 0.22);
-      blastGain.gain.setValueAtTime(0.14, now);
-      blastGain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
-      blast.connect(bBp); bBp.connect(blastGain); blastGain.connect(out);
+      blast.frequency.setValueAtTime(720, now);
+      blast.frequency.exponentialRampToValueAtTime(54, now + 0.28);
+      bLp.type = 'lowpass';
+      bLp.frequency.setValueAtTime(1650, now);
+      bLp.frequency.exponentialRampToValueAtTime(190, now + 0.29);
+      bLp.Q.value = 1.4;
+      blastGain.gain.setValueAtTime(0.18, now);
+      blastGain.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
+      blast.connect(bLp); bLp.connect(blastGain); blastGain.connect(out);
       if (this.sfxHallSend) blastGain.connect(this.sfxHallSend);
-      blast.start(now); blast.stop(now + 0.24);
+      blast.start(now); blast.stop(now + 0.33);
 
+      // 3. Deeper metallic Mark III repulsor ring tail (960 -> 285 Hz)
       const chime = ctx.createOscillator();
       const chimeGain = ctx.createGain();
-      chime.type = 'sine';
-      chime.frequency.setValueAtTime(1920, now);
-      chime.frequency.exponentialRampToValueAtTime(610, now + 0.30);
-      chimeGain.gain.setValueAtTime(0.075, now);
-      chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      chime.type = 'triangle';
+      chime.frequency.setValueAtTime(960, now);
+      chime.frequency.exponentialRampToValueAtTime(285, now + 0.34);
+      chimeGain.gain.setValueAtTime(0.095, now);
+      chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
       chime.connect(chimeGain); chimeGain.connect(out);
       if (this.sfxHallSend) chimeGain.connect(this.sfxHallSend);
-      chime.start(now); chime.stop(now + 0.34);
+      chime.start(now); chime.stop(now + 0.38);
 
-      // 3. Superheated air-snap discharge noise
+      // 4. Breathy rocket-ignition explosive air blast
       const noise = ctx.createBufferSource();
       noise.buffer = this.noiseBuffer;
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(3200, now);
-      bp.frequency.exponentialRampToValueAtTime(460, now + 0.19);
-      bp.Q.value = 0.75;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1550, now);
+      lp.frequency.exponentialRampToValueAtTime(240, now + 0.28);
       const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.17, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-      noise.connect(bp); bp.connect(nGain); nGain.connect(out);
+      nGain.gain.setValueAtTime(0.22, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
+      noise.connect(lp); lp.connect(nGain); nGain.connect(out);
       if (this.sfxHallSend) nGain.connect(this.sfxHallSend);
-      noise.start(now, 0.01, 0.22);
+      noise.start(now, 0.01, 0.32);
     }
 
     startRepulsorSustain() {
@@ -2145,38 +2153,52 @@ window.Kaiju3D.SFX = (function () {
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
 
+      // Deep warm chest-link rocket core + breathy filtered combustion burn (NO high synth whistle)
       const core = ctx.createOscillator();
       const coreGain = ctx.createGain();
-      core.type = 'triangle';
-      core.frequency.setValueAtTime(148, now);
+      core.type = 'sine';
+      core.frequency.setValueAtTime(72, now);
 
-      const over = ctx.createOscillator();
-      const overGain = ctx.createGain();
-      over.type = 'sine';
-      over.frequency.setValueAtTime(592, now);
+      const burnLow = ctx.createBufferSource();
+      burnLow.buffer = this.noiseBuffer;
+      burnLow.loop = true;
+      const bLp = ctx.createBiquadFilter();
+      bLp.type = 'lowpass';
+      bLp.frequency.setValueAtTime(340, now);
+      const lG = ctx.createGain();
 
-      const sizzle = ctx.createBufferSource();
-      sizzle.buffer = this.noiseBuffer;
-      sizzle.loop = true;
-      const sBp = ctx.createBiquadFilter();
-      sBp.type = 'bandpass';
-      sBp.frequency.setValueAtTime(2200, now);
-      sBp.Q.value = 1.6;
-      const sG = ctx.createGain();
+      const burnBreath = ctx.createBufferSource();
+      burnBreath.buffer = this.noiseBuffer;
+      burnBreath.loop = true;
+      const bBp = ctx.createBiquadFilter();
+      bBp.type = 'bandpass';
+      bBp.frequency.setValueAtTime(740, now);
+      bBp.Q.value = 0.52;
+      const bG = ctx.createGain();
+
+      // Gentle 18 Hz combustion flutter so sustained beam sounds like a real breathy burn
+      const flutter = ctx.createOscillator();
+      const flDepth = ctx.createGain();
+      flutter.type = 'sine';
+      flutter.frequency.setValueAtTime(18, now);
+      flDepth.gain.setValueAtTime(0.018, now);
+      flutter.connect(flDepth);
+      flDepth.connect(lG.gain);
+      flDepth.connect(bG.gain);
 
       coreGain.gain.setValueAtTime(0.001, now);
-      coreGain.gain.linearRampToValueAtTime(0.068, now + 0.06);
-      overGain.gain.setValueAtTime(0.001, now);
-      overGain.gain.linearRampToValueAtTime(0.024, now + 0.06);
-      sG.gain.setValueAtTime(0.001, now);
-      sG.gain.linearRampToValueAtTime(0.045, now + 0.06);
+      coreGain.gain.linearRampToValueAtTime(0.065, now + 0.07);
+      lG.gain.setValueAtTime(0.001, now);
+      lG.gain.linearRampToValueAtTime(0.078, now + 0.07);
+      bG.gain.setValueAtTime(0.001, now);
+      bG.gain.linearRampToValueAtTime(0.052, now + 0.07);
 
       core.connect(coreGain); coreGain.connect(out);
-      over.connect(overGain); overGain.connect(out);
-      sizzle.connect(sBp); sBp.connect(sG); sG.connect(out);
+      burnLow.connect(bLp); bLp.connect(lG); lG.connect(out);
+      burnBreath.connect(bBp); bBp.connect(bG); bG.connect(out);
 
-      core.start(now); over.start(now); sizzle.start(now);
-      this._repulsorSustain = { core, coreGain, over, overGain, sizzle, sG };
+      core.start(now); burnLow.start(now, 0.08); burnBreath.start(now, 0.42); flutter.start(now);
+      this._repulsorSustain = { core, coreGain, burnLow, lG, burnBreath, bG, flutter };
     }
 
     stopRepulsorSustain(playTail = true) {
@@ -2186,24 +2208,25 @@ window.Kaiju3D.SFX = (function () {
       const rs = this._repulsorSustain;
       this._repulsorSustain = null;
       try {
-        rs.coreGain.gain.setTargetAtTime(0.0001, now, 0.025);
-        rs.overGain.gain.setTargetAtTime(0.0001, now, 0.025);
-        rs.sG.gain.setTargetAtTime(0.0001, now, 0.025);
-        rs.core.stop(now + 0.08);
-        rs.over.stop(now + 0.08);
-        rs.sizzle.stop(now + 0.08);
+        rs.coreGain.gain.setTargetAtTime(0.0001, now, 0.03);
+        rs.lG.gain.setTargetAtTime(0.0001, now, 0.03);
+        rs.bG.gain.setTargetAtTime(0.0001, now, 0.03);
+        rs.core.stop(now + 0.09);
+        rs.burnLow.stop(now + 0.09);
+        rs.burnBreath.stop(now + 0.09);
+        rs.flutter.stop(now + 0.09);
 
         if (playTail) {
           const out = this.sfxBus || this.masterGain;
           const tail = ctx.createOscillator();
           const tG = ctx.createGain();
           tail.type = 'sine';
-          tail.frequency.setValueAtTime(840, now);
-          tail.frequency.exponentialRampToValueAtTime(175, now + 0.11);
-          tG.gain.setValueAtTime(0.04, now);
-          tG.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          tail.frequency.setValueAtTime(360, now);
+          tail.frequency.exponentialRampToValueAtTime(84, now + 0.14);
+          tG.gain.setValueAtTime(0.045, now);
+          tG.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
           tail.connect(tG); tG.connect(out);
-          tail.start(now); tail.stop(now + 0.13);
+          tail.start(now); tail.stop(now + 0.16);
         }
       } catch (_) {}
     }
@@ -2216,63 +2239,62 @@ window.Kaiju3D.SFX = (function () {
       const p = Math.max(0.15, Math.min(1.4, power));
       const s = Math.max(0, Math.min(1, sprint));
       if (!this._flightThruster) {
-        const osc = ctx.createOscillator();
-        const turbine = ctx.createOscillator();
-        const noise = ctx.createBufferSource();
+        // Pure deep breathy rocket thruster burn + subtle sub-bass thrust (NO continuous vacuum whine!)
+        const subOsc = ctx.createOscillator();
+        const burnNoise = ctx.createBufferSource();
         const subNoise = ctx.createBufferSource();
-        const oscGain = ctx.createGain();
-        const turbGain = ctx.createGain();
-        const noiseGain = ctx.createGain();
+        const flutter = ctx.createOscillator();
+        const subOscGain = ctx.createGain();
+        const burnGain = ctx.createGain();
         const subGain = ctx.createGain();
-        const filter = ctx.createBiquadFilter();
+        const flDepth = ctx.createGain();
+        const burnBp = ctx.createBiquadFilter();
         const lowF = ctx.createBiquadFilter();
 
-        osc.type = 'sawtooth';
-        turbine.type = 'sine';
-        noise.buffer = this.noiseBuffer; noise.loop = true;
+        subOsc.type = 'sine';
+        burnNoise.buffer = this.noiseBuffer; burnNoise.loop = true;
         subNoise.buffer = this.noiseBuffer; subNoise.loop = true;
-        filter.type = 'bandpass'; filter.Q.value = 0.75;
-        lowF.type = 'lowpass'; lowF.Q.value = 0.7;
+        burnBp.type = 'bandpass'; burnBp.Q.value = 0.55;
+        lowF.type = 'lowpass'; lowF.Q.value = 0.65;
 
-        const oscLp = ctx.createBiquadFilter();
-        oscLp.type = 'lowpass'; oscLp.frequency.value = 340;
-        osc.connect(oscLp); oscLp.connect(oscGain);
-        turbine.connect(turbGain);
-        noise.connect(filter); filter.connect(noiseGain);
+        flutter.type = 'sine';
+        flutter.frequency.setValueAtTime(14, now);
+        flDepth.gain.setValueAtTime(0.008, now);
+        flutter.connect(flDepth);
+        flDepth.connect(burnGain.gain);
+
+        subOsc.connect(subOscGain);
+        burnNoise.connect(burnBp); burnBp.connect(burnGain);
         subNoise.connect(lowF); lowF.connect(subGain);
 
-        oscGain.connect(out);
-        turbGain.connect(out);
-        noiseGain.connect(out);
+        subOscGain.connect(out);
+        burnGain.connect(out);
         subGain.connect(out);
 
-        osc.start(now); turbine.start(now);
-        noise.start(now); subNoise.start(now, 0.35);
-        this._flightThruster = { osc, turbine, noise, subNoise, oscGain, turbGain, noiseGain, subGain, filter, lowF, wasSprint: false };
+        subOsc.start(now); burnNoise.start(now, 0.12); subNoise.start(now, 0.55); flutter.start(now);
+        this._flightThruster = { subOsc, burnNoise, subNoise, flutter, subOscGain, burnGain, subGain, burnBp, lowF, wasSprint: false };
       }
       const t = this._flightThruster;
-      t.osc.frequency.setTargetAtTime(64 + p * 54 + s * 42, now, 0.06);
-      t.turbine.frequency.setTargetAtTime(510 + p * 240 + s * 590, now, 0.06);
-      t.filter.frequency.setTargetAtTime(560 + p * 460 + s * 660, now, 0.06);
-      t.lowF.frequency.setTargetAtTime(210 + p * 160 + s * 140, now, 0.06);
-      t.oscGain.gain.setTargetAtTime(0.022 + p * 0.028 + s * 0.024, now, 0.06);
-      t.turbGain.gain.setTargetAtTime(0.012 + p * 0.016 + s * 0.022, now, 0.06);
-      t.noiseGain.gain.setTargetAtTime(0.026 + p * 0.036 + s * 0.042, now, 0.06);
-      t.subGain.gain.setTargetAtTime(0.032 + p * 0.038 + s * 0.036, now, 0.06);
+      t.subOsc.frequency.setTargetAtTime(48 + p * 22 + s * 18, now, 0.08);
+      t.burnBp.frequency.setTargetAtTime(320 + p * 220 + s * 340, now, 0.08);
+      t.lowF.frequency.setTargetAtTime(165 + p * 115 + s * 125, now, 0.08);
+      t.subOscGain.gain.setTargetAtTime(0.024 + p * 0.022 + s * 0.020, now, 0.08);
+      t.burnGain.gain.setTargetAtTime(0.028 + p * 0.030 + s * 0.038, now, 0.08);
+      t.subGain.gain.setTargetAtTime(0.040 + p * 0.042 + s * 0.044, now, 0.08);
 
-      // Subtle supersonic afterburner kick when crossing into Shift sprint
+      // Sonic intake boom when engaging Shift supersonic boost
       const nowSprint = s > 0.65;
       if (nowSprint && !t.wasSprint && performance.now() - (this.lastSupersonicTime || 0) > 1050) {
         this.lastSupersonicTime = performance.now();
         const kick = ctx.createOscillator();
         const kG = ctx.createGain();
         kick.type = 'sine';
-        kick.frequency.setValueAtTime(145, now);
-        kick.frequency.exponentialRampToValueAtTime(42, now + 0.16);
-        kG.gain.setValueAtTime(0.11, now);
-        kG.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        kick.frequency.setValueAtTime(128, now);
+        kick.frequency.exponentialRampToValueAtTime(34, now + 0.18);
+        kG.gain.setValueAtTime(0.14, now);
+        kG.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
         kick.connect(kG); kG.connect(out);
-        kick.start(now); kick.stop(now + 0.19);
+        kick.start(now); kick.stop(now + 0.21);
       }
       t.wasSprint = nowSprint;
     }
@@ -2283,14 +2305,13 @@ window.Kaiju3D.SFX = (function () {
       const t = this._flightThruster;
       this._flightThruster = null;
       try {
-        t.oscGain.gain.setTargetAtTime(0.0001, now, 0.045);
-        t.turbGain.gain.setTargetAtTime(0.0001, now, 0.045);
-        t.noiseGain.gain.setTargetAtTime(0.0001, now, 0.045);
+        t.subOscGain.gain.setTargetAtTime(0.0001, now, 0.045);
+        t.burnGain.gain.setTargetAtTime(0.0001, now, 0.045);
         t.subGain.gain.setTargetAtTime(0.0001, now, 0.045);
-        t.osc.stop(now + 0.12);
-        t.turbine.stop(now + 0.12);
-        t.noise.stop(now + 0.12);
+        t.subOsc.stop(now + 0.12);
+        t.burnNoise.stop(now + 0.12);
         t.subNoise.stop(now + 0.12);
+        t.flutter.stop(now + 0.12);
       } catch (_) {}
     }
 
@@ -2307,17 +2328,17 @@ window.Kaiju3D.SFX = (function () {
       const harmGain = ctx.createGain();
 
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(78, now);
-      osc.frequency.exponentialRampToValueAtTime(310, now + 0.28);
+      osc.frequency.setValueAtTime(58, now);
+      osc.frequency.exponentialRampToValueAtTime(215, now + 0.28);
 
       harm.type = 'sine';
-      harm.frequency.setValueAtTime(420, now);
-      harm.frequency.exponentialRampToValueAtTime(1680, now + 0.28);
+      harm.frequency.setValueAtTime(195, now);
+      harm.frequency.exponentialRampToValueAtTime(720, now + 0.28);
 
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.09, now + 0.22);
+      gain.gain.linearRampToValueAtTime(0.10, now + 0.22);
       harmGain.gain.setValueAtTime(0.001, now);
-      harmGain.gain.linearRampToValueAtTime(0.055, now + 0.24);
+      harmGain.gain.linearRampToValueAtTime(0.06, now + 0.24);
 
       osc.connect(gain); gain.connect(out);
       harm.connect(harmGain); harmGain.connect(out);
@@ -2329,47 +2350,54 @@ window.Kaiju3D.SFX = (function () {
 
     startUnibeamFire() {
       if (!this.isReady() || this._unibeamBeam) return;
-      this._duckMusic(0.54, 0.45, 0.55);
+      this._duckMusic(0.50, 0.48, 0.55);
       const ctx = this.ctx;
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
 
-      // Initial heavy chest cannon concussion burst
+      // Deeper-octave chest cannon concussion blast
       const hit = ctx.createOscillator();
       const hG = ctx.createGain();
       hit.type = 'sine';
-      hit.frequency.setValueAtTime(150, now);
-      hit.frequency.exponentialRampToValueAtTime(34, now + 0.30);
-      hG.gain.setValueAtTime(0.24, now);
-      hG.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      hit.frequency.setValueAtTime(125, now);
+      hit.frequency.exponentialRampToValueAtTime(28, now + 0.34);
+      hG.gain.setValueAtTime(0.28, now);
+      hG.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
       hit.connect(hG); hG.connect(out);
       if (this.sfxHallSend) hG.connect(this.sfxHallSend);
-      hit.start(now); hit.stop(now + 0.34);
+      hit.start(now); hit.stop(now + 0.40);
 
-      // Sustained heavy Arc Reactor cannon roar
+      // Deep sustained sub-core + wide breathy rocket burn
       const sub = ctx.createOscillator();
       const subG = ctx.createGain();
-      sub.type = 'sawtooth';
-      sub.frequency.setValueAtTime(58, now);
-      const subLp = ctx.createBiquadFilter();
-      subLp.type = 'lowpass'; subLp.frequency.setValueAtTime(240, now);
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(46, now);
       subG.gain.setValueAtTime(0.001, now);
       subG.gain.linearRampToValueAtTime(0.11, now + 0.05);
 
-      const roar = ctx.createBufferSource();
-      roar.buffer = this.noiseBuffer; roar.loop = true;
+      const roarLow = ctx.createBufferSource();
+      roarLow.buffer = this.noiseBuffer; roarLow.loop = true;
+      const rLp = ctx.createBiquadFilter();
+      rLp.type = 'lowpass'; rLp.frequency.setValueAtTime(360, now);
+      const lG = ctx.createGain();
+      lG.gain.setValueAtTime(0.001, now);
+      lG.gain.linearRampToValueAtTime(0.11, now + 0.05);
+
+      const roarBreath = ctx.createBufferSource();
+      roarBreath.buffer = this.noiseBuffer; roarBreath.loop = true;
       const rBp = ctx.createBiquadFilter();
-      rBp.type = 'bandpass'; rBp.frequency.setValueAtTime(1050, now); rBp.Q.value = 0.85;
-      const rG = ctx.createGain();
-      rG.gain.setValueAtTime(0.001, now);
-      rG.gain.linearRampToValueAtTime(0.095, now + 0.05);
+      rBp.type = 'bandpass'; rBp.frequency.setValueAtTime(680, now); rBp.Q.value = 0.52;
+      const bG = ctx.createGain();
+      bG.gain.setValueAtTime(0.001, now);
+      bG.gain.linearRampToValueAtTime(0.072, now + 0.05);
 
-      sub.connect(subLp); subLp.connect(subG); subG.connect(out);
-      roar.connect(rBp); rBp.connect(rG); rG.connect(out);
-      if (this.sfxHallSend) rG.connect(this.sfxHallSend);
+      sub.connect(subG); subG.connect(out);
+      roarLow.connect(rLp); rLp.connect(lG); lG.connect(out);
+      roarBreath.connect(rBp); rBp.connect(bG); bG.connect(out);
+      if (this.sfxHallSend) bG.connect(this.sfxHallSend);
 
-      sub.start(now); roar.start(now);
-      this._unibeamBeam = { sub, subG, roar, rG };
+      sub.start(now); roarLow.start(now, 0.05); roarBreath.start(now, 0.32);
+      this._unibeamBeam = { sub, subG, roarLow, lG, roarBreath, bG };
     }
 
     stopUnibeam(playTail = true) {
@@ -2391,20 +2419,22 @@ window.Kaiju3D.SFX = (function () {
         this._unibeamBeam = null;
         try {
           ub.subG.gain.setTargetAtTime(0.0001, now, 0.035);
-          ub.rG.gain.setTargetAtTime(0.0001, now, 0.035);
+          ub.lG.gain.setTargetAtTime(0.0001, now, 0.035);
+          ub.bG.gain.setTargetAtTime(0.0001, now, 0.035);
           ub.sub.stop(now + 0.11);
-          ub.roar.stop(now + 0.11);
+          ub.roarLow.stop(now + 0.11);
+          ub.roarBreath.stop(now + 0.11);
           if (playTail) {
             const out = this.sfxBus || this.masterGain;
             const down = ctx.createOscillator();
             const dG = ctx.createGain();
-            down.type = 'triangle';
-            down.frequency.setValueAtTime(480, now);
-            down.frequency.exponentialRampToValueAtTime(86, now + 0.16);
-            dG.gain.setValueAtTime(0.055, now);
-            dG.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+            down.type = 'sine';
+            down.frequency.setValueAtTime(260, now);
+            down.frequency.exponentialRampToValueAtTime(52, now + 0.18);
+            dG.gain.setValueAtTime(0.06, now);
+            dG.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
             down.connect(dG); dG.connect(out);
-            down.start(now); down.stop(now + 0.18);
+            down.start(now); down.stop(now + 0.20);
           }
         } catch (_) {}
       }
