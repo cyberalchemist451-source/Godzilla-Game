@@ -132,26 +132,26 @@ window.Kaiju3D = window.Kaiju3D || {};
     // Muzzle flash disc + warm yellow-orange optical flare right off the palm
     renderer.pushGlowCylinder(
       origin.x + b.dirX * 0.05, origin.y + b.dirY * 0.05, origin.z + b.dirZ * 0.05,
-      b.yaw, b.pitch, 0, core * 4.5, 0.022, core * 4.5, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.92, 3.0
+      b.yaw, b.pitch, 0, core * 3.4, 0.024, core * 3.4, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.92, 3.0
     );
-    drawGlow(renderer, origin, core * 3.1 * shimmer, core * 3.1 * shimmer, core * 3.1 * shimmer, LASER_CORE, 1.0, 3.0 + power * 0.5);
-    renderer.pushGlowSphere(origin.x, origin.y, origin.z, 0.28 * shimmer, 0.026, 0.026, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.88, 2.8);
+    drawGlow(renderer, origin, core * 2.5 * shimmer, core * 2.5 * shimmer, core * 2.5 * shimmer, LASER_CORE, 1.0, 3.0 + power * 0.5);
+    renderer.pushGlowSphere(origin.x, origin.y, origin.z, 0.32 * shimmer, 0.032, 0.032, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.88, 2.8);
 
     // 3 rapid yellow-orange plasma concussion shockwave rings zooming down the beam
     for (let k = 0; k < 3; k++) {
       const ph = ((tNow * 6.8 + k * 0.33) % 1);
       const d = 0.08 + ph * Math.max(0.15, length - 0.12);
-      const rw = core * (3.2 - ph * 1.05);
+      const rw = core * (2.65 - ph * 0.85);
       renderer.pushGlowCylinder(
         origin.x + b.dirX * d, origin.y + b.dirY * d, origin.z + b.dirZ * d,
-        b.yaw, b.pitch, 0, rw, 0.022, rw, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.84 * (1 - ph * 0.35), 2.9
+        b.yaw, b.pitch, 0, rw, 0.024, rw, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.84 * (1 - ph * 0.35), 2.9
       );
     }
 
     // Impact orange-gold plasma starburst & shock disc
     const endP = { x: origin.x + b.dirX * length, y: origin.y + b.dirY * length, z: origin.z + b.dirZ * length };
-    renderer.pushGlowCylinder(endP.x, endP.y, endP.z, b.yaw, b.pitch, 0, core * 4.4 * shimmer, 0.024, core * 4.4 * shimmer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.88, 2.8);
-    drawGlow(renderer, endP, core * 3.0 * shimmer, core * 3.0 * shimmer, core * 3.0 * shimmer, LASER_CORE, 0.98, 3.0 + power * 0.4);
+    renderer.pushGlowCylinder(endP.x, endP.y, endP.z, b.yaw, b.pitch, 0, core * 3.6 * shimmer, 0.028, core * 3.6 * shimmer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.88, 2.8);
+    drawGlow(renderer, endP, core * 2.6 * shimmer, core * 2.6 * shimmer, core * 2.6 * shimmer, LASER_CORE, 0.98, 3.0 + power * 0.4);
   }
 
   function drawTaperedBeam(renderer, origin, dirX, dirY, dirZ, length, radius, power, time = 0) {
@@ -877,7 +877,7 @@ window.Kaiju3D = window.Kaiju3D || {};
           ? human.palmWorld.find((p) => p.side === (human.blastArmSide || human.fireArmSide))
           : null;
         const origin = palm ? { x: palm.x, y: palm.y, z: palm.z } : { x: b.ox, y: b.oy, z: b.oz };
-        drawLaserBeam(renderer, origin, b.dx, b.dy, b.dz, b.hitT ?? b.range ?? 40, 0.042, 1, time);
+        drawLaserBeam(renderer, origin, b.dx, b.dy, b.dz, b.hitT ?? b.range ?? 40, 0.095, 1, time);
       }
     }
   });
