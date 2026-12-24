@@ -1853,6 +1853,66 @@ window.Kaiju3D.SFX = (function () {
       osc.stop(now + 0.08);
     }
 
+    playCrabChitter(angry = false) {
+      if (!this.isReady() || this.muted) return;
+      const nowMs = performance.now();
+      if (nowMs - (this.lastCrabTime || 0) < (angry ? 260 : 420)) return;
+      this.lastCrabTime = nowMs;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Crisp chitin mandible snap + eerie Micro-Oxygen hiss
+      const clicks = angry ? [0, 0.045, 0.09] : [0, 0.055];
+      for (let i = 0; i < clicks.length; i++) {
+        const t = now + clicks[i];
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(angry ? 1120 - i * 140 : 780, t);
+        o.frequency.exponentialRampToValueAtTime(290, t + 0.032);
+        g.gain.setValueAtTime(angry ? 0.055 : 0.036, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.038);
+        o.connect(g); g.connect(out);
+        o.start(t); o.stop(t + 0.042);
+      }
+
+      if (angry) {
+        const hiss = ctx.createBufferSource();
+        hiss.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1950, now);
+        bp.frequency.exponentialRampToValueAtTime(760, now + 0.14);
+        bp.Q.value = 1.6;
+        const hG = ctx.createGain();
+        hG.gain.setValueAtTime(0.05, now);
+        hG.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        hiss.connect(bp); bp.connect(hG); hG.connect(out);
+        hiss.start(now, 0.02, 0.16);
+      }
+    }
+
+    playMicroOxygenSpit() {
+      if (!this.isReady() || this.muted) return;
+      const nowMs = performance.now();
+      if (nowMs - (this.lastSpitTime || 0) < 160) return;
+      this.lastSpitTime = nowMs;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.11);
+      g.gain.setValueAtTime(0.055, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(g); g.connect(out);
+      osc.start(now); osc.stop(now + 0.13);
+    }
+
     playGunshot() {
       if (!this.isReady()) return;
       const nowMs = performance.now();

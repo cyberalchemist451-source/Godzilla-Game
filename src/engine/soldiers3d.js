@@ -9,9 +9,12 @@ window.Kaiju3D.Soldiers = (function () {
   const MathUtil = window.Kaiju3D.Math;
 
   const MAX_SOLDIERS = 28;
-  const MAX_SHOTS = 28;
+  const MAX_CRABS = 18;
+  const MAX_UNITS = MAX_SOLDIERS + MAX_CRABS;
+  const MAX_SHOTS = 36;
   const DESPAWN_AFTER = 5.4;
   const POST_SPACING = 108;
+  const CRAB_POST_SPACING = 128;
   const RENDER_RANGE = 62;
   const DESPAWN_RANGE = 84;
   const AGGRO_RANGE = 24;
@@ -24,6 +27,8 @@ window.Kaiju3D.Soldiers = (function () {
   function makeSoldier() {
     return {
       active: false,
+      kind: 'soldier', // 'soldier' | 'crab'
+      scale: 1,
       state: 'idle', // idle | ragdoll | held | thrown
       x: 0, y: 0, z: 0,
       vx: 0, vy: 0, vz: 0,
@@ -34,6 +39,7 @@ window.Kaiju3D.Soldiers = (function () {
       height: 1.78,
       speed: 3.4,
       fireCooldown: 0.8,
+      lungeTimer: 0,
       walkPhase: 0,
       hitFlash: 0,
       despawnTimer: 0,
@@ -53,6 +59,7 @@ window.Kaiju3D.Soldiers = (function () {
   function makeShot() {
     return {
       active: false,
+      kind: 'bullet', // 'bullet' | 'microOxygen'
       x: 0, y: 0, z: 0,
       vx: 0, vy: 0, vz: 0,
       life: 0
@@ -60,14 +67,24 @@ window.Kaiju3D.Soldiers = (function () {
   }
 
   function makeRagdoll(s) {
-    const parts = [
-      { name: 'torso', ox: 0, oy: 1.05, oz: 0, sx: 0.34, sy: 0.52, sz: 0.22 },
-      { name: 'head', ox: 0, oy: 1.52, oz: 0, sx: 0.22, sy: 0.22, sz: 0.22 },
-      { name: 'armL', ox: -0.28, oy: 1.12, oz: 0, sx: 0.12, sy: 0.42, sz: 0.12 },
-      { name: 'armR', ox: 0.28, oy: 1.12, oz: 0, sx: 0.12, sy: 0.42, sz: 0.12 },
-      { name: 'legL', ox: -0.12, oy: 0.42, oz: 0, sx: 0.14, sy: 0.72, sz: 0.14 },
-      { name: 'legR', ox: 0.12, oy: 0.42, oz: 0, sx: 0.14, sy: 0.72, sz: 0.14 }
-    ];
+    const isCrab = s.kind === 'crab';
+    const sc = s.scale || 1;
+    const parts = isCrab
+      ? [
+        { name: 'carapace', ox: 0, oy: 0.42 * sc, oz: 0, sx: 0.72 * sc, sy: 0.28 * sc, sz: 0.82 * sc },
+        { name: 'crest', ox: 0, oy: 0.56 * sc, oz: 0.28 * sc, sx: 0.44 * sc, sy: 0.22 * sc, sz: 0.36 * sc },
+        { name: 'clawL', ox: -0.34 * sc, oy: 0.36 * sc, oz: 0.34 * sc, sx: 0.16 * sc, sy: 0.16 * sc, sz: 0.42 * sc },
+        { name: 'clawR', ox: 0.34 * sc, oy: 0.36 * sc, oz: 0.34 * sc, sx: 0.16 * sc, sy: 0.16 * sc, sz: 0.42 * sc },
+        { name: 'tail', ox: 0, oy: 0.40 * sc, oz: -0.44 * sc, sx: 0.16 * sc, sy: 0.16 * sc, sz: 0.48 * sc }
+      ]
+      : [
+        { name: 'torso', ox: 0, oy: 1.05, oz: 0, sx: 0.34, sy: 0.52, sz: 0.22 },
+        { name: 'head', ox: 0, oy: 1.52, oz: 0, sx: 0.22, sy: 0.22, sz: 0.22 },
+        { name: 'armL', ox: -0.28, oy: 1.12, oz: 0, sx: 0.12, sy: 0.42, sz: 0.12 },
+        { name: 'armR', ox: 0.28, oy: 1.12, oz: 0, sx: 0.12, sy: 0.42, sz: 0.12 },
+        { name: 'legL', ox: -0.12, oy: 0.42, oz: 0, sx: 0.14, sy: 0.72, sz: 0.14 },
+        { name: 'legR', ox: 0.12, oy: 0.42, oz: 0, sx: 0.14, sy: 0.72, sz: 0.14 }
+      ];
     return parts.map((p) => ({
       ...p,
       x: s.x + p.ox,
@@ -84,11 +101,12 @@ window.Kaiju3D.Soldiers = (function () {
 
   class SoldierManager3D {
     constructor() {
-      this.units = Array.from({ length: MAX_SOLDIERS }, makeSoldier);
+      this.units = Array.from({ length: MAX_UNITS }, makeSoldier);
       this.shots = Array.from({ length: MAX_SHOTS }, makeShot);
       this.shotCursor = 0;
       this.held = null;
       this.posts = [];
+      this.crabPosts = [];
       this._city = null;
     }
 
@@ -101,25 +119,28 @@ window.Kaiju3D.Soldiers = (function () {
       for (let i = 0; i < this.shots.length; i++) this.shots[i].active = false;
       this.held = null;
       this.posts = [];
+      this.crabPosts = [];
       this._city = null;
     }
 
-    _alloc() {
+    _alloc(kind = 'soldier') {
+      if (this._countActive(kind) >= (kind === 'crab' ? MAX_CRABS : MAX_SOLDIERS)) return null;
       for (let i = 0; i < this.units.length; i++) {
         if (!this.units[i].active) return this.units[i];
       }
       return null;
     }
 
-    _countActive() {
+    _countActive(kind = null) {
       let n = 0;
       for (let i = 0; i < this.units.length; i++) {
-        if (this.units[i].active && this.units[i].state !== 'ragdoll') n++;
+        const u = this.units[i];
+        if (u.active && u.state !== 'ragdoll' && (!kind || u.kind === kind)) n++;
       }
       return n;
     }
 
-    _spawnShot(x, y, z, vx, vy, vz) {
+    _spawnShot(x, y, z, vx, vy, vz, kind = 'bullet') {
       let slot = null;
       for (let n = 0; n < MAX_SHOTS; n++) {
         const idx = (this.shotCursor + n) % MAX_SHOTS;
@@ -131,19 +152,21 @@ window.Kaiju3D.Soldiers = (function () {
       }
       if (!slot) return;
       slot.active = true;
+      slot.kind = kind;
       slot.x = x;
       slot.y = y;
       slot.z = z;
       slot.vx = vx;
       slot.vy = vy;
       slot.vz = vz;
-      slot.life = 0.85;
+      slot.life = kind === 'microOxygen' ? 1.15 : 0.85;
     }
 
     _ensurePosts(city) {
       if (this._city === city && this.posts.length) return;
       this._city = city;
       this.posts = [];
+      this.crabPosts = [];
       const landDepth = city.depth - city.bayDepth - 16;
       let id = 0;
       for (let x = 48; x < city.width - 48; x += POST_SPACING) {
@@ -162,18 +185,52 @@ window.Kaiju3D.Soldiers = (function () {
           id++;
         }
       }
+
+      // Sporadic Destoroyah juvenile crab nests roaming alleyways and roadsides
+      let crabId = 10000;
+      let gx = 0;
+      for (let x = 76; x < city.width - 48; x += CRAB_POST_SPACING, gx++) {
+        let gz = 0;
+        for (let z = 76; z < landDepth; z += CRAB_POST_SPACING, gz++) {
+          if (((gx * 7 + gz * 13) % 5) > 2) continue; // Sporadic ~60% cluster distribution
+          const jx = x + ((crabId * 23) % 27) - 13;
+          const jz = z + ((crabId * 31) % 27) - 13;
+          const clear = city.resolveCircleCollision(jx, jz, 0.9);
+          if (city.findBuildingAtCircle(clear.x, clear.z, 1.3)) continue;
+          this.crabPosts.push({
+            id: crabId,
+            x: clear.x,
+            z: clear.z,
+            yaw: (crabId % 8) * (Math.PI * 0.25),
+            live: false
+          });
+          crabId++;
+        }
+      }
+
+      if (typeof city.getSpawnPoint === 'function') {
+        const sp = city.getSpawnPoint();
+        const near = city.resolveCircleCollision(sp.x + 22, sp.z - 28, 1.0);
+        if (!city.findBuildingAtCircle(near.x, near.z, 1.2)) {
+          this.crabPosts.push({ id: crabId, x: near.x, z: near.z, yaw: Math.PI * 0.75, live: false });
+        }
+      }
     }
 
-    _spawnPost(post, city) {
+    _spawnPost(post, city, kind = 'soldier') {
       if (post.live) return;
-      const count = 1 + (post.id % 2);
+      const isCrab = kind === 'crab';
+      const count = isCrab ? (2 + (post.id % 2)) : (1 + (post.id % 2));
       let spawned = 0;
       for (let k = 0; k < count; k++) {
-        const u = this._alloc();
+        const u = this._alloc(kind);
         if (!u) break;
-        const ox = (k === 0 ? 0 : 1.3);
-        const clear = city.resolveCircleCollision(post.x + ox, post.z + (k === 0 ? 0 : 0.6), 0.45);
+        const ox = k === 0 ? 0 : (isCrab ? (k - 0.5) * 1.65 : 1.3);
+        const oz = k === 0 ? 0 : (isCrab ? (k % 2 === 0 ? -1.1 : 1.2) : 0.6);
+        const clear = city.resolveCircleCollision(post.x + ox, post.z + oz, isCrab ? 0.55 : 0.45);
         u.active = true;
+        u.kind = kind;
+        u.scale = isCrab ? (0.86 + ((post.id + k * 7) % 10) * 0.035) : 1;
         u.state = 'idle';
         u.x = clear.x;
         u.y = typeof city.getStreetGroundY === 'function' ? city.getStreetGroundY(clear.x, clear.z) : 0;
@@ -183,10 +240,15 @@ window.Kaiju3D.Soldiers = (function () {
         u.vx = 0;
         u.vy = 0;
         u.vz = 0;
-        u.yaw = post.yaw;
+        u.yaw = post.yaw + k * 0.7;
+        u.maxHp = isCrab ? 42 : 36;
         u.hp = u.maxHp;
-        u.fireCooldown = 0.4 + Math.random() * 0.6;
-        u.walkPhase = 0;
+        u.radius = isCrab ? 0.52 * u.scale : 0.38;
+        u.height = isCrab ? 0.88 * u.scale : 1.78;
+        u.speed = isCrab ? 5.2 : 3.4;
+        u.fireCooldown = isCrab ? (0.9 + Math.random() * 1.2) : (0.4 + Math.random() * 0.6);
+        u.lungeTimer = 0;
+        u.walkPhase = Math.random() * Math.PI * 2;
         u.hitFlash = 0;
         u.despawnTimer = 0;
         u.ragdoll = null;
@@ -251,13 +313,17 @@ window.Kaiju3D.Soldiers = (function () {
       u.ragdoll = makeRagdoll(u);
       u.despawnTimer = DESPAWN_AFTER;
       if (world && world.vfx) {
+        const isCrab = u.kind === 'crab';
         world.vfx.spawnParticle({
-          x: u.x, y: 1.1, z: u.z,
-          vx: 0, vy: 1.4, vz: 0,
-          size: 0.18, endSize: 0.42,
-          r: 0.72, g: 0.12, b: 0.1, a: 0.7,
-          life: 0.28
+          x: u.x, y: isCrab ? u.y + 0.48 : 1.1, z: u.z,
+          vx: 0, vy: 1.5, vz: 0,
+          size: isCrab ? 0.22 : 0.18, endSize: isCrab ? 0.56 : 0.42,
+          r: isCrab ? 0.92 : 0.72, g: isCrab ? 0.16 : 0.12, b: isCrab ? 0.52 : 0.1, a: 0.78,
+          life: 0.30
         });
+      }
+      if (u.kind === 'crab' && world && world.sfx && typeof world.sfx.playCrabChitter === 'function') {
+        world.sfx.playCrabChitter(true);
       }
     }
 
@@ -280,6 +346,9 @@ window.Kaiju3D.Soldiers = (function () {
       u.hp -= amount;
       u.hitFlash = 0.12;
       this._alertSquad(u);
+      if (u.kind === 'crab' && world && world.sfx && typeof world.sfx.playCrabChitter === 'function') {
+        world.sfx.playCrabChitter(true);
+      }
       if (u.hp <= 0) {
         this.kill(u, world, impulseX, impulseZ);
         return true;
@@ -315,7 +384,8 @@ window.Kaiju3D.Soldiers = (function () {
         if (!u.active || u.state === 'ragdoll' || u.state === 'held') continue;
         const dx = u.x - x;
         const dz = u.z - z;
-        const dy = (u.y + 0.9) - y;
+        const cy = u.y + (u.kind === 'crab' ? 0.44 * (u.scale || 1) : 0.9);
+        const dy = cy - y;
         if (dx * dx + dz * dz + dy * dy > radius * radius) continue;
         const dist = Math.hypot(dx, dz) || 1;
         this.damage(u, amount, world, (dx / dist) * knock, (dz / dist) * knock);
@@ -332,16 +402,18 @@ window.Kaiju3D.Soldiers = (function () {
       for (let i = 0; i < this.units.length; i++) {
         const u = this.units[i];
         if (!u.active || u.state === 'held') continue;
+        const cyOff = u.kind === 'crab' ? 0.45 * (u.scale || 1) : 0.95;
         const cx = u.x - ox;
-        const cy = (u.y + 0.95) - oy;
+        const cy = (u.y + cyOff) - oy;
         const cz = u.z - oz;
         const t = cx * dx + cy * dy + cz * dz;
         if (t < 0.2 || t > bestT) continue;
         const px = ox + dx * t;
         const py = oy + dy * t;
         const pz = oz + dz * t;
-        const rad = u.state === 'ragdoll' ? 0.55 : 0.48;
-        if (Math.hypot(px - u.x, py - (u.y + 0.95), pz - u.z) <= rad) {
+        const baseRad = u.kind === 'crab' ? 0.72 * (u.scale || 1) : 0.48;
+        const rad = u.state === 'ragdoll' ? baseRad + 0.1 : baseRad;
+        if (Math.hypot(px - u.x, py - (u.y + cyOff), pz - u.z) <= rad) {
           best = u;
           bestT = t;
         }
@@ -402,8 +474,14 @@ window.Kaiju3D.Soldiers = (function () {
       for (let i = 0; i < this.posts.length; i++) {
         const post = this.posts[i];
         const dist = Math.hypot(post.x - player.x, post.z - player.z);
-        if (!post.live && dist <= RENDER_RANGE) this._spawnPost(post, city);
+        if (!post.live && dist <= RENDER_RANGE) this._spawnPost(post, city, 'soldier');
         else if (post.live && dist >= DESPAWN_RANGE) this._despawnPost(post);
+      }
+      for (let i = 0; i < this.crabPosts.length; i++) {
+        const post = this.crabPosts[i];
+        const dist = Math.hypot(post.x - player.x, post.z - player.z);
+        if (!post.live && dist <= RENDER_RANGE + 8) this._spawnPost(post, city, 'crab');
+        else if (post.live && dist >= DESPAWN_RANGE + 8) this._despawnPost(post);
       }
 
       if (this.held) {
@@ -420,6 +498,7 @@ window.Kaiju3D.Soldiers = (function () {
         const u = this.units[i];
         if (!u.active) continue;
         if (u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - dt);
+        if (u.lungeTimer > 0) u.lungeTimer = Math.max(0, u.lungeTimer - dt);
 
         if (u.state === 'held') continue;
 
@@ -498,9 +577,29 @@ window.Kaiju3D.Soldiers = (function () {
 
         if (u.aggro) {
           u.yaw = Math.atan2(dx, dz);
-          u.vx = MathUtil.lerp(u.vx, 0, Math.min(1, dt * 10));
-          u.vz = MathUtil.lerp(u.vz, 0, Math.min(1, dt * 10));
-          u.walkPhase += dt * 2.2;
+          if (u.kind === 'crab') {
+            // Destoroyah juvenile crabs scuttle aggressively toward target with lateral crab weave
+            if (dist > 1.7) {
+              const weave = Math.sin(u.walkPhase * 0.45) * 0.42;
+              const inv = 1 / dist;
+              const dirX = dx * inv;
+              const dirZ = dz * inv;
+              const spd = u.speed || 5.2;
+              u.vx = (dirX - dirZ * weave) * spd;
+              u.vz = (dirZ + dirX * weave) * spd;
+              u.x += u.vx * dt;
+              u.z += u.vz * dt;
+              u.walkPhase += dt * 16.5;
+            } else {
+              u.vx = MathUtil.lerp(u.vx, 0, Math.min(1, dt * 10));
+              u.vz = MathUtil.lerp(u.vz, 0, Math.min(1, dt * 10));
+              u.walkPhase += dt * 8.0;
+            }
+          } else {
+            u.vx = MathUtil.lerp(u.vx, 0, Math.min(1, dt * 10));
+            u.vz = MathUtil.lerp(u.vz, 0, Math.min(1, dt * 10));
+            u.walkPhase += dt * 2.2;
+          }
         } else {
           if (u.patrolWait > 0) {
             u.patrolWait -= dt;
@@ -511,14 +610,15 @@ window.Kaiju3D.Soldiers = (function () {
             const pdz = u.patrolTz - u.z;
             const pdist = Math.hypot(pdx, pdz);
             if (pdist < 0.35) {
-              u.patrolWait = 0.45 + Math.random() * 1.1;
+              u.patrolWait = u.kind === 'crab' ? (0.18 + Math.random() * 0.45) : (0.45 + Math.random() * 1.1);
               this._pickPatrolTarget(u, city);
             } else {
               const inv = 1 / (pdist || 1);
-              u.vx = pdx * inv * PATROL_SPEED;
-              u.vz = pdz * inv * PATROL_SPEED;
+              const pSpd = u.kind === 'crab' ? 2.65 : PATROL_SPEED;
+              u.vx = pdx * inv * pSpd;
+              u.vz = pdz * inv * pSpd;
               u.yaw = Math.atan2(pdx, pdz);
-              u.walkPhase += dt * 7.2;
+              u.walkPhase += dt * (u.kind === 'crab' ? 13.5 : 7.2);
             }
           }
           u.x += u.vx * dt;
@@ -544,7 +644,32 @@ window.Kaiju3D.Soldiers = (function () {
         const fireRange = u.alerted ? ALERT_FIRE_RANGE : AGGRO_RANGE;
         if (u.aggro && dist <= fireRange) {
           u.fireCooldown -= dt;
-          if (u.fireCooldown <= 0 && player.hp > 0) {
+          if (u.kind === 'crab') {
+            if (u.fireCooldown <= 0 && player.hp > 0) {
+              const playerHeightDiff = Math.abs((player.y + 0.6) - (u.y + 0.4));
+              if (dist <= 2.35 && playerHeightDiff < 1.8) {
+                // Close pharyngeal inner-jaw bite & claw lunge
+                u.lungeTimer = 0.28;
+                u.fireCooldown = 1.05 + Math.random() * 0.45;
+                if (typeof player.applyDamage === 'function') player.applyDamage(5, world);
+                if (world.sfx && typeof world.sfx.playCrabChitter === 'function') world.sfx.playCrabChitter(true);
+              } else if (dist <= 19) {
+                // Mid-range Micro-Oxygen projectile spit
+                u.lungeTimer = 0.20;
+                u.fireCooldown = 1.85 + Math.random() * 1.0;
+                const sinY = Math.sin(u.yaw);
+                const cosY = Math.cos(u.yaw);
+                const muzzleX = u.x + sinY * 0.62;
+                const muzzleY = u.y + 0.50 * (u.scale || 1);
+                const muzzleZ = u.z + cosY * 0.62;
+                const aimY = player.y + 1.05;
+                const spd = 25;
+                const inv = 1 / dist;
+                this._spawnShot(muzzleX, muzzleY, muzzleZ, dx * inv * spd, (aimY - muzzleY) * inv * spd, dz * inv * spd, 'microOxygen');
+                if (world.sfx && typeof world.sfx.playMicroOxygenSpit === 'function') world.sfx.playMicroOxygenSpit();
+              }
+            }
+          } else if (u.fireCooldown <= 0 && player.hp > 0) {
             u.fireCooldown = 0.95 + Math.random() * 0.7;
             const sinY = Math.sin(u.yaw);
             const cosY = Math.cos(u.yaw);
@@ -555,7 +680,7 @@ window.Kaiju3D.Soldiers = (function () {
             const spd = 38;
             const inv = 1 / dist;
             const dy = (aimY - muzzleY) * inv * spd;
-            this._spawnShot(muzzleX, muzzleY, muzzleZ, dx * inv * spd, dy, dz * inv * spd);
+            this._spawnShot(muzzleX, muzzleY, muzzleZ, dx * inv * spd, dy, dz * inv * spd, 'bullet');
             if (world.sfx && typeof world.sfx.playMilitaryShot === 'function') world.sfx.playMilitaryShot();
           }
         }
@@ -600,6 +725,118 @@ window.Kaiju3D.Soldiers = (function () {
       }
       u.patrolTx = u.homeX;
       u.patrolTz = u.homeZ;
+    }
+
+    _renderDestoroyahCrab3D(renderer, u, time) {
+      // 1995 Godzilla vs. Destoroyah Juvenile Crawler / Micro-Crab Form
+      const s = u.scale || 1;
+      const f = u.hitFlash > 0 ? 0.45 : 0;
+      const shellR = Math.min(1, 0.36 + f), shellG = Math.min(1, 0.045 + f * 0.2), shellB = Math.min(1, 0.08 + f * 0.2);
+      const darkR = 0.145 + f * 0.2, darkG = 0.028 + f * 0.1, darkB = 0.05;
+      const ridgeR = Math.min(1, 0.50 + f * 0.3), ridgeG = 0.08, ridgeB = 0.12;
+      const bellyR = 0.78, bellyG = 0.12, bellyB = 0.18;
+      const yaw = u.yaw;
+      const sinY = Math.sin(yaw);
+      const cosY = Math.cos(yaw);
+      const bob = Math.sin(u.walkPhase * 2) * 0.028 * s;
+      const lunge = u.lungeTimer > 0 ? Math.sin((u.lungeTimer / 0.28) * Math.PI) : 0;
+      const bodyPitch = -0.06 + lunge * 0.22;
+
+      const pt = (lx, ly, lz) => ({
+        x: u.x + cosY * (lx * s) + sinY * (lz * s),
+        y: u.y + ly * s + bob,
+        z: u.z - sinY * (lx * s) + cosY * (lz * s)
+      });
+
+      // 1. Broad Armored Horseshoe-Crab / Trilobite Thorax & Glowing Micro-Oxygen Underbelly
+      const bellyP = pt(0, 0.28, 0.02);
+      renderer.pushSphere(bellyP.x, bellyP.y, bellyP.z, 0.64 * s, 0.20 * s, 0.72 * s, bellyR, bellyG, bellyB, 1, 0.35, yaw, bodyPitch, 0);
+      const mainShell = pt(0, 0.42, 0.02);
+      renderer.pushHiSphere(mainShell.x, mainShell.y, mainShell.z, 0.86 * s, 0.28 * s, 0.92 * s, shellR, shellG, shellB, 1, 0, yaw, bodyPitch, 0);
+      const rimShell = pt(0, 0.36, 0.04);
+      renderer.pushBox(rimShell.x, rimShell.y, rimShell.z, 0.92 * s, 0.10 * s, 0.74 * s, darkR, darkG, darkB, 1, 0, yaw, bodyPitch, 0);
+
+      // 3 overlapping spiked abdominal carapace segments behind main shell
+      for (let seg = 0; seg < 3; seg++) {
+        const szScale = 1 - seg * 0.22;
+        const pSeg = pt(0, 0.40 - seg * 0.02, -0.34 - seg * 0.16);
+        renderer.pushHiSphere(pSeg.x, pSeg.y, pSeg.z, 0.62 * szScale * s, 0.22 * szScale * s, 0.26 * s, ridgeR, ridgeG, ridgeB, 1, 0, yaw, bodyPitch - 0.1, 0);
+        // Lateral carapace barbs / spikes
+        for (const side of [-1, 1]) {
+          const sp = pt(side * 0.32 * szScale, 0.40 - seg * 0.02, -0.36 - seg * 0.16);
+          renderer.pushBox(sp.x, sp.y, sp.z, 0.14 * s, 0.06 * s, 0.12 * s, darkR, darkG, darkB, 1, 0, yaw - side * 0.45);
+        }
+      }
+
+      // 2. Signature Destoroyah Head Hood, Swept-Back Devil Crown Fins, Horn & 4 Menacing Bead Eyes
+      const hood = pt(0, 0.44, 0.38);
+      renderer.pushHiSphere(hood.x, hood.y, hood.z, 0.56 * s, 0.24 * s, 0.52 * s, shellR, shellG, shellB, 1, 0, yaw, bodyPitch + 0.14, 0);
+      // Central embryonic golden-amber Destoroyah Slicer Horn nub
+      const hornP = pt(0, 0.57, 0.52);
+      renderer.pushBox(hornP.x, hornP.y, hornP.z, 0.07 * s, 0.16 * s, 0.16 * s, 0.90, 0.72, 0.24, 1, 0.35, yaw, 0.45, 0);
+      for (const side of [-1, 1]) {
+        // Backward-swept winged jagged head crown / frill
+        const crest1 = pt(side * 0.26, 0.56, 0.24);
+        renderer.pushBox(crest1.x, crest1.y, crest1.z, 0.28 * s, 0.06 * s, 0.40 * s, ridgeR, ridgeG, ridgeB, 1, 0, yaw - side * 0.52, -0.26, side * 0.28);
+        const crestTip = pt(side * 0.40, 0.64, 0.04);
+        renderer.pushBox(crestTip.x, crestTip.y, crestTip.z, 0.16 * s, 0.05 * s, 0.24 * s, darkR, darkG, darkB, 1, 0, yaw - side * 0.62, -0.35, side * 0.22);
+        // 2 Pairs of small glowing crustacean eyes beneath armored brow
+        const eyeIn = pt(side * 0.09, 0.43, 0.61);
+        const eyeOut = pt(side * 0.17, 0.42, 0.56);
+        renderer.pushSphere(eyeIn.x, eyeIn.y, eyeIn.z, 0.055 * s, 0.045 * s, 0.055 * s, 1.0, 0.84, 0.18, 1, 2.2);
+        renderer.pushSphere(eyeOut.x, eyeOut.y, eyeOut.z, 0.042 * s, 0.036 * s, 0.042 * s, 1.0, 0.62, 0.14, 1, 1.8);
+        // Lateral biting pincer mandibles
+        const mandSnap = 0.22 + Math.sin(time * 9 + side) * 0.06 + lunge * 0.35;
+        const mandP = pt(side * (0.14 + mandSnap * 0.18), 0.29, 0.66);
+        renderer.pushBox(mandP.x, mandP.y, mandP.z, 0.08 * s, 0.07 * s, 0.24 * s, darkR, darkG, darkB, 1, 0, yaw - side * (0.35 + mandSnap * 0.4), 0.12, 0);
+      }
+
+      // Alien-inspired Extendable Pharyngeal Inner Jaw (darts out when biting/spitting!)
+      const jawExt = 0.56 + lunge * 0.38;
+      const jawStem = pt(0, 0.30, jawExt * 0.88);
+      renderer.pushCylinder(jawStem.x, jawStem.y, jawStem.z, yaw, Math.PI * 0.5 + 0.08, 0, 0.055 * s, (0.28 + lunge * 0.34) * s, 0.055 * s, 0.82, 0.16, 0.32, 1, 0.45);
+      const jawHead = pt(0, 0.30, jawExt + 0.10);
+      renderer.pushSphere(jawHead.x, jawHead.y, jawHead.z, 0.095 * s, 0.085 * s, 0.12 * s, 1.0, 0.32, 0.64, 1, 0.9 + lunge);
+
+      // 3. 2 Front Scythe-Pincer Claw Arms (reaching ahead & slashing on lunge)
+      for (const side of [-1, 1]) {
+        const swing = lunge * 0.45 + Math.sin(u.walkPhase + side) * 0.14;
+        const sh = pt(side * 0.28, 0.32, 0.38);
+        const elbow = pt(side * 0.46, 0.32 + swing * 0.15, 0.56 + lunge * 0.12);
+        const tip = pt(side * (0.32 - lunge * 0.14), 0.26 + lunge * 0.10, 0.82 + lunge * 0.16);
+        renderer.pushCylinder((sh.x + elbow.x) * 0.5, (sh.y + elbow.y) * 0.5, (sh.z + elbow.z) * 0.5, yaw + side * 0.65, 1.28, 0, 0.075 * s, 0.28 * s, 0.075 * s, ridgeR, ridgeG, ridgeB, 1, 0);
+        renderer.pushCylinder((elbow.x + tip.x) * 0.5, (elbow.y + tip.y) * 0.5, (elbow.z + tip.z) * 0.5, yaw - side * 0.45, 1.38, 0, 0.068 * s, 0.34 * s, 0.068 * s, darkR, darkG, darkB, 1, 0);
+        renderer.pushBox(tip.x, tip.y, tip.z, 0.07 * s, 0.08 * s, 0.20 * s, 0.28, 0.05, 0.08, 1, 0, yaw - side * 0.55);
+      }
+
+      // 4. 6 Rapid-Scuttling Crustacean Legs (3 pairs left & right in tripod gait!)
+      for (let pair = 0; pair < 3; pair++) {
+        const lzBase = 0.20 - pair * 0.22;
+        const legSpreadZ = (1 - pair) * 0.14;
+        for (const side of [-1, 1]) {
+          const ph = u.walkPhase + pair * 2.1 + (side > 0 ? Math.PI : 0);
+          const lift = Math.max(0, Math.sin(ph)) * 0.12;
+          const stepF = Math.cos(ph) * 0.11;
+          const root = pt(side * 0.32, 0.30, lzBase);
+          const knee = pt(side * 0.58, 0.42 + lift, lzBase + legSpreadZ + stepF * 0.5);
+          const foot = pt(side * 0.68, 0.02 + lift * 0.7, lzBase + legSpreadZ * 1.4 + stepF);
+          const ux = knee.x - root.x, uy = knee.y - root.y, uz = knee.z - root.z;
+          renderer.pushCylinder((root.x + knee.x) * 0.5, (root.y + knee.y) * 0.5, (root.z + knee.z) * 0.5, Math.atan2(ux, uz), Math.atan2(Math.hypot(ux, uz), uy), 0, 0.055 * s, Math.hypot(ux, uy, uz), 0.055 * s, ridgeR, ridgeG, ridgeB, 1, 0);
+          const tx = foot.x - knee.x, ty = foot.y - knee.y, tz = foot.z - knee.z;
+          renderer.pushCylinder((knee.x + foot.x) * 0.5, (knee.y + foot.y) * 0.5, (knee.z + foot.z) * 0.5, Math.atan2(tx, tz), Math.atan2(Math.hypot(tx, tz), ty), 0, 0.042 * s, Math.hypot(tx, ty, tz), 0.042 * s, darkR, darkG, darkB, 1, 0);
+        }
+      }
+
+      // 5. Segmented Whip Tail & Destoroyah Pincer Stinger Tip
+      for (let t = 0; t < 4; t++) {
+        const tp = pt(Math.sin(time * 5 + t * 0.8) * 0.05, 0.34 + t * 0.09, -0.70 - t * 0.17);
+        const tw = (0.16 - t * 0.025) * s;
+        renderer.pushCylinder(tp.x, tp.y, tp.z, yaw, 1.15 - t * 0.18, 0, tw * 0.55, 0.22 * s, tw * 0.55, t % 2 === 0 ? shellR : darkR, shellG, shellB, 1, 0);
+      }
+      const tailTip = pt(Math.sin(time * 5 + 3.0) * 0.05, 0.66, -1.32);
+      for (const side of [-1, 1]) {
+        renderer.pushBox(tailTip.x + cosY * side * 0.06 * s, tailTip.y, tailTip.z - sinY * side * 0.06 * s, 0.05 * s, 0.06 * s, 0.18 * s, darkR, darkG, darkB, 1, 0, yaw + side * 0.28, -0.45, 0);
+      }
     }
 
     _renderSoldier3D(renderer, u) {
@@ -678,25 +915,32 @@ window.Kaiju3D.Soldiers = (function () {
 
         if (u.state === 'ragdoll' && u.ragdoll) {
           const fade = MathUtil.clamp(u.despawnTimer / 1.2, 0.15, 1);
+          const isCrab = u.kind === 'crab';
           for (let p = 0; p < u.ragdoll.length; p++) {
             const part = u.ragdoll[p];
             renderer.pushBox(
               part.x, part.y, part.z,
               part.sx, part.sy, part.sz,
-              0.28, 0.34, 0.22, fade, 0,
+              isCrab ? 0.36 : 0.28, isCrab ? 0.045 : 0.34, isCrab ? 0.08 : 0.22, fade, 0,
               part.yaw, part.pitch, part.roll
             );
           }
           continue;
         }
 
-        this._renderSoldier3D(renderer, u);
+        if (u.kind === 'crab') this._renderDestoroyahCrab3D(renderer, u, time);
+        else this._renderSoldier3D(renderer, u);
       }
 
       for (let i = 0; i < this.shots.length; i++) {
         const s = this.shots[i];
         if (!s.active) continue;
-        renderer.pushSphere(s.x, s.y, s.z, 0.05, 0.05, 0.12, 1.0, 0.86, 0.32, 1, 0.8);
+        if (s.kind === 'microOxygen') {
+          renderer.pushGlowSphere(s.x, s.y, s.z, 0.16, 0.16, 0.16, 0.78, 0.12, 0.92, 0.52, 2.2);
+          renderer.pushGlowSphere(s.x, s.y, s.z, 0.08, 0.08, 0.08, 1.0, 0.42, 0.78, 0.96, 2.8);
+        } else {
+          renderer.pushSphere(s.x, s.y, s.z, 0.05, 0.05, 0.12, 1.0, 0.86, 0.32, 1, 0.8);
+        }
       }
     }
   }
