@@ -353,7 +353,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
         }
       }
 
-      const blastR = this.def.capabilities?.meltdownRadius ?? 430;
+      const blastR = this.def.capabilities?.meltdownRadius ?? 645;
       const blastScale = blastR / 860;
       this.activeMeltdownPulse = {
         elapsed: 0,

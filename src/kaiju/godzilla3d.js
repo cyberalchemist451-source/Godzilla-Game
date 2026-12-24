@@ -138,21 +138,36 @@ window.Kaiju3D = window.Kaiju3D || {};
     );
     renderer.pushSphere(handX, handY, handZ, 5.8 * S, 5.2 * S, 6.4 * S, hR * 0.92, hG * 0.92, hB * 0.92, 1, hEm, forearmYaw);
 
-    // Burning Godzilla volumetric furnace glow over shoulders & upper arms (lets shader veins shine crisply through!)
-    if (burnAmt > 0.05 && renderer.pushGlowSphere) {
-      const gAlpha = (0.28 + burnPulse * 0.14) * burnAmt;
-      renderer.pushGlowSphere(
-        shoulderX + rightX * (side * 2.5 * S) + sinY * (2.6 * S), shoulderY + 0.6 * S, shoulderZ + rightZ * (side * 2.5 * S) + cosY * (2.6 * S),
-        8.2 * S * burnAmt, 9.6 * S * burnAmt, 8.6 * S * burnAmt,
-        1.0, 0.24 + burnPulse * 0.12, 0.02, gAlpha, 2.0, bodyYaw
+    // Classic 1995 Burning Godzilla glowing molten thermal patches + volumetric furnace halo over shoulders & upper arms
+    if (burnAmt > 0.05) {
+      const bEm = 0.72 + burnPulse * 0.26;
+      renderer.pushSphere(
+        shoulderX + rightX * (side * 2.2 * S) + sinY * (2.6 * S), shoulderY + 0.6 * S, shoulderZ + rightZ * (side * 2.2 * S) + cosY * (2.6 * S),
+        5.8 * S * burnAmt, 6.2 * S * burnAmt, 6.4 * S * burnAmt,
+        1.0, 0.28 + burnPulse * 0.22, 0.04, 1, bEm, bodyYaw
       );
-      renderer.pushGlowSphere(
-        (shoulderX + elbowX) * 0.5 + aRightX * (side * 2.0 * S) + aSin * (1.2 * S),
+      renderer.pushSphere(
+        (shoulderX + elbowX) * 0.5 + aRightX * (side * 1.9 * S) + aSin * (1.2 * S),
         (shoulderY + elbowY) * 0.5,
-        (shoulderZ + elbowZ) * 0.5 + aRightZ * (side * 2.0 * S) + aCos * (1.2 * S),
-        6.4 * S * burnAmt, 7.8 * S * burnAmt, 6.8 * S * burnAmt,
-        1.0, 0.20 + burnPulse * 0.10, 0.015, gAlpha * 0.85, 2.0, armDirYaw
+        (shoulderZ + elbowZ) * 0.5 + aRightZ * (side * 1.9 * S) + aCos * (1.2 * S),
+        4.6 * S * burnAmt, 6.0 * S * burnAmt, 5.2 * S * burnAmt,
+        1.0, 0.22 + burnPulse * 0.18, 0.03, 1, bEm * 0.92, armDirYaw
       );
+      if (renderer.pushGlowSphere) {
+        const gAlpha = (0.28 + burnPulse * 0.14) * burnAmt;
+        renderer.pushGlowSphere(
+          shoulderX + rightX * (side * 2.5 * S) + sinY * (2.6 * S), shoulderY + 0.6 * S, shoulderZ + rightZ * (side * 2.5 * S) + cosY * (2.6 * S),
+          8.2 * S * burnAmt, 9.6 * S * burnAmt, 8.6 * S * burnAmt,
+          1.0, 0.24 + burnPulse * 0.12, 0.02, gAlpha, 2.0, bodyYaw
+        );
+        renderer.pushGlowSphere(
+          (shoulderX + elbowX) * 0.5 + aRightX * (side * 2.0 * S) + aSin * (1.2 * S),
+          (shoulderY + elbowY) * 0.5,
+          (shoulderZ + elbowZ) * 0.5 + aRightZ * (side * 2.0 * S) + aCos * (1.2 * S),
+          6.4 * S * burnAmt, 7.8 * S * burnAmt, 6.8 * S * burnAmt,
+          1.0, 0.20 + burnPulse * 0.10, 0.015, gAlpha * 0.85, 2.0, armDirYaw
+        );
+      }
     }
 
     // 4 sculpted fingers + knuckle joints + curved claws
@@ -208,14 +223,27 @@ window.Kaiju3D = window.Kaiju3D || {};
     const thighEm = (!hasFlash && burnAmt > 0.04) ? Math.max(-2.78, hEm - 0.28 * burnAmt) : hEm;
     renderer.pushHiSphere(thighX, thighY, thighZ, 13.8 * S, 24.5 * SY, 19.8 * S, hR, hG, hB, 1, thighEm, outYaw, thighPitch, 0);
 
-    // Soft volcanic heat aura over outer thighs so deep-orange magma veins shine right through dark scales!
-    if (burnAmt > 0.05 && renderer.pushGlowSphere) {
-      const thAlpha = (0.30 + burnPulse * 0.14) * burnAmt;
-      renderer.pushGlowSphere(
-        thighX + rightX * (side * 5.2 * S) + sinY * (4.4 * S), thighY + 1.6 * SY, thighZ + rightZ * (side * 5.2 * S) + cosY * (4.4 * S),
-        10.5 * S * burnAmt, 17.5 * SY * burnAmt, 13.5 * S * burnAmt,
-        1.0, 0.24 + burnPulse * 0.14, 0.02, thAlpha, 2.0, outYaw, thighPitch, 0
+    // Classic 1995 Burning Godzilla glowing molten thigh patches + volcanic heat aura over outer thighs!
+    if (burnAmt > 0.05) {
+      const bEm = 0.78 + burnPulse * 0.20;
+      renderer.pushSphere(
+        thighX + rightX * (side * 4.6 * S) + sinY * (4.4 * S), thighY + 1.8 * SY, thighZ + rightZ * (side * 4.6 * S) + cosY * (4.4 * S),
+        7.8 * S * burnAmt, 14.5 * SY * burnAmt, 12.2 * S * burnAmt,
+        1.0, 0.26 + burnPulse * 0.22, 0.03, 1, bEm, outYaw, thighPitch, 0
       );
+      renderer.pushSphere(
+        thighX + rightX * (side * 5.2 * S) + sinY * (5.2 * S), thighY + 2.2 * SY, thighZ + rightZ * (side * 5.2 * S) + cosY * (5.2 * S),
+        4.6 * S * burnAmt, 9.2 * SY * burnAmt, 7.6 * S * burnAmt,
+        1.0, 0.68 + burnPulse * 0.22, 0.14, 1, 0.96, outYaw, thighPitch, 0
+      );
+      if (renderer.pushGlowSphere) {
+        const thAlpha = (0.30 + burnPulse * 0.14) * burnAmt;
+        renderer.pushGlowSphere(
+          thighX + rightX * (side * 5.2 * S) + sinY * (4.4 * S), thighY + 1.6 * SY, thighZ + rightZ * (side * 5.2 * S) + cosY * (4.4 * S),
+          10.5 * S * burnAmt, 17.5 * SY * burnAmt, 13.5 * S * burnAmt,
+          1.0, 0.24 + burnPulse * 0.14, 0.02, thAlpha, 2.0, outYaw, thighPitch, 0
+        );
+      }
     }
 
     // Bending knee leading shin forward during swing & flexing softly at footplant weight settle
@@ -265,7 +293,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       canBurn: true,
       burnAuraRadius: 195,
       burnAuraDps: 150,
-      meltdownRadius: 430,
+      meltdownRadius: 645,
       maxAltitude: 0,
       ascendSpeed: 0,
       flySpeedMultiplier: 1
@@ -545,30 +573,41 @@ window.Kaiju3D = window.Kaiju3D || {};
         );
       }
 
-      // 1995 BURNING GODZILLA VOLUMETRIC CHEST/FLANK FURNACE GLOW (radiates deep orange heat over crisp procedural veins without hiding scales!)
-      if (burnAmt > 0.05 && renderer.pushGlowSphere) {
+      // 1995 BURNING GODZILLA GLOWING MOLTEN PATCHES + VOLUMETRIC CHEST/FLANK FURNACE BLOOM
+      if (burnAmt > 0.05) {
+        const bEm = Math.min(1, 0.84 + burnPulse * 0.14 + burnHeat * 0.16);
         const hGrow = 1 + burnHeat * 0.22;
-        const pG = Math.min(1, 0.22 + burnPulse * 0.12 + burnHeat * 0.24);
-        const pB = Math.min(1, 0.02 + burnHeat * 0.08);
+        const pG = Math.min(1, 0.22 + burnPulse * 0.20 + burnHeat * 0.36);
+        const pB = Math.min(1, 0.03 + burnHeat * 0.18);
         const fAlpha = (0.28 + burnPulse * 0.12 + burnHeat * 0.22) * burnAmt;
         for (const side of [-1, 1]) {
-          // Soft radiant chest furnace halos
-          const px = bodyX + upperOffX + rightX * (side * 6.4 * S) + sinY * (11.2 * S);
+          // Iconic glowing molten chest patches across pectorals + volumetric furnace halo
+          const px = bodyX + upperOffX + rightX * (side * 6.2 * S) + sinY * (10.4 * S);
           const py = baseY + 41.2 * SY + side * walkRoll * 8 * SY + breathRise;
-          const pz = bodyZ + upperOffZ + rightZ * (side * 6.4 * S) + cosY * (11.2 * S);
-          renderer.pushGlowSphere(px, py, pz, 12.0 * S * burnAmt * hGrow, 10.5 * SY * burnAmt * hGrow, 9.5 * S * burnAmt * hGrow, 1.0, pG, pB, fAlpha, 2.0, bodyYaw, walkPitch, walkRoll);
+          const pz = bodyZ + upperOffZ + rightZ * (side * 6.2 * S) + cosY * (10.4 * S);
+          renderer.pushSphere(px, py, pz, 10.6 * S * burnAmt * hGrow, 9.4 * SY * burnAmt * hGrow, 8.8 * S * burnAmt * hGrow, 1.0, pG, pB, 1, bEm, bodyYaw, walkPitch, walkRoll);
+          renderer.pushSphere(px + sinY * (1.2 * S), py + 0.4 * SY, pz + cosY * (1.2 * S), 6.2 * S * burnAmt * hGrow, 5.6 * SY * burnAmt * hGrow, 5.4 * S * burnAmt * hGrow, 1.0, Math.min(1, 0.72 + burnPulse * 0.18 + burnHeat * 0.22), Math.min(1, 0.16 + burnHeat * 0.42), 1, 1.0, bodyYaw, walkPitch, walkRoll);
 
-          // Lower rib/flank furnace heat bloom
-          const fx = bodyX + upperOffX * 0.4 + rightX * (side * 11.4 * S) + sinY * (4.2 * S);
+          // Blazing molten flank patches on lower ribs/abdomen
+          const fx = bodyX + upperOffX * 0.4 + rightX * (side * 10.4 * S) + sinY * (4.2 * S);
           const fy = baseY + 28.5 * SY + breathRise * 0.4;
-          const fz = bodyZ + upperOffZ * 0.4 + rightZ * (side * 11.4 * S) + cosY * (4.2 * S);
-          renderer.pushGlowSphere(fx, fy, fz, 10.5 * S * burnAmt * hGrow, 15.0 * SY * burnAmt * hGrow, 13.0 * S * burnAmt * hGrow, 1.0, pG * 0.92, pB, fAlpha * 0.92, 2.0, bodyYaw, walkPitch, walkRoll);
+          const fz = bodyZ + upperOffZ * 0.4 + rightZ * (side * 10.4 * S) + cosY * (4.2 * S);
+          renderer.pushSphere(fx, fy, fz, 8.8 * S * burnAmt * hGrow, 12.2 * SY * burnAmt * hGrow, 11.4 * S * burnAmt * hGrow, 1.0, pG, pB, 1, bEm * 0.96, bodyYaw, walkPitch, walkRoll);
+
+          if (renderer.pushGlowSphere) {
+            renderer.pushGlowSphere(px + rightX * (side * 0.2 * S) + sinY * (0.8 * S), py, pz + rightZ * (side * 0.2 * S) + cosY * (0.8 * S), 12.0 * S * burnAmt * hGrow, 10.5 * SY * burnAmt * hGrow, 9.5 * S * burnAmt * hGrow, 1.0, Math.min(1, 0.22 + burnPulse * 0.12 + burnHeat * 0.24), Math.min(1, 0.02 + burnHeat * 0.08), fAlpha, 2.0, bodyYaw, walkPitch, walkRoll);
+            renderer.pushGlowSphere(fx + rightX * (side * 1.0 * S), fy, fz + rightZ * (side * 1.0 * S), 10.5 * S * burnAmt * hGrow, 15.0 * SY * burnAmt * hGrow, 13.0 * S * burnAmt * hGrow, 1.0, Math.min(1, 0.20 + burnPulse * 0.11 + burnHeat * 0.22), Math.min(1, 0.02 + burnHeat * 0.08), fAlpha * 0.92, 2.0, bodyYaw, walkPitch, walkRoll);
+          }
         }
-        // Central sternum thermal heart glow
-        const cx = bodyX + upperOffX * 0.78 + sinY * (13.4 * S);
-        const cy = baseY + 35.8 * SY + breathRise * 0.75;
-        const cz = bodyZ + upperOffZ * 0.78 + cosY * (13.4 * S);
-        renderer.pushGlowSphere(cx, cy, cz, (19 + burnHeat * 14) * S * burnAmt, (20 + burnHeat * 14) * SY * burnAmt, (14 + burnHeat * 12) * S * burnAmt, 1.0, 0.24 + burnHeat * 0.24, 0.02 + burnHeat * 0.06, fAlpha * 1.15, 2.0, bodyYaw, walkPitch, walkRoll);
+        // Central glowing sternum meltdown core + radiant furnace bloom
+        const cx = bodyX + upperOffX * 0.78 + sinY * (12.8 * S);
+        const cy = baseY + 36.2 * SY + breathRise * 0.75;
+        const cz = bodyZ + upperOffZ * 0.78 + cosY * (12.8 * S);
+        renderer.pushSphere(cx, cy, cz, 12.4 * S * burnAmt * hGrow, 11.6 * SY * burnAmt * hGrow, 8.2 * S * burnAmt * hGrow, 1.0, Math.min(1, 0.34 + burnPulse * 0.22 + burnHeat * 0.38), Math.min(1, 0.04 + burnHeat * 0.24), 1, 0.98, bodyYaw, walkPitch, walkRoll);
+        renderer.pushSphere(cx + sinY * (1.0 * S), cy + 1.2 * SY, cz + cosY * (1.0 * S), 6.8 * S * burnAmt * hGrow, 6.2 * SY * burnAmt * hGrow, 5.2 * S * burnAmt * hGrow, 1.0, Math.min(1, 0.84 + burnHeat * 0.14), Math.min(1, 0.30 + burnHeat * 0.52), 1, 1.0, bodyYaw, walkPitch, walkRoll);
+        if (renderer.pushGlowSphere) {
+          renderer.pushGlowSphere(cx + sinY * (0.6 * S), cy - 0.4 * SY, cz + cosY * (0.6 * S), (19 + burnHeat * 14) * S * burnAmt, (20 + burnHeat * 14) * SY * burnAmt, (14 + burnHeat * 12) * S * burnAmt, 1.0, 0.24 + burnHeat * 0.24, 0.02 + burnHeat * 0.06, fAlpha * 1.15, 2.0, bodyYaw, walkPitch, walkRoll);
+        }
       }
 
       // Full-body deep volcanic heat aura escalating near Meltdown & peaking blinding white-gold on detonation!
