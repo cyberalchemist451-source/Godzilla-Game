@@ -1119,9 +1119,9 @@ window.Kaiju3D.HumanRegistry = (function () {
           const r = this.chestChargeRatio;
           const yaw = this.chestAimYaw ?? this.yaw;
           const pulse = 0.09 + r * 0.18 + Math.sin((time || 0) * 32) * 0.025;
-          renderer.pushGlowCylinder(c.x, c.y, c.z, yaw, Math.PI / 2, 0, pulse * 1.45, 0.016, pulse * 1.45, 0.72, 0.94, 1.0, 0.38 + r * 0.45, 2.3);
-          renderer.pushGlowSphere(c.x, c.y, c.z, 0.07 + r * 0.11, 0.07 + r * 0.11, 0.07 + r * 0.11, 1.0, 0.99, 0.92, 0.92, 2.6 + r * 0.8);
-          renderer.pushGlowSphere(c.x, c.y, c.z, (0.28 - r * 0.12) * 1.5, 0.026, 0.026, 0.82, 0.97, 1.0, 0.65 * r, 2.5);
+          renderer.pushGlowCylinder(c.x, c.y, c.z, yaw, Math.PI / 2, 0, pulse * 1.45, 0.018, pulse * 1.45, 1.0, 0.72, 0.16, 0.62 + r * 0.34, 2.6);
+          renderer.pushGlowSphere(c.x, c.y, c.z, 0.07 + r * 0.11, 0.07 + r * 0.11, 0.07 + r * 0.11, 1.0, 0.98, 0.84, 0.98, 2.9 + r * 0.6);
+          renderer.pushGlowSphere(c.x, c.y, c.z, (0.28 - r * 0.12) * 1.5, 0.028, 0.028, 1.0, 0.82, 0.22, 0.85 * r, 2.8);
         }
         return;
       }
@@ -1134,23 +1134,23 @@ window.Kaiju3D.HumanRegistry = (function () {
       const mz = b.oz + b.dz * len * 0.5;
       const yaw = Math.atan2(b.dx, b.dz);
       const pitch = Math.acos(Math.max(-1, Math.min(1, b.dy)));
-      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.38 * flicker, len, 0.38 * flicker, 1.0, 0.64, 0.14, 0.36, 2.3);
-      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.25 * flicker, len, 0.25 * flicker, 0.76, 0.95, 1.0, 0.66, 2.7);
-      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.12 * flicker, len, 0.12 * flicker, 1.0, 0.99, 0.92, 0.98, 3.0);
-      // Chest reactor muzzle corona disc + surging shockwave rings along beam
-      renderer.pushGlowCylinder(b.ox + b.dx * 0.08, b.oy + b.dy * 0.08, b.oz + b.dz * 0.08, yaw, pitch, 0, 0.44 * flicker, 0.032, 0.44 * flicker, 0.82, 0.97, 1.0, 0.75, 2.9);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.40 * flicker, len, 0.40 * flicker, 1.0, 0.46, 0.05, 0.62, 2.6);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.26 * flicker, len, 0.26 * flicker, 1.0, 0.82, 0.18, 0.90, 2.9);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.13 * flicker, len, 0.13 * flicker, 1.0, 0.98, 0.84, 1.0, 3.2);
+      // Chest reactor muzzle corona disc + surging yellow-orange shockwave rings along beam
+      renderer.pushGlowCylinder(b.ox + b.dx * 0.08, b.oy + b.dy * 0.08, b.oz + b.dz * 0.08, yaw, pitch, 0, 0.46 * flicker, 0.036, 0.46 * flicker, 1.0, 0.78, 0.18, 0.90, 3.0);
       for (let k = 0; k < 3; k++) {
         const phase = (((time || 0) * 5.8 + k * 0.33) % 1);
         const dist = 0.25 + phase * Math.max(0.5, len - 0.5);
-        const rw = (0.34 + phase * 0.22) * (1 - phase * 0.25);
+        const rw = (0.36 + phase * 0.22) * (1 - phase * 0.25);
         renderer.pushGlowCylinder(
           b.ox + b.dx * dist, b.oy + b.dy * dist, b.oz + b.dz * dist,
-          yaw, pitch, 0, rw, 0.028, rw, 0.84, 0.98, 1.0, 0.58 * (1 - phase * 0.5), 2.8
+          yaw, pitch, 0, rw, 0.032, rw, 1.0, 0.84, 0.24, 0.84 * (1 - phase * 0.38), 2.9
         );
       }
-      renderer.pushGlowSphere(b.ox, b.oy, b.oz, 0.24 * flicker, 0.24 * flicker, 0.24 * flicker, 1.0, 0.99, 0.92, 1, 2.9);
+      renderer.pushGlowSphere(b.ox, b.oy, b.oz, 0.25 * flicker, 0.25 * flicker, 0.25 * flicker, 1.0, 0.98, 0.86, 1, 3.0);
       const ex = b.ox + b.dx * len, ey = b.oy + b.dy * len, ez = b.oz + b.dz * len;
-      renderer.pushGlowSphere(ex, ey, ez, 0.32 * flicker, 0.32 * flicker, 0.32 * flicker, 1.0, 0.98, 0.88, 0.95, 2.8);
+      renderer.pushGlowSphere(ex, ey, ez, 0.34 * flicker, 0.34 * flicker, 0.34 * flicker, 1.0, 0.84, 0.24, 0.98, 3.0);
     }
 
     _renderMeleeSwipe(renderer) {

@@ -15,10 +15,9 @@ window.Kaiju3D = window.Kaiju3D || {};
   const DARK = [0.07, 0.07, 0.09];
   const EYE = [0.84, 0.97, 1.0];
   const CORE = [0.90, 0.97, 1.0];
-  const LASER_CORE = [1.0, 0.99, 0.92];
-  const LASER_CYAN = [0.76, 0.95, 1.0];
-  const LASER_MID = [1.0, 0.86, 0.32];
-  const LASER_GLOW = [1.0, 0.60, 0.10];
+  const LASER_CORE = [1.0, 0.98, 0.84];
+  const LASER_MID = [1.0, 0.82, 0.18];
+  const LASER_GLOW = [1.0, 0.46, 0.05];
 
   function tint(rgb, flash) {
     return [
@@ -122,37 +121,37 @@ window.Kaiju3D = window.Kaiju3D || {};
     const mx = origin.x + b.dirX * length * 0.5;
     const my = origin.y + b.dirY * length * 0.5;
     const mz = origin.z + b.dirZ * length * 0.5;
-    const outer = radius * (2.45 + power * 0.95) * shimmer;
-    const mid = radius * (1.42 + power * 0.48) * shimmer;
-    const core = radius * (0.68 + power * 0.24) * shimmer;
-    // Outer warm plasma scatter + iconic Mark III ionic cyan-white sheath + blinding white core
-    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, outer, length, outer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.30 + power * 0.16, 2.2);
-    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, mid, length, mid, LASER_CYAN[0], LASER_CYAN[1], LASER_CYAN[2], 0.68 + power * 0.20, 2.7);
-    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, core, length, core, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.98, 3.0);
+    const outer = radius * (2.65 + power * 0.95) * shimmer;
+    const mid = radius * (1.58 + power * 0.50) * shimmer;
+    const core = radius * (0.76 + power * 0.25) * shimmer;
+    // Dense bright glowing orange/yellow outer plasma + vivid golden-yellow sheath + white-hot core
+    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, outer, length, outer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], Math.min(0.88, 0.56 + power * 0.18), 2.6);
+    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, mid, length, mid, LASER_MID[0], LASER_MID[1], LASER_MID[2], Math.min(0.98, 0.88 + power * 0.10), 2.9);
+    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, core, length, core, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 1.0, 3.2);
 
-    // Muzzle flash disc + horizontal optical flare right off the palm
+    // Muzzle flash disc + warm yellow-orange optical flare right off the palm
     renderer.pushGlowCylinder(
       origin.x + b.dirX * 0.05, origin.y + b.dirY * 0.05, origin.z + b.dirZ * 0.05,
-      b.yaw, b.pitch, 0, core * 4.4, 0.018, core * 4.4, LASER_CYAN[0], LASER_CYAN[1], LASER_CYAN[2], 0.78, 2.9
+      b.yaw, b.pitch, 0, core * 4.5, 0.022, core * 4.5, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.92, 3.0
     );
-    drawGlow(renderer, origin, core * 2.9 * shimmer, core * 2.9 * shimmer, core * 2.9 * shimmer, LASER_CORE, 0.98, 2.8 + power * 0.5);
-    renderer.pushGlowSphere(origin.x, origin.y, origin.z, 0.26 * shimmer, 0.022, 0.022, LASER_CYAN[0], LASER_CYAN[1], LASER_CYAN[2], 0.72, 2.7);
+    drawGlow(renderer, origin, core * 3.1 * shimmer, core * 3.1 * shimmer, core * 3.1 * shimmer, LASER_CORE, 1.0, 3.0 + power * 0.5);
+    renderer.pushGlowSphere(origin.x, origin.y, origin.z, 0.28 * shimmer, 0.026, 0.026, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.88, 2.8);
 
-    // 3 rapid plasma concussion shockwave rings zooming down the beam
+    // 3 rapid yellow-orange plasma concussion shockwave rings zooming down the beam
     for (let k = 0; k < 3; k++) {
       const ph = ((tNow * 6.8 + k * 0.33) % 1);
       const d = 0.08 + ph * Math.max(0.15, length - 0.12);
-      const rw = core * (3.1 - ph * 1.1);
+      const rw = core * (3.2 - ph * 1.05);
       renderer.pushGlowCylinder(
         origin.x + b.dirX * d, origin.y + b.dirY * d, origin.z + b.dirZ * d,
-        b.yaw, b.pitch, 0, rw, 0.018, rw, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.62 * (1 - ph * 0.45), 2.8
+        b.yaw, b.pitch, 0, rw, 0.022, rw, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.84 * (1 - ph * 0.35), 2.9
       );
     }
 
-    // Impact plasma starburst & shock disc
+    // Impact orange-gold plasma starburst & shock disc
     const endP = { x: origin.x + b.dirX * length, y: origin.y + b.dirY * length, z: origin.z + b.dirZ * length };
-    renderer.pushGlowCylinder(endP.x, endP.y, endP.z, b.yaw, b.pitch, 0, core * 4.2 * shimmer, 0.020, core * 4.2 * shimmer, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.70, 2.6);
-    drawGlow(renderer, endP, core * 2.8 * shimmer, core * 2.8 * shimmer, core * 2.8 * shimmer, LASER_CORE, 0.94, 2.8 + power * 0.4);
+    renderer.pushGlowCylinder(endP.x, endP.y, endP.z, b.yaw, b.pitch, 0, core * 4.4 * shimmer, 0.024, core * 4.4 * shimmer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.88, 2.8);
+    drawGlow(renderer, endP, core * 3.0 * shimmer, core * 3.0 * shimmer, core * 3.0 * shimmer, LASER_CORE, 0.98, 3.0 + power * 0.4);
   }
 
   function drawTaperedBeam(renderer, origin, dirX, dirY, dirZ, length, radius, power, time = 0) {
@@ -169,17 +168,17 @@ window.Kaiju3D = window.Kaiju3D || {};
       const mx = origin.x + b.dirX * length * t;
       const my = origin.y + b.dirY * length * t;
       const mz = origin.z + b.dirZ * length * t;
-      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r * 2.1, segLen, r * 2.1, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.26 + fade * 0.18, 2.1);
-      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r, segLen, r, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.80 + fade * 0.16, 2.8);
+      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r * 2.1, segLen, r * 2.1, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.44 + fade * 0.24, 2.3);
+      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r, segLen, r, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.88 + fade * 0.12, 2.9);
     }
     if (power > 0.65) {
       for (let m = 0; m < 2; m++) {
         const md = length * (0.24 + m * 0.28);
         const mr = radius * (0.72 - m * 0.18) * flicker;
-        renderer.pushGlowSphere(origin.x + b.dirX * md, origin.y + b.dirY * md, origin.z + b.dirZ * md, mr * 1.4, mr * 1.8, mr * 1.4, LASER_CYAN[0], LASER_CYAN[1], LASER_CYAN[2], 0.72, 2.7);
+        renderer.pushGlowSphere(origin.x + b.dirX * md, origin.y + b.dirY * md, origin.z + b.dirZ * md, mr * 1.4, mr * 1.8, mr * 1.4, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.86, 2.8);
       }
     }
-    drawGlow(renderer, origin, radius * 1.8 * flicker, radius * 1.8 * flicker, radius * 1.8 * flicker, LASER_CORE, 0.94, 2.6 + power * 0.4);
+    drawGlow(renderer, origin, radius * 1.8 * flicker, radius * 1.8 * flicker, radius * 1.8 * flicker, LASER_CORE, 0.96, 2.7 + power * 0.4);
   }
 
   function drawBoneSeg(renderer, aW, bW, radX, radZ, rgb, a, em) {
@@ -776,10 +775,10 @@ window.Kaiju3D = window.Kaiju3D || {};
           const vib = chargeLift > 0.7 ? Math.sin(time * 54) * 0.012 : 0;
           const orb = 0.030 + chargeLift * 0.072 + vib;
           const ringR = 0.068 + (1 - chargeLift) * 0.085;
-          drawGlow(renderer, palmW, orb, orb, orb, LASER_CORE, 0.98, 2.1 + chargeLift * 2.1);
-          renderer.pushGlowCylinder(palmW.x, palmW.y, palmW.z, pOrient.yaw, pOrient.pitch, 0, ringR, 0.012, ringR, LASER_CYAN[0], LASER_CYAN[1], LASER_CYAN[2], 0.36 + chargeLift * 0.48, 2.6);
-          renderer.pushGlowSphere(palmW.x, palmW.y, palmW.z, 0.14 + chargeLift * 0.16, 0.016, 0.016, LASER_CYAN[0], LASER_CYAN[1], LASER_CYAN[2], 0.65 * chargeLift, 2.8);
-          renderer.pushGlowSphere(palmW.x, palmW.y, palmW.z, 0.016, 0.14 + chargeLift * 0.16, 0.016, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.62 * chargeLift, 2.8);
+          drawGlow(renderer, palmW, orb, orb, orb, LASER_CORE, 1.0, 2.4 + chargeLift * 2.1);
+          renderer.pushGlowCylinder(palmW.x, palmW.y, palmW.z, pOrient.yaw, pOrient.pitch, 0, ringR, 0.014, ringR, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.64 + chargeLift * 0.34, 2.8);
+          renderer.pushGlowSphere(palmW.x, palmW.y, palmW.z, 0.14 + chargeLift * 0.16, 0.018, 0.018, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.85 * chargeLift, 2.9);
+          renderer.pushGlowSphere(palmW.x, palmW.y, palmW.z, 0.018, 0.14 + chargeLift * 0.16, 0.018, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.85 * chargeLift, 2.9);
         }
         palms.push({ world: palmW, side, pitch: armPitch, firing: blastingThis, charging: chargingThis });
       }
