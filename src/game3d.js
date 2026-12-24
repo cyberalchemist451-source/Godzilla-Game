@@ -431,6 +431,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     currentKaijuId = def.id;
     currentHumanId = '';
     soldiers.clear();
+    if (sfx && typeof sfx.setMusicTheme === 'function') sfx.setMusicTheme('godzilla');
     const spawn = preservePosition && kaiju ? { x: kaiju.x, z: kaiju.z } : city.getSpawnPoint();
     kaiju = new KaijuRegistry.KaijuInstance3D(def, spawn.x, spawn.z);
     lastKaijuCam.y = def.stats.cameraDistanceY ?? 420;
@@ -517,6 +518,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     currentHumanId = def.id;
     military.clear();
     if (junior) junior.active = false;
+    if (sfx && typeof sfx.setMusicTheme === 'function') sfx.setMusicTheme('avengers');
     const spawn = preservePosition && kaiju ? { x: kaiju.x, z: kaiju.z } : city.getSpawnPoint();
     kaiju = new HumanRegistry.HumanInstance3D(def, spawn.x, spawn.z);
     if (typeof city.getHumanoidSupportY === 'function') {

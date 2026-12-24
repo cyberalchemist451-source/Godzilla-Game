@@ -31,11 +31,13 @@ window.Kaiju3D.SFX = (function () {
       this._duckUntil = 0;
       this.hallSend = null;
       this.brassBus = null;
+      this.fanfareBus = null;
       this.bassBus = null;
       this.stringsBus = null;
       this.musicTimer = null;
       this.musicStep = 0;
       this.nextNoteTime = 0;
+      this.musicTheme = 'godzilla';
       this._primed = false;
     }
 
@@ -172,6 +174,14 @@ window.Kaiju3D.SFX = (function () {
         if (this.hallSend) brassLp2.connect(this.hallSend);
         this.brassBus = brassLp1;
 
+        const fanfareLp = this.ctx.createBiquadFilter();
+        fanfareLp.type = 'lowpass';
+        fanfareLp.frequency.value = 1580;
+        fanfareLp.Q.value = 0.65;
+        fanfareLp.connect(this.musicGain);
+        if (this.hallSend) fanfareLp.connect(this.hallSend);
+        this.fanfareBus = fanfareLp;
+
         const bassLp = this.ctx.createBiquadFilter();
         bassLp.type = 'lowpass';
         bassLp.frequency.value = 390;
@@ -302,10 +312,40 @@ window.Kaiju3D.SFX = (function () {
     setMusicEnabled(enabled) {
       this.musicEnabled = Boolean(enabled);
       if (this.musicGain && this.ctx) {
-        this.musicGain.gain.setTargetAtTime(this.musicEnabled ? 0.24 : 0, this.ctx.currentTime, 0.06);
+        const now = this.ctx.currentTime;
+        const g = this.musicGain.gain;
+        if (typeof g.cancelScheduledValues === 'function') g.cancelScheduledValues(now);
+        g.setTargetAtTime(this.musicEnabled ? 0.24 : 0, now, 0.06);
       }
       if (this.musicEnabled) {
         this.unlock();
+      }
+    }
+
+    _getMusicTiming() {
+      if (this.musicTheme === 'avengers' && typeof this._getAvengersTiming === 'function') {
+        return this._getAvengersTiming();
+      }
+      return { stepDur: 0.147, totalSteps: 192 };
+    }
+
+    setMusicTheme(theme) {
+      const nextTheme = theme === 'avengers' ? 'avengers' : 'godzilla';
+      if (this.musicTheme === nextTheme) return;
+      this.musicTheme = nextTheme;
+      this.musicStep = 0;
+
+      if (this.ctx) {
+        const now = this.ctx.currentTime;
+        if (this.musicGain) {
+          const g = this.musicGain.gain;
+          if (typeof g.cancelScheduledValues === 'function') g.cancelScheduledValues(now);
+          g.setTargetAtTime(0, now, 0.015);
+          if (this.musicEnabled) {
+            g.setTargetAtTime(0.24, now + 0.14, 0.045);
+          }
+        }
+        this.nextNoteTime = now + 0.16;
       }
     }
 
@@ -333,9 +373,10 @@ window.Kaiju3D.SFX = (function () {
           this.nextNoteTime = this.ctx.currentTime + 0.02;
         }
         while (this.nextNoteTime < this.ctx.currentTime + 0.28) {
+          const { stepDur, totalSteps } = this._getMusicTiming();
           this._scheduleMusicStep(this.musicStep, this.nextNoteTime);
-          this.nextNoteTime += 0.147;
-          this.musicStep = (this.musicStep + 1) % 192;
+          this.nextNoteTime += stepDur;
+          this.musicStep = (this.musicStep + 1) % totalSteps;
         }
       }, 70);
     }
@@ -345,6 +386,9 @@ window.Kaiju3D.SFX = (function () {
     }
 
     _scheduleMusicStep(step, t) {
+      if (this.musicTheme === 'avengers' && typeof this._scheduleAvengersStep === 'function') {
+        return this._scheduleAvengersStep(step, t);
+      }
       // 12-Bar (192-step) Note-for-Note Akira Ifukube Godzilla March with 3-tier orchestral escalation:
       //   Bars 1-4  (steps   0..63 ): Section I  - Stark A-minor brass statement (C-B-A | C-B-A | C-B-A-G-A-B-C-B -> A)
       //   Bars 5-8  (steps  64..127): Section II - Exact motif + French horns & harmonized upper strings in parallel 3rds/octaves -> chromatic climb
