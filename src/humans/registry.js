@@ -1212,7 +1212,7 @@ window.Kaiju3D.HumanRegistry = (function () {
     }
 
     _renderMeleeSwipe(renderer) {
-      if (this.clawTimer <= 0) return;
+      if (this.clawTimer <= 0 || this.clawKind === 'slam') return;
       const kick = this.clawKind === 'kick';
       const t = 1 - this.clawTimer / (this.clawDuration || 0.36);
       if (this.id === 'ironman' && !kick) {
