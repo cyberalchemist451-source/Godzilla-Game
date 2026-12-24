@@ -40,6 +40,13 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.yaw = Math.PI;
       this.pitch = 0;
       this.roll = 0;
+      this.visualPitch = 0;
+      this.visualRoll = 0;
+      this.visualTorsoTwist = 0;
+      this.flapOpen = 0;
+      this.hoverBlend = 0;
+      this.aimElev = 0;
+      this.beamRecoverTimer = 0;
       this.energy = def.stats.maxEnergy ?? 100;
       this.maxEnergy = def.stats.maxEnergy ?? 100;
       this.hp = def.stats.maxHp ?? 100;
@@ -106,7 +113,12 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (this.y > (this.groundY ?? 0) + 0.08 || this.vy > 0.4) return false;
       this.vy = this.def.stats.jumpSpeed ?? 7.4;
       this.y = (this.groundY ?? 0) + 0.02;
-      if (world && world.sfx && typeof world.sfx.playJump === 'function') world.sfx.playJump();
+      if (world && world.vfx && this.id === 'ironman') {
+        if (typeof world.vfx.spawnShockwave === 'function') {
+          world.vfx.spawnShockwave(this.x, this.y + 0.08, this.z, 1.35, 1.0, 0.72, 0.24, 0.24);
+        }
+        world.vfx.addShake(0.45, 0.12);
+      }
       return true;
     }
 
@@ -115,7 +127,12 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.landing = false;
       this.vy = Math.max(this.vy, 3.6);
       this.y = Math.max(this.y, (this.groundY ?? 0) + 0.12);
-      if (world && world.sfx && typeof world.sfx.playJump === 'function') world.sfx.playJump();
+      if (world && world.vfx && this.id === 'ironman') {
+        if (typeof world.vfx.spawnShockwave === 'function') {
+          world.vfx.spawnShockwave(this.x, this.y + 0.08, this.z, 1.35, 1.0, 0.72, 0.24, 0.24);
+        }
+        world.vfx.addShake(0.45, 0.12);
+      }
       return true;
     }
 
@@ -213,7 +230,12 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.y = (this.groundY ?? 0) + 0.04;
         }
         this.slamImpact = true;
-        if (world && world.sfx && typeof world.sfx.playJump === 'function') world.sfx.playJump();
+        if (world && world.vfx && this.id === 'ironman') {
+        if (typeof world.vfx.spawnShockwave === 'function') {
+          world.vfx.spawnShockwave(this.x, this.y + 0.08, this.z, 1.35, 1.0, 0.72, 0.24, 0.24);
+        }
+        world.vfx.addShake(0.45, 0.12);
+      }
         return true;
       }
 
@@ -461,6 +483,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt);
       if (this.landPoseTimer > 0) this.landPoseTimer = Math.max(0, this.landPoseTimer - dt);
       if (this.fireArmTimer > 0) this.fireArmTimer = Math.max(0, this.fireArmTimer - dt);
+      if (this.beamRecoverTimer > 0) this.beamRecoverTimer = Math.max(0, this.beamRecoverTimer - dt);
       if (!this.beamFiring && this.fireArmTimer <= 0) this.palmBeam = null;
 
       const regen = this.def.stats.energyRegen ?? 12;
@@ -526,6 +549,7 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.beamChargeRatio = 0;
           this.palmBeam = null;
           this.blastArmSide = 0;
+          this.beamRecoverTimer = 0.42;
           this._palmLaserStarted = false;
           if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
         } else {
@@ -537,6 +561,8 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.gunTick -= dt;
           if (this.beamFiring && ability.kind === 'repulsor') {
             this._tickPalmLaser(dt, world, ability);
+          } else if (ability.kind === 'repulsor' && world && world.aim) {
+            this.chestAimYaw = Math.atan2(world.aim.x - this.x, world.aim.z - this.z);
           } else if (this.beamFiring && this.gunTick <= 0) {
             this.gunTick = ability.fireInterval ?? 0.09;
             this._fireGun(world);
@@ -616,18 +642,22 @@ window.Kaiju3D.HumanRegistry = (function () {
       }
       if (descendingOntoSurface || !this.isFlying) {
         if (roof && prevY >= roof.curHeight - 0.05 && this.y < roof.curHeight) {
+          const impactVy = this.vy;
           this.y = roof.curHeight;
           this.vy = 0;
           this.groundY = roof.curHeight;
           this.isFlying = false;
           this.landing = false;
           if (this.slamImpact) this._resolveGroundSlam(world);
+          else if (impactVy < -10.5 && this.id === 'ironman') this.landPoseTimer = Math.max(this.landPoseTimer, 0.44);
         } else if (this.y <= support) {
+          const impactVy = this.vy;
           this.y = support;
           this.vy = 0;
           this.isFlying = false;
           this.landing = false;
           if (this.slamImpact) this._resolveGroundSlam(world);
+          else if (impactVy < -10.5 && this.id === 'ironman') this.landPoseTimer = Math.max(this.landPoseTimer, 0.44);
         }
       }
 
@@ -638,6 +668,62 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.mouthPos.x = this.x + Math.sin(this.yaw) * 0.48;
       this.mouthPos.y = this.y + 1.24;
       this.mouthPos.z = this.z + Math.cos(this.yaw) * 0.48;
+
+      if (this.id === 'ironman') {
+        const horizSpd = Math.hypot(this.vx || 0, this.vz || 0);
+        const flySpeed = Math.min(1, horizSpd / 20);
+        const hoverTarget = (this.isFlying && flySpeed < 0.20 && !this.landing) ? 1 : 0;
+        this.hoverBlend = MathUtil.lerp(this.hoverBlend, hoverTarget, Math.min(1, dt * 8));
+
+        let targetPitch = 0;
+        let targetRoll = 0;
+        if (this.landPoseTimer > 0) {
+          const lp = Math.min(1, this.landPoseTimer / 0.55);
+          targetPitch = 0.46 * lp;
+        } else if (this.slamState === 'dive') {
+          targetPitch = 0.92;
+        } else if (this.slamState === 'rise') {
+          targetPitch = -0.18;
+        } else if (this.isFlying) {
+          const cruise = 0.14 + flySpeed * 1.04 + (this.sprintIntensity || 0) * 0.20;
+          targetPitch = this.landing ? cruise * 0.34 : cruise;
+          const lateralVel = this.vx * Math.cos(this.yaw) - this.vz * Math.sin(this.yaw);
+          const turnBank = (turn || 0) * (0.28 + flySpeed * 0.34);
+          targetRoll = MathUtil.clamp(lateralVel * 0.018 + turnBank, -0.44, 0.44);
+        } else if (this.walkIntensity > 0.06) {
+          targetPitch = 0.04 + this.walkIntensity * 0.04 + (this.sprintIntensity || 0) * 0.07;
+          targetRoll = MathUtil.clamp((turn || 0) * 0.09, -0.12, 0.12);
+        }
+        if (this.activeChest) targetPitch *= 0.25;
+        this.visualPitch = MathUtil.lerp(this.visualPitch, targetPitch, Math.min(1, dt * 9));
+        this.visualRoll = MathUtil.lerp(this.visualRoll, targetRoll, Math.min(1, dt * 8.5));
+
+        const targetFlaps = this.slamState === 'dive'
+          ? 0.25
+          : this.landing
+            ? 0.95
+            : this.isFlying
+              ? Math.min(1, 0.18 + flySpeed * 0.35 + (this.sprintIntensity || 0) * 0.42 + (Math.abs(targetRoll) * 0.6))
+              : 0.04;
+        this.flapOpen = MathUtil.lerp(this.flapOpen, targetFlaps, Math.min(1, dt * 9));
+
+        let targetTwist = 0;
+        let targetElev = 0;
+        if (world && world.aim && (this.activeBeam || this.activeChest || this.fireArmTimer > 0)) {
+          const aimDx = world.aim.x - this.x;
+          const aimDz = world.aim.z - this.z;
+          const aimHoriz = Math.hypot(aimDx, aimDz);
+          if (aimHoriz > 0.08) {
+            const dYaw = Math.atan2(aimDx, aimDz) - this.yaw;
+            const norm = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
+            const maxTwist = this.activeChest ? 1.15 : 0.85;
+            targetTwist = MathUtil.clamp(norm, -maxTwist, maxTwist);
+            targetElev = MathUtil.clamp(Math.atan2(world.aim.y - (this.y + 1.38), aimHoriz), -0.95, 0.95);
+          }
+        }
+        this.visualTorsoTwist = MathUtil.lerp(this.visualTorsoTwist, targetTwist, Math.min(1, dt * 12));
+        this.aimElev = MathUtil.lerp(this.aimElev, targetElev, Math.min(1, dt * 12));
+      }
 
       if (world.sfx && this.id === 'ironman') {
         if (this.isFlying && typeof world.sfx.updateFlightThruster === 'function') {
