@@ -2506,72 +2506,106 @@ window.Kaiju3D.SFX = (function () {
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
 
+      // Dedicated bright metallic street-canyon reverb tail (keeps steely ring crisp above 820 Hz)
+      const clangBus = ctx.createGain();
+      clangBus.gain.setValueAtTime(1.0, now);
+      clangBus.connect(out);
+      if (this.sfxHallSend) clangBus.connect(this.sfxHallSend);
+
+      const d1 = ctx.createDelay(0.4);
+      const d2 = ctx.createDelay(0.4);
+      d1.delayTime.value = 0.058;
+      d2.delayTime.value = 0.132;
+      const dLp = ctx.createBiquadFilter();
+      dLp.type = 'lowpass';
+      dLp.frequency.value = 2600;
+      const fb = ctx.createGain();
+      fb.gain.setValueAtTime(0.36, now);
+      fb.gain.exponentialRampToValueAtTime(0.01, now + 1.05);
+      const wet = ctx.createGain();
+      wet.gain.setValueAtTime(0.34, now);
+      wet.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+      clangBus.connect(d1);
+      d1.connect(d2);
+      d2.connect(dLp);
+      dLp.connect(fb);
+      fb.connect(d1);
+      dLp.connect(wet);
+      wet.connect(out);
+
       // 1. Deep seismic armor-on-asphalt sub impact
       const sub = ctx.createOscillator();
       const subGain = ctx.createGain();
       sub.type = 'sine';
-      sub.frequency.setValueAtTime(112, now);
-      sub.frequency.exponentialRampToValueAtTime(26, now + 0.34);
-      subGain.gain.setValueAtTime(0.30, now);
-      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      sub.frequency.setValueAtTime(108, now);
+      sub.frequency.exponentialRampToValueAtTime(26, now + 0.32);
+      subGain.gain.setValueAtTime(0.25, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
       sub.connect(subGain); subGain.connect(out);
       if (this.sfxHallSend) subGain.connect(this.sfxHallSend);
-      sub.start(now); sub.stop(now + 0.38);
+      sub.start(now); sub.stop(now + 0.36);
 
-      // 2. Cold-forged titanium FM impact strike (inharmonic ratio 195:295 produces sharp metallic sidebands on impact)
-      const fmMod = ctx.createOscillator();
-      const fmDepth = ctx.createGain();
-      const fmCar = ctx.createOscillator();
-      const fmOut = ctx.createGain();
-      fmMod.type = 'sine';
-      fmCar.type = 'triangle';
-      fmMod.frequency.setValueAtTime(295, now);
-      fmCar.frequency.setValueAtTime(195, now);
-      fmDepth.gain.setValueAtTime(380, now);
-      fmDepth.gain.exponentialRampToValueAtTime(18, now + 0.16);
-      fmOut.gain.setValueAtTime(0.22, now);
-      fmOut.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-      fmMod.connect(fmDepth);
-      fmDepth.connect(fmCar.frequency);
-      fmCar.connect(fmOut);
-      fmOut.connect(out);
-      if (this.sfxHallSend) fmOut.connect(this.sfxHallSend);
-      fmMod.start(now); fmCar.start(now);
-      fmMod.stop(now + 0.29); fmCar.stop(now + 0.29);
+      // 2. Dual inharmonic FM strikes: deep anvil body (192:311) + bright cold-rolled steel shell (542:1468)
+      const fmSpecs = [
+        { car: 192, mod: 311, depth0: 460, depth1: 28, amp: 0.21, dur: 0.34, carType: 'triangle' },
+        { car: 542, mod: 1468, depth0: 920, depth1: 42, amp: 0.14, dur: 0.26, carType: 'sine' }
+      ];
+      for (const spec of fmSpecs) {
+        const fmMod = ctx.createOscillator();
+        const fmDepth = ctx.createGain();
+        const fmCar = ctx.createOscillator();
+        const fmOut = ctx.createGain();
+        fmMod.type = 'sine';
+        fmCar.type = spec.carType;
+        fmMod.frequency.setValueAtTime(spec.mod, now);
+        fmCar.frequency.setValueAtTime(spec.car, now);
+        fmDepth.gain.setValueAtTime(spec.depth0, now);
+        fmDepth.gain.exponentialRampToValueAtTime(spec.depth1, now + spec.dur * 0.65);
+        fmOut.gain.setValueAtTime(spec.amp, now);
+        fmOut.gain.exponentialRampToValueAtTime(0.001, now + spec.dur);
+        fmMod.connect(fmDepth);
+        fmDepth.connect(fmCar.frequency);
+        fmCar.connect(fmOut);
+        fmOut.connect(clangBus);
+        fmMod.start(now); fmCar.start(now);
+        fmMod.stop(now + spec.dur + 0.02); fmCar.stop(now + spec.dur + 0.02);
+      }
 
-      // 3. Deep resonant Mark III steel/titanium plate modal clang partials (steady frequencies, natural ring-out)
+      // 3. Steely titanium-alloy modal plate partials (dense upper steel harmonics over deep anvil ring)
       const modes = [
-        [142, 0.24, 0.72, 'triangle'],
-        [214, 0.19, 0.62, 'sine'],
-        [336, 0.14, 0.48, 'sine'],
-        [508, 0.095, 0.34, 'sine'],
-        [764, 0.055, 0.20, 'sine']
+        [148, 0.20, 0.78, 'triangle'],
+        [232, 0.17, 0.68, 'sine'],
+        [376, 0.14, 0.56, 'sine'],
+        [594, 0.12, 0.44, 'sine'],
+        [868, 0.105, 0.36, 'sine'],
+        [1184, 0.085, 0.30, 'sine'],
+        [1590, 0.062, 0.24, 'sine'],
+        [2140, 0.042, 0.18, 'sine']
       ];
       for (const [freq, amp, dur, type] of modes) {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
         osc.type = type;
-        osc.frequency.setValueAtTime(freq * 1.015, now);
-        osc.frequency.exponentialRampToValueAtTime(freq, now + 0.025);
+        osc.frequency.setValueAtTime(freq * 1.012, now);
+        osc.frequency.exponentialRampToValueAtTime(freq, now + 0.018);
         g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(amp, now + 0.004);
+        g.gain.linearRampToValueAtTime(amp, now + 0.003);
         g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-        osc.connect(g); g.connect(out);
-        if (this.sfxHallSend) g.connect(this.sfxHallSend);
+        osc.connect(g); g.connect(clangBus);
         osc.start(now); osc.stop(now + dur + 0.02);
       }
 
-      // 4. Hard metal contact crack + concrete fracture debris scatter
+      // 4. Sharp steel-on-concrete transient crack + asphalt rubble crunch
       const clack = ctx.createBufferSource();
       clack.buffer = this.noiseBuffer;
       const clackBp = ctx.createBiquadFilter();
       clackBp.type = 'bandpass';
-      clackBp.frequency.setValueAtTime(1450, now);
-      clackBp.Q.value = 1.6;
+      clackBp.frequency.setValueAtTime(2200, now);
+      clackBp.Q.value = 2.2;
       const clackG = ctx.createGain();
-      clackG.gain.setValueAtTime(0.16, now);
-      clackG.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
-      clack.connect(clackBp); clackBp.connect(clackG); clackG.connect(out);
+      clackG.gain.setValueAtTime(0.18, now);
+      clackG.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      clack.connect(clackBp); clackBp.connect(clackG); clackG.connect(clangBus);
       clack.start(now, 0.01, 0.055);
 
       const noise = ctx.createBufferSource();
@@ -2579,13 +2613,13 @@ window.Kaiju3D.SFX = (function () {
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
       lp.frequency.setValueAtTime(920, now);
-      lp.frequency.exponentialRampToValueAtTime(180, now + 0.25);
+      lp.frequency.exponentialRampToValueAtTime(180, now + 0.24);
       const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.18, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      nGain.gain.setValueAtTime(0.16, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
       noise.connect(lp); lp.connect(nGain); nGain.connect(out);
       if (this.sfxHallSend) nGain.connect(this.sfxHallSend);
-      noise.start(now, 0.02, 0.27);
+      noise.start(now, 0.02, 0.26);
     }
 
     playIronManLine(line = 'I am... Iron man') {
