@@ -1940,13 +1940,13 @@ window.Kaiju3D.City = (function () {
           const fz = Math.cos(car.yaw);
           const inHazardNow = this.isDestroyedArea(car.x, car.z, 32, vfx);
           const hazardAhead =
-            this.isDestroyedArea(car.x + fx * 14, car.z + fz * 14, 36, vfx) ||
-            this.isDestroyedArea(car.x + fx * 28, car.z + fz * 28, 36, vfx);
-          if (hazardAhead && !inHazardNow) {
+            this.isDestroyedArea(car.x + fx * 16, car.z + fz * 16, 36, vfx) ||
+            this.isDestroyedArea(car.x + fx * 30, car.z + fz * 30, 36, vfx);
+          if (hazardAhead) {
             const newLane = 1 - car.lane;
             const oppX = road.dir === 'v' ? road.x + road.w * (newLane === 0 ? 0.32 : 0.68) : car.x;
             const oppZ = road.dir === 'v' ? car.z : road.z + road.d * (newLane === 0 ? 0.32 : 0.68);
-            const backClear = !this.isDestroyedArea(oppX - fx * 22, oppZ - fz * 22, 34, vfx);
+            const backClear = !this.isDestroyedArea(oppX - fx * 24, oppZ - fz * 24, 34, vfx);
             if (car.avoidCooldown <= 0 && backClear && this._trafficSpotClear(car.roadId, newLane, oppX, oppZ)) {
               car.lane = newLane;
               car.dir = -car.dir;
@@ -1958,7 +1958,7 @@ window.Kaiju3D.City = (function () {
               car.speed = Math.max(car.speed, 11.4);
               car.avoidCooldown = 2.0;
               lanesDirty = true;
-            } else {
+            } else if (!inHazardNow) {
               blocked = true;
             }
           }
