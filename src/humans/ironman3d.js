@@ -124,15 +124,23 @@ window.Kaiju3D = window.Kaiju3D || {};
     const outer = radius * (2.65 + power * 0.95) * shimmer;
     const mid = radius * (1.58 + power * 0.50) * shimmer;
     const core = radius * (0.76 + power * 0.25) * shimmer;
-    // Dense bright glowing orange/yellow outer plasma + vivid golden-yellow sheath + white-hot core
-    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, outer, length, outer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], Math.min(0.88, 0.56 + power * 0.18), 2.6);
-    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, mid, length, mid, LASER_MID[0], LASER_MID[1], LASER_MID[2], Math.min(0.98, 0.88 + power * 0.10), 2.9);
-    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, core, length, core, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 1.0, 3.2);
+    // Opaque self-illuminated white-gold plasma core + axial-compensated yellow/orange outer sheaths so horizontal & vertical shots look equally solid
+    const coreLen = Math.max(0.02, length - 0.05);
+    renderer.pushCylinder(
+      origin.x + b.dirX * (0.05 + coreLen * 0.5),
+      origin.y + b.dirY * (0.05 + coreLen * 0.5),
+      origin.z + b.dirZ * (0.05 + coreLen * 0.5),
+      b.yaw, b.pitch, 0, core * 0.90, coreLen, core * 0.90,
+      LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 1.0, 1.0
+    );
+    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, outer, length, outer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], Math.min(0.92, 0.64 + power * 0.18), 3.6);
+    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, mid, length, mid, LASER_MID[0], LASER_MID[1], LASER_MID[2], Math.min(1.0, 0.92 + power * 0.08), 3.9);
+    renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, core, length, core, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 1.0, 4.2);
 
     // Muzzle flash disc + warm yellow-orange optical flare right off the palm
     renderer.pushGlowCylinder(
       origin.x + b.dirX * 0.05, origin.y + b.dirY * 0.05, origin.z + b.dirZ * 0.05,
-      b.yaw, b.pitch, 0, core * 3.4, 0.024, core * 3.4, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.92, 3.0
+      b.yaw, b.pitch, 0, core * 3.4, 0.024, core * 3.4, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.92, 4.0
     );
     drawGlow(renderer, origin, core * 2.5 * shimmer, core * 2.5 * shimmer, core * 2.5 * shimmer, LASER_CORE, 1.0, 3.0 + power * 0.5);
     renderer.pushGlowSphere(origin.x, origin.y, origin.z, 0.32 * shimmer, 0.032, 0.032, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.88, 2.8);
@@ -144,13 +152,13 @@ window.Kaiju3D = window.Kaiju3D || {};
       const rw = core * (2.65 - ph * 0.85);
       renderer.pushGlowCylinder(
         origin.x + b.dirX * d, origin.y + b.dirY * d, origin.z + b.dirZ * d,
-        b.yaw, b.pitch, 0, rw, 0.024, rw, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.84 * (1 - ph * 0.35), 2.9
+        b.yaw, b.pitch, 0, rw, 0.024, rw, LASER_MID[0], LASER_MID[1], LASER_MID[2], 0.84 * (1 - ph * 0.35), 3.9
       );
     }
 
     // Impact orange-gold plasma starburst & shock disc
     const endP = { x: origin.x + b.dirX * length, y: origin.y + b.dirY * length, z: origin.z + b.dirZ * length };
-    renderer.pushGlowCylinder(endP.x, endP.y, endP.z, b.yaw, b.pitch, 0, core * 3.6 * shimmer, 0.028, core * 3.6 * shimmer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.88, 2.8);
+    renderer.pushGlowCylinder(endP.x, endP.y, endP.z, b.yaw, b.pitch, 0, core * 3.6 * shimmer, 0.028, core * 3.6 * shimmer, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.88, 3.8);
     drawGlow(renderer, endP, core * 2.6 * shimmer, core * 2.6 * shimmer, core * 2.6 * shimmer, LASER_CORE, 0.98, 3.0 + power * 0.4);
   }
 
@@ -168,8 +176,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const mx = origin.x + b.dirX * length * t;
       const my = origin.y + b.dirY * length * t;
       const mz = origin.z + b.dirZ * length * t;
-      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r * 2.1, segLen, r * 2.1, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.44 + fade * 0.24, 2.3);
-      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r, segLen, r, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.88 + fade * 0.12, 2.9);
+      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r * 2.1, segLen, r * 2.1, LASER_GLOW[0], LASER_GLOW[1], LASER_GLOW[2], 0.44 + fade * 0.24, 3.6);
+      renderer.pushGlowCylinder(mx, my, mz, b.yaw, b.pitch, 0, r, segLen, r, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.88 + fade * 0.12, 3.9);
     }
     if (power > 0.65) {
       for (let m = 0; m < 2; m++) {

@@ -1184,18 +1184,26 @@ window.Kaiju3D.HumanRegistry = (function () {
       const mz = b.oz + b.dz * len * 0.5;
       const yaw = Math.atan2(b.dx, b.dz);
       const pitch = Math.acos(Math.max(-1, Math.min(1, b.dy)));
-      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.54 * flicker, len, 0.54 * flicker, 1.0, 0.46, 0.05, 0.64, 2.6);
-      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.36 * flicker, len, 0.36 * flicker, 1.0, 0.82, 0.18, 0.92, 2.9);
-      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.19 * flicker, len, 0.19 * flicker, 1.0, 0.98, 0.84, 1.0, 3.2);
+      const coreLen = Math.max(0.04, len - 0.08);
+      renderer.pushCylinder(
+        b.ox + b.dx * (0.08 + coreLen * 0.5),
+        b.oy + b.dy * (0.08 + coreLen * 0.5),
+        b.oz + b.dz * (0.08 + coreLen * 0.5),
+        yaw, pitch, 0, 0.17 * flicker, coreLen, 0.17 * flicker,
+        1.0, 0.98, 0.84, 1.0, 1.0
+      );
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.54 * flicker, len, 0.54 * flicker, 1.0, 0.46, 0.05, 0.72, 3.6);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.36 * flicker, len, 0.36 * flicker, 1.0, 0.82, 0.18, 0.95, 3.9);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.19 * flicker, len, 0.19 * flicker, 1.0, 0.98, 0.84, 1.0, 4.2);
       // Chest reactor muzzle corona disc + surging yellow-orange shockwave rings along beam
-      renderer.pushGlowCylinder(b.ox + b.dx * 0.08, b.oy + b.dy * 0.08, b.oz + b.dz * 0.08, yaw, pitch, 0, 0.62 * flicker, 0.042, 0.62 * flicker, 1.0, 0.78, 0.18, 0.90, 3.0);
+      renderer.pushGlowCylinder(b.ox + b.dx * 0.08, b.oy + b.dy * 0.08, b.oz + b.dz * 0.08, yaw, pitch, 0, 0.62 * flicker, 0.042, 0.62 * flicker, 1.0, 0.78, 0.18, 0.90, 4.0);
       for (let k = 0; k < 3; k++) {
         const phase = (((time || 0) * 5.8 + k * 0.33) % 1);
         const dist = 0.25 + phase * Math.max(0.5, len - 0.5);
         const rw = (0.50 + phase * 0.26) * (1 - phase * 0.25);
         renderer.pushGlowCylinder(
           b.ox + b.dx * dist, b.oy + b.dy * dist, b.oz + b.dz * dist,
-          yaw, pitch, 0, rw, 0.036, rw, 1.0, 0.84, 0.24, 0.84 * (1 - phase * 0.38), 2.9
+          yaw, pitch, 0, rw, 0.036, rw, 1.0, 0.84, 0.24, 0.84 * (1 - phase * 0.38), 3.9
         );
       }
       renderer.pushGlowSphere(b.ox, b.oy, b.oz, 0.28 * flicker, 0.28 * flicker, 0.28 * flicker, 1.0, 0.98, 0.86, 1, 3.0);

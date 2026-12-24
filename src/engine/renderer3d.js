@@ -153,8 +153,15 @@ window.Kaiju3D.Renderer = (function () {
     if (vEmissive > 1.5) {
       // Soft volumetric fire/plasma falloff: incandescent center core fading smoothly to zero at polygon silhouette edges
       float ndotv = max(abs(dot(N, V)), 0.0);
-      float radial = pow(ndotv, 1.85);
-      float hotCore = pow(ndotv, 4.0);
+      if (vEmissive >= 3.5) {
+        // Axial plasma beam: normalize view normal perpendicular to cylinder axis so horizontal beams stay as solid as vertical beams
+        vec3 U = normalize(vModelRot[1]);
+        float vpLen = length(V - U * dot(U, V));
+        float maxSpine = mix(max(vpLen, 0.03), 1.0, abs(dot(N, U)));
+        ndotv = clamp(ndotv / maxSpine, 0.0, 1.0);
+      }
+      float radial = pow(ndotv, vEmissive >= 3.5 ? 1.45 : 1.85);
+      float hotCore = pow(ndotv, vEmissive >= 3.5 ? 3.2 : 4.0);
       vec3 fireTint = mix(baseRgb, vec3(0.96, 0.995, 1.0), hotCore * 0.62);
       shaded = fireTint * (1.28 + hotCore * 1.15);
       alpha = vColor.a * radial;
@@ -167,6 +174,7 @@ window.Kaiju3D.Renderer = (function () {
 
     float dist = length(vWorldPos - uCamPos);
     float fog = clamp((dist - uFogStart) / max(uFogRange, 1.0), 0.0, uFogMax);
+    if (vEmissive >= 3.5) fog *= 0.22;
     vec3 finalRgb = mix(shaded, uFogColor, fog);
     fragColor = vec4(finalRgb, alpha);
   }`;
