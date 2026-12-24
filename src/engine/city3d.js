@@ -721,48 +721,307 @@ window.Kaiju3D.City = (function () {
       return null;
     }
 
+    _forEachBuildingSolid(b, fn) {
+      const h = b.curHeight;
+      if (b.type === 'stadium') {
+        const drumH = h * 0.65;
+        fn('cyl', b.cx, drumH * 0.5, b.cz, b.w * 0.92, drumH, b.d * 0.92);
+        fn('cyl', b.cx, drumH + 2.5, b.cz, b.w * 0.96, 5, b.d * 0.96);
+        fn('sphere', b.cx, drumH + 2, b.cz, b.w * 0.88, h * 0.72, b.d * 0.88);
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const px = b.cx + sx * b.w * 0.42;
+            const pz = b.cz + sz * b.d * 0.42;
+            fn('cyl', px, drumH * 0.6 + 8, pz, 4.5, 22, 4.5);
+            fn('box', px, drumH * 0.6 + 19, pz, 12, 5, 5);
+          }
+        }
+        for (const ez of [-1, 1]) {
+          fn('box', b.cx, 6, b.cz + ez * b.d * 0.49, b.w * 0.34, 12, 10);
+        }
+        return;
+      }
+
+      if (b.type === 'landmark') {
+        const baseH = h * 0.40;
+        const midH = h * 0.32;
+        const topH = h * 0.28;
+        fn('box', b.cx, baseH * 0.5, b.cz, b.w * 0.82, baseH, b.d * 0.82);
+        fn('box', b.cx, baseH + 4, b.cz, b.w * 0.96, 8, b.d * 0.96);
+        fn('box', b.cx, baseH + midH * 0.5, b.cz, b.w * 0.46, midH, b.d * 0.46);
+        fn('box', b.cx, baseH + midH + 3.5, b.cz, b.w * 0.60, 7, b.d * 0.60);
+        fn('cyl', b.cx, baseH + midH + topH * 0.5, b.cz, 8, topH, 8);
+        fn('sphere', b.cx, h + 4, b.cz, 5.2, 5.2, 5.2);
+        for (const px of [-1, 1]) {
+          for (const pz of [-1, 1]) {
+            fn('box', b.cx + px * b.w * 0.42, baseH * 0.24, b.cz + pz * b.d * 0.42, 12, baseH * 0.48, 12);
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'skyscraper' && b.variant === 1) {
+        const tier1H = h * 0.72;
+        const tier2H = h * 0.28;
+        const rad = Math.min(b.w, b.d) * 0.88;
+        fn('cyl', b.cx, tier1H * 0.5, b.cz, rad, tier1H, rad);
+        fn('cyl', b.cx, tier1H + tier2H * 0.5, b.cz, rad * 0.70, tier2H, rad * 0.70);
+        fn('cyl', b.cx, h + 2, b.cz, rad * 0.62, 4, rad * 0.62);
+        fn('cyl', b.cx, tier1H, b.cz, rad * 1.04, 4.0, rad * 1.04);
+        fn('cyl', b.cx, h + 15, b.cz, 2.5, 24, 2.5);
+        fn('sphere', b.cx, h + 27, b.cz, 4.0, 4.0, 4.0);
+        return;
+      }
+
+      if (b.type === 'skyscraper' && b.variant === 2) {
+        const h1 = h * 0.52;
+        const h2 = h * 0.30;
+        const h3 = h * 0.18;
+        fn('box', b.cx, h1 * 0.5, b.cz, b.w, h1, b.d);
+        fn('box', b.cx, h1 + h2 * 0.5, b.cz, b.w * 0.76, h2, b.d * 0.76);
+        fn('box', b.cx, h1 + h2 + h3 * 0.5, b.cz, b.w * 0.48, h3, b.d * 0.48);
+        fn('box', b.cx, h + 1.5, b.cz, b.w * 0.52, 3, b.d * 0.52);
+        fn('cyl', b.cx, h + 14, b.cz, 2.4, 24, 2.4);
+        fn('sphere', b.cx, h + 26, b.cz, 4.0, 4.0, 4.0);
+        return;
+      }
+
+      if (b.type === 'skyscraper' && b.variant === 3) {
+        const shaftH = h * 0.84;
+        const crownH = h * 0.16;
+        fn('box', b.cx, shaftH * 0.5, b.cz, b.w, shaftH, b.d);
+        fn('pyr', b.cx, shaftH, b.cz, b.w, crownH, b.d);
+        for (const sx of [-1, 1]) {
+          fn('cyl', b.cx + sx * b.w * 0.24, shaftH + 14, b.cz, 2.0, 28, 2.0);
+          fn('sphere', b.cx + sx * b.w * 0.24, shaftH + 28, b.cz, 3.4, 3.4, 3.4);
+        }
+        return;
+      }
+
+      if (b.type === 'warehouse') {
+        if (b.variant === 1) {
+          const hallW = b.w * 0.68;
+          const hallX = b.cx - b.w * 0.14;
+          fn('box', hallX, h * 0.5, b.cz, hallW, h, b.d);
+          fn('box', hallX, h + 3, b.cz, hallW * 0.52, 6, b.d * 0.78);
+          const tankR = Math.min(b.w * 0.26, b.d * 0.34);
+          const tx = b.cx + b.w * 0.30;
+          fn('cyl', tx, 3.5, b.cz, tankR * 0.55, 7, tankR * 0.55);
+          fn('sphere', tx, tankR * 0.88 + 4, b.cz, tankR * 1.45, tankR * 1.35, tankR * 1.45);
+          return;
+        }
+        fn('box', b.cx, h * 0.5, b.cz, b.w, h, b.d);
+        fn('pyr', b.cx - b.w * 0.24, h, b.cz, b.w * 0.52, 10, b.d + 1);
+        fn('pyr', b.cx + b.w * 0.24, h, b.cz, b.w * 0.52, 10, b.d + 1);
+        fn('cyl', b.cx + b.w * 0.28, h + 11, b.cz - b.d * 0.22, 4.4, 22, 4.4);
+        fn('cyl', b.cx + b.w * 0.28, h + 20, b.cz - b.d * 0.22, 4.8, 3.2, 4.8);
+        fn('box', b.cx, h * 0.36, b.cz + b.d * 0.51, b.w * 0.72, 2.2, 5);
+        return;
+      }
+
+      if (b.type === 'powerplant') {
+        const hallH = b.variant === 1 ? h * 0.66 : h;
+        fn('box', b.cx, hallH * 0.5, b.cz, b.w, hallH, b.d);
+        fn('box', b.cx, hallH + 1.2, b.cz, b.w + 2, 2.4, b.d + 2);
+        if (b.variant === 1) {
+          const dRad = Math.min(b.w, b.d) * 0.44;
+          fn('sphere', b.cx - b.w * 0.10, hallH + 2, b.cz, dRad * 1.45, h * 0.68, dRad * 1.45);
+          fn('cyl', b.cx + b.w * 0.28, hallH + 12, b.cz - b.d * 0.20, 4.2, 24, 4.2);
+        } else {
+          const stackR = Math.min(b.w, b.d) * 0.30;
+          fn('cyl', b.cx - b.w * 0.18, h + 9, b.cz, stackR, 16, stackR);
+          fn('cyl', b.cx - b.w * 0.18, h + 17.5, b.cz, stackR * 1.06, 2.2, stackR * 1.06);
+          fn('cyl', b.cx + b.w * 0.18, h + 7.5, b.cz, stackR * 0.86, 13, stackR * 0.86);
+          fn('cyl', b.cx + b.w * 0.18, h + 14.5, b.cz, stackR * 0.90, 2.0, stackR * 0.90);
+        }
+        fn('box', b.cx, hallH + 14.5, b.cz - b.d * 0.22, Math.min(b.w, b.d) * 0.26, 2.2, Math.min(b.w, b.d) * 0.26);
+        return;
+      }
+
+      if (b.type === 'commercial') {
+        const podH = h * 0.32;
+        const upH = h - podH;
+        const offX = (b.variant === 1 ? -1 : b.variant === 2 ? 1 : 0) * b.w * 0.08;
+        fn('box', b.cx, podH * 0.5, b.cz, b.w, podH, b.d);
+        fn('box', b.cx + offX, podH + upH * 0.5, b.cz, b.w * 0.78, upH, b.d * 0.78);
+        fn('box', b.cx + offX, h + 1.2, b.cz, b.w * 0.82, 2.4, b.d * 0.82);
+        if (b.variant === 1) {
+          fn('box', b.cx + offX + b.w * 0.42, podH + upH * 0.52, b.cz + b.d * 0.24, 3.2, upH * 0.65, 5.2);
+        } else if (b.variant === 2) {
+          fn('box', b.cx + offX, h + 4.5, b.cz, b.w * 0.50, 4.2, b.d * 0.50);
+        } else {
+          fn('box', b.cx, 5.0, b.cz + b.d * 0.52, b.w * 0.62, 2.6, 5.5);
+        }
+        return;
+      }
+
+      if (b.type === 'office' && b.variant === 2) {
+        const wingW = b.w * 0.36;
+        const offX = b.w * 0.28;
+        fn('box', b.cx - offX, h * 0.5, b.cz, wingW, h, b.d);
+        fn('box', b.cx + offX, h * 0.5, b.cz, wingW, h, b.d);
+        fn('box', b.cx, h * 0.58, b.cz, b.w * 0.36, 12, b.d * 0.58);
+        fn('box', b.cx - offX, h + 1.2, b.cz, wingW + 2, 2.4, b.d + 2);
+        fn('box', b.cx + offX, h + 1.2, b.cz, wingW + 2, 2.4, b.d + 2);
+        return;
+      }
+
+      if (b.type === 'residential' && b.variant === 2) {
+        const lowH = h * 0.58;
+        const highW = b.w * 0.60;
+        const offX = -b.w * 0.16;
+        fn('box', b.cx, lowH * 0.5, b.cz, b.w, lowH, b.d);
+        fn('box', b.cx + offX, h * 0.5, b.cz, highW, h, b.d * 0.82);
+        fn('box', b.cx + offX, h + 1.2, b.cz, highW + 1.6, 2.2, b.d * 0.84);
+        fn('box', b.cx + b.w * 0.22, lowH + 2.5, b.cz, 9, 4, 8);
+        return;
+      }
+
+      // Standard tower massing + roof parapet + extra rooftop architecture
+      fn('box', b.cx, h * 0.5, b.cz, b.w, h, b.d);
+      fn('box', b.cx, h + 1.2, b.cz, b.w + 2, 2.4, b.d + 2);
+      if (b.type === 'skyscraper') {
+        fn('box', b.cx, h + 6, b.cz, b.w * 0.52, 8, b.d * 0.52);
+        fn('cyl', b.cx, h + 19, b.cz, 2.5, 20, 2.5);
+        fn('sphere', b.cx, h + 29, b.cz, 4.2, 4.2, 4.2);
+      } else if (b.type === 'residential' && b.variant === 1) {
+        fn('pyr', b.cx, h + 2.4, b.cz, b.w + 1, 9, b.d + 1);
+        fn('box', b.cx + b.w * 0.24, h + 9, b.cz - b.d * 0.18, 5, 7, 5);
+      } else if (b.type === 'office' && b.variant === 1) {
+        const hr = Math.min(b.w, b.d);
+        fn('cyl', b.cx, h + 2.8, b.cz, hr * 0.52, 1.6, hr * 0.52);
+        fn('cyl', b.cx, h + 3.8, b.cz, hr * 0.34, 0.8, hr * 0.34);
+      } else {
+        fn('box', b.cx - b.w * 0.18, h + 4, b.cz - b.d * 0.15, 10, 4, 8);
+        if (b.type === 'office') {
+          fn('box', b.cx + b.w * 0.16, h + 3.2, b.cz + b.d * 0.16, 8, 2.6, 8);
+          fn('box', b.cx, 5.2, b.cz + b.d * 0.51, b.w * 0.48, 2.6, 5);
+        } else {
+          fn('cyl', b.cx + b.w * 0.20, h + 6.5, b.cz + b.d * 0.18, 4.4, 7.2, 4.4);
+        }
+      }
+    }
+
+    _solidSupportAt(x, z, radius, kind, cx, cy, cz, sx, sy, sz) {
+      if (kind === 'box') {
+        const hx = sx * 0.5, hz = sz * 0.5;
+        const clX = Math.max(cx - hx, Math.min(x, cx + hx));
+        const clZ = Math.max(cz - hz, Math.min(z, cz + hz));
+        const dx = x - clX, dz = z - clZ;
+        if (dx * dx + dz * dz >= radius * radius) return null;
+        return cy + sy * 0.5;
+      }
+      if (kind === 'cyl') {
+        const rx = sx * 0.5, rz = sz * 0.5;
+        const dx = x - cx, dz = z - cz;
+        const erx = rx + radius, erz = rz + radius;
+        if ((dx * dx) / (erx * erx) + (dz * dz) / (erz * erz) >= 1) return null;
+        return cy + sy * 0.5;
+      }
+      if (kind === 'sphere') {
+        const rx = sx * 0.5, ry = sy * 0.5, rz = sz * 0.5;
+        const dx = x - cx, dz = z - cz;
+        const erx = rx + radius, erz = rz + radius;
+        if ((dx * dx) / (erx * erx) + (dz * dz) / (erz * erz) >= 1) return null;
+        const u = Math.max(0, Math.min(1, Math.hypot(dx / rx, dz / rz) - radius / Math.max(1, Math.min(rx, rz))));
+        return cy + ry * Math.sqrt(Math.max(0, 1 - u * u));
+      }
+      if (kind === 'pyr') {
+        const hx = sx * 0.5, hz = sz * 0.5;
+        const dxF = Math.max(0, Math.abs(x - cx) - radius);
+        const dzF = Math.max(0, Math.abs(z - cz) - radius);
+        if (dxF > hx || dzF > hz) return null;
+        const m = Math.max(dxF / hx, dzF / hz);
+        return cy + sy * (1 - m);
+      }
+      return null;
+    }
+
+    _pushCircleOutOfSolid(nx, nz, radius, feet, prevFeet, kind, cx, cy, cz, sx, sy, sz) {
+      const minY = kind === 'pyr' ? cy : cy - sy * 0.5;
+      const maxY = kind === 'pyr' ? cy + sy : cy + sy * 0.5;
+      if (feet + 1.85 <= minY + 0.05) return null;
+
+      if (kind === 'box') {
+        if (feet >= maxY - 0.16 || prevFeet >= maxY - 0.05) return null;
+        const clear = this._pushCircleOutOfAabb(nx, nz, radius, cx - sx * 0.5, cz - sz * 0.5, cx + sx * 0.5, cz + sz * 0.5);
+        return clear.hit ? clear : null;
+      }
+
+      if (kind === 'cyl') {
+        if (feet >= maxY - 0.16 || prevFeet >= maxY - 0.05) return null;
+        const rx = sx * 0.5, rz = sz * 0.5;
+        const dx = nx - cx, dz = nz - cz;
+        const erx = rx + radius, erz = rz + radius;
+        const q = (dx * dx) / (erx * erx) + (dz * dz) / (erz * erz);
+        if (q >= 1) return null;
+        const d = Math.hypot(dx / erx, dz / erz);
+        if (d > 1e-5) {
+          const inv = 1 / d;
+          return { x: cx + dx * inv, z: cz + dz * inv, hit: true };
+        }
+        return { x: cx + erx, z: nz, hit: true };
+      }
+
+      if (kind === 'sphere') {
+        if (feet >= maxY - 0.12 || prevFeet >= maxY - 0.05) return null;
+        const rx = sx * 0.5, ry = sy * 0.5, rz = sz * 0.5;
+        const dx = nx - cx, dz = nz - cz;
+        const erx = rx + radius, erz = rz + radius;
+        const q = (dx * dx) / (erx * erx) + (dz * dz) / (erz * erz);
+        if (q >= 1) return null;
+        if (feet >= cy - 0.25) {
+          const surf = this._solidSupportAt(nx, nz, radius, kind, cx, cy, cz, sx, sy, sz);
+          if (surf !== null && feet >= surf - 0.85) return null;
+        }
+        const d = Math.hypot(dx / erx, dz / erz);
+        if (d > 1e-5) {
+          const inv = 1 / d;
+          return { x: cx + dx * inv, z: cz + dz * inv, hit: true };
+        }
+        return { x: cx + erx, z: nz, hit: true };
+      }
+
+      if (kind === 'pyr') {
+        if (feet >= maxY - 0.12 || prevFeet >= maxY - 0.05) return null;
+        const surf = this._solidSupportAt(nx, nz, radius, kind, cx, cy, cz, sx, sy, sz);
+        if (surf !== null && feet >= surf - 0.85) return null;
+        const clear = this._pushCircleOutOfAabb(nx, nz, radius, cx - sx * 0.5, cz - sz * 0.5, cx + sx * 0.5, cz + sz * 0.5);
+        return clear.hit ? clear : null;
+      }
+
+      return null;
+    }
+
     resolveHumanoidBuildingCollision(x, z, radius, feetY, prevFeetY) {
       let nx = x;
       let nz = z;
       const feet = feetY ?? 0;
       const prevFeet = prevFeetY ?? feet;
+      const pad = radius + 4.5;
       for (let pass = 0; pass < 3; pass++) {
-        const c0 = MathUtil.clamp(Math.floor((nx - radius) / this.cellSize), 0, this.gridCols - 1);
-        const c1 = MathUtil.clamp(Math.floor((nx + radius) / this.cellSize), 0, this.gridCols - 1);
-        const r0 = MathUtil.clamp(Math.floor((nz - radius) / this.cellSize), 0, this.gridRows - 1);
-        const r1 = MathUtil.clamp(Math.floor((nz + radius) / this.cellSize), 0, this.gridRows - 1);
+        const c0 = MathUtil.clamp(Math.floor((nx - pad) / this.cellSize), 0, this.gridCols - 1);
+        const c1 = MathUtil.clamp(Math.floor((nx + pad) / this.cellSize), 0, this.gridCols - 1);
+        const r0 = MathUtil.clamp(Math.floor((nz - pad) / this.cellSize), 0, this.gridRows - 1);
+        const r1 = MathUtil.clamp(Math.floor((nz + pad) / this.cellSize), 0, this.gridRows - 1);
+        const qId = ++this._queryStamp;
         let pushed = false;
         for (let r = r0; r <= r1; r++) {
           for (let c = c0; c <= c1; c++) {
             const list = this.grid[r * this.gridCols + c];
             for (let i = 0; i < list.length; i++) {
               const b = list[i];
-              if (b.destroyed) continue;
-              if (feet >= b.curHeight - 0.08) continue;
-              if (prevFeet >= b.curHeight - 0.05) continue;
-              const closestX = Math.max(b.x, Math.min(nx, b.x + b.w));
-              const closestZ = Math.max(b.z, Math.min(nz, b.z + b.d));
-              const dx = nx - closestX;
-              const dz = nz - closestZ;
-              const distSq = dx * dx + dz * dz;
-              if (distSq >= radius * radius) continue;
-              if (distSq > 1e-8) {
-                const dist = Math.sqrt(distSq);
-                const overlap = radius - dist;
-                nx += (dx / dist) * overlap;
-                nz += (dz / dist) * overlap;
-              } else {
-                const left = Math.abs(nx - b.x);
-                const right = Math.abs(b.x + b.w - nx);
-                const top = Math.abs(nz - b.z);
-                const bottom = Math.abs(b.z + b.d - nz);
-                const m = Math.min(left, right, top, bottom);
-                if (m === left) nx = b.x - radius;
-                else if (m === right) nx = b.x + b.w + radius;
-                else if (m === top) nz = b.z - radius;
-                else nz = b.z + b.d + radius;
-              }
-              pushed = true;
+              if (b.destroyed || b._qId === qId) continue;
+              b._qId = qId;
+              if (nx + pad < b.x || nx - pad > b.x + b.w || nz + pad < b.z || nz - pad > b.z + b.d) continue;
+              this._forEachBuildingSolid(b, (kind, cx, cy, cz, sx, sy, sz) => {
+                const res = this._pushCircleOutOfSolid(nx, nz, radius, feet, prevFeet, kind, cx, cy, cz, sx, sy, sz);
+                if (res && res.hit) {
+                  nx = res.x;
+                  nz = res.z;
+                  pushed = true;
+                }
+              });
             }
           }
         }
@@ -942,28 +1201,55 @@ window.Kaiju3D.City = (function () {
       return { x: nx, z: nz };
     }
 
-    getHumanoidSupportY(x, z, radius, feetY) {
+    getHumanoidSupportY(x, z, radius, feetY, prevFeetY) {
       let support = this.getStreetGroundY(x, z);
+      const checkFeet = Math.max(feetY ?? 0, prevFeetY ?? (feetY ?? 0));
       this._forEachHumanoidObstacle(x, z, radius, (box) => {
         if (x + radius < box.minX || x - radius > box.maxX || z + radius < box.minZ || z - radius > box.maxZ) return;
-        if (feetY >= box.top - 0.2) support = Math.max(support, box.top);
+        if (checkFeet >= box.top - 0.25) support = Math.max(support, box.top);
       });
-      const c0 = MathUtil.clamp(Math.floor((x - radius) / this.cellSize), 0, this.gridCols - 1);
-      const c1 = MathUtil.clamp(Math.floor((x + radius) / this.cellSize), 0, this.gridCols - 1);
-      const r0 = MathUtil.clamp(Math.floor((z - radius) / this.cellSize), 0, this.gridRows - 1);
-      const r1 = MathUtil.clamp(Math.floor((z + radius) / this.cellSize), 0, this.gridRows - 1);
+      const pad = radius + 4.5;
+      const c0 = MathUtil.clamp(Math.floor((x - pad) / this.cellSize), 0, this.gridCols - 1);
+      const c1 = MathUtil.clamp(Math.floor((x + pad) / this.cellSize), 0, this.gridCols - 1);
+      const r0 = MathUtil.clamp(Math.floor((z - pad) / this.cellSize), 0, this.gridRows - 1);
+      const r1 = MathUtil.clamp(Math.floor((z + pad) / this.cellSize), 0, this.gridRows - 1);
+      const qId = ++this._queryStamp;
       for (let r = r0; r <= r1; r++) {
         for (let c = c0; c <= c1; c++) {
           const list = this.grid[r * this.gridCols + c];
           for (let i = 0; i < list.length; i++) {
             const b = list[i];
-            if (b.destroyed) continue;
-            if (x + radius <= b.x || x - radius >= b.x + b.w || z + radius <= b.z || z - radius >= b.z + b.d) continue;
-            if (feetY >= b.curHeight - 0.55) support = Math.max(support, b.curHeight);
+            if (b.destroyed || b._qId === qId) continue;
+            b._qId = qId;
+            if (x + pad < b.x || x - pad > b.x + b.w || z + pad < b.z || z - pad > b.z + b.d) continue;
+            this._forEachBuildingSolid(b, (kind, cx, cy, cz, sx, sy, sz) => {
+              const top = this._solidSupportAt(x, z, radius, kind, cx, cy, cz, sx, sy, sz);
+              if (top === null) return;
+              const snapTol = (kind === 'sphere' || kind === 'pyr') ? 0.90 : 0.65;
+              if (checkFeet >= top - snapTol) support = Math.max(support, top);
+            });
           }
         }
       }
       return support;
+    }
+
+    _raycastSolidBuilding(b, ox, oy, oz, dx, dy, dz) {
+      let bestT = 1e9;
+      let hitPart = null;
+      this._forEachBuildingSolid(b, (kind, cx, cy, cz, sx, sy, sz) => {
+        const minY = kind === 'pyr' ? cy : cy - sy * 0.5;
+        const maxY = kind === 'pyr' ? cy + sy : cy + sy * 0.5;
+        const t = MathUtil.rayIntersectsBox3D(
+          ox, oy, oz, dx, dy, dz,
+          cx - sx * 0.5, minY, cz - sz * 0.5, cx + sx * 0.5, maxY, cz + sz * 0.5
+        );
+        if (t >= 0 && t < bestT) {
+          bestT = t;
+          hitPart = { minX: cx - sx * 0.5, minY, minZ: cz - sz * 0.5, maxX: cx + sx * 0.5, maxY, maxZ: cz + sz * 0.5 };
+        }
+      });
+      return bestT < 1e9 ? { t: bestT, part: hitPart } : null;
     }
 
     raycastBuildings(ox, oy, oz, dx, dy, dz, maxDist = 2600) {
@@ -987,11 +1273,13 @@ window.Kaiju3D.City = (function () {
             const b = list[i];
             if (b.destroyed || b._qId === qId) continue;
             b._qId = qId;
-            const t = MathUtil.rayIntersectsBox3D(
+            const broadT = MathUtil.rayIntersectsBox3D(
               ox, oy, oz, dx, dy, dz,
-              b.x, 0, b.z, b.x + b.w, b.curHeight, b.z + b.d
+              b.x - 4.5, 0, b.z - 4.5, b.x + b.w + 4.5, b.curHeight + 36, b.z + b.d + 4.5
             );
-            if (t >= 0 && t < bestT) bestT = t;
+            if (broadT < 0 || broadT >= bestT) continue;
+            const hit = this._raycastSolidBuilding(b, ox, oy, oz, dx, dy, dz);
+            if (hit && hit.t < bestT) bestT = hit.t;
           }
         }
       }
@@ -1013,6 +1301,7 @@ window.Kaiju3D.City = (function () {
       const qId = ++this._queryStamp;
       let bestT = 1e9;
       let best = null;
+      let bestPart = null;
       for (let r = r0; r <= r1; r++) {
         for (let c = c0; c <= c1; c++) {
           const list = this.grid[r * this.gridCols + c];
@@ -1020,13 +1309,16 @@ window.Kaiju3D.City = (function () {
             const b = list[i];
             if (b.destroyed || b._qId === qId) continue;
             b._qId = qId;
-            const t = MathUtil.rayIntersectsBox3D(
+            const broadT = MathUtil.rayIntersectsBox3D(
               ox, oy, oz, dx, dy, dz,
-              b.x, 0, b.z, b.x + b.w, b.curHeight, b.z + b.d
+              b.x - 4.5, 0, b.z - 4.5, b.x + b.w + 4.5, b.curHeight + 36, b.z + b.d + 4.5
             );
-            if (t >= 0 && t < bestT) {
-              bestT = t;
+            if (broadT < 0 || broadT >= bestT) continue;
+            const hit = this._raycastSolidBuilding(b, ox, oy, oz, dx, dy, dz);
+            if (hit && hit.t < bestT) {
+              bestT = hit.t;
               best = b;
+              bestPart = hit.part;
             }
           }
         }
@@ -1035,16 +1327,21 @@ window.Kaiju3D.City = (function () {
       const x = ox + dx * bestT;
       const y = oy + dy * bestT;
       const z = oz + dz * bestT;
-      const face = this.buildingFaceNormal(best, x, y, z);
+      const face = this.buildingFaceNormal(best, x, y, z, bestPart);
       return { t: bestT, building: best, x, y, z, nx: face.nx, ny: face.ny, nz: face.nz };
     }
 
-    buildingFaceNormal(b, x, y, z) {
-      const dx0 = Math.abs(x - b.x);
-      const dx1 = Math.abs(x - (b.x + b.w));
-      const dz0 = Math.abs(z - b.z);
-      const dz1 = Math.abs(z - (b.z + b.d));
-      const dy1 = Math.abs(y - b.curHeight);
+    buildingFaceNormal(b, x, y, z, box = null) {
+      const minX = box ? box.minX : b.x;
+      const maxX = box ? box.maxX : b.x + b.w;
+      const minZ = box ? box.minZ : b.z;
+      const maxZ = box ? box.maxZ : b.z + b.d;
+      const maxY = box ? box.maxY : b.curHeight;
+      const dx0 = Math.abs(x - minX);
+      const dx1 = Math.abs(x - maxX);
+      const dz0 = Math.abs(z - minZ);
+      const dz1 = Math.abs(z - maxZ);
+      const dy1 = Math.abs(y - maxY);
       let best = dx0;
       let nx = -1, ny = 0, nz = 0;
       if (dx1 < best) { best = dx1; nx = 1; ny = 0; nz = 0; }
@@ -2331,7 +2628,7 @@ window.Kaiju3D.City = (function () {
         const shaftH = h * 0.84;
         const crownH = h * 0.16;
         renderer.pushBox(b.cx, shaftH * 0.5, b.cz, b.w, shaftH, b.d, fR, fG, fB, 1, fEm);
-        renderer.pushWedge(b.cx, shaftH + crownH * 0.5, b.cz, 0, 0, 0, b.w, crownH, b.d, rR * 1.18, rG * 1.18, rB * 1.18, 1, fEm);
+        renderer.pushWedge(b.cx, shaftH, b.cz, 0, 0, 0, b.w, crownH, b.d, rR * 1.18, rG * 1.18, rB * 1.18, 1, fEm);
         if (showDetail) {
           for (const sx of [-1, 1]) {
             renderer.pushCylinder(b.cx + sx * b.w * 0.24, shaftH + 14, b.cz, 0, 0, 0, 2.0, 28, 2.0, 0.72, 0.78, 0.88, 1, 0.2);
@@ -2375,8 +2672,8 @@ window.Kaiju3D.City = (function () {
         }
         // Industrial twin-bay sawtooth factory with smokestack + loading bay awning
         renderer.pushBox(b.cx, h * 0.5, b.cz, b.w, h, b.d, fR, fG, fB, 1, fEm);
-        renderer.pushWedge(b.cx - b.w * 0.24, h + 5.0, b.cz, 0, 0, 0, b.w * 0.52, 10, b.d + 1, rR, rG, rB, 1, 0);
-        renderer.pushWedge(b.cx + b.w * 0.24, h + 5.0, b.cz, 0, 0, 0, b.w * 0.52, 10, b.d + 1, rR, rG, rB, 1, 0);
+        renderer.pushWedge(b.cx - b.w * 0.24, h, b.cz, 0, 0, 0, b.w * 0.52, 10, b.d + 1, rR, rG, rB, 1, 0);
+        renderer.pushWedge(b.cx + b.w * 0.24, h, b.cz, 0, 0, 0, b.w * 0.52, 10, b.d + 1, rR, rG, rB, 1, 0);
         if (showDetail) {
           renderer.pushCylinder(b.cx + b.w * 0.28, h + 11, b.cz - b.d * 0.22, 0, 0, 0, 4.4, 22, 4.4, 0.34, 0.34, 0.38, 1, 0);
           renderer.pushCylinder(b.cx + b.w * 0.28, h + 20, b.cz - b.d * 0.22, 0, 0, 0, 4.8, 3.2, 4.8, 0.92, 0.36, 0.22, 1, 0.55);
@@ -2514,7 +2811,7 @@ window.Kaiju3D.City = (function () {
           }
         } else if (b.type === 'residential' && b.variant === 1) {
           // Sloped pitched townhouse roof + brick chimney + warm porch awning
-          renderer.pushWedge(b.cx, h + 5.5, b.cz, 0, 0, 0, b.w + 1, 9, b.d + 1, rR * 1.15, rG * 1.05, rB * 1.05, 1, 0);
+          renderer.pushWedge(b.cx, h + 2.4, b.cz, 0, 0, 0, b.w + 1, 9, b.d + 1, rR * 1.15, rG * 1.05, rB * 1.05, 1, 0);
           if (showHeroDetail) {
             renderer.pushBox(b.cx + b.w * 0.24, h + 9, b.cz - b.d * 0.18, 5, 7, 5, 0.36, 0.24, 0.22, 1, 0);
           }

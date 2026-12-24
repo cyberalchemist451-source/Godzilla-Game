@@ -643,31 +643,20 @@ window.Kaiju3D.HumanRegistry = (function () {
       }
 
       const support = typeof world.city.getHumanoidSupportY === 'function'
-        ? world.city.getHumanoidSupportY(this.x, this.z, this.radius, this.y)
+        ? world.city.getHumanoidSupportY(this.x, this.z, this.radius, this.y, prevY)
         : 0;
       this.groundY = support;
-      const roof = typeof world.city.findBuildingAtCircle === 'function'
-        ? world.city.findBuildingAtCircle(this.x, this.z, this.radius)
-        : null;
       const descendingOntoSurface = this.isFlying && this.landing && this.y <= support + 0.02;
       if (this.isFlying && this.y < support) {
         this.y = support;
         this.vy = Math.max(this.vy, 0);
       }
       if (descendingOntoSurface || !this.isFlying) {
-        if (roof && prevY >= roof.curHeight - 0.05 && this.y < roof.curHeight) {
-          const impactVy = this.vy;
-          this.y = roof.curHeight;
-          this.vy = 0;
-          this.groundY = roof.curHeight;
-          this.isFlying = false;
-          this.landing = false;
-          if (this.slamImpact) this._resolveGroundSlam(world);
-          else if (impactVy < -10.5 && this.id === 'ironman') this.landPoseTimer = Math.max(this.landPoseTimer, 0.44);
-        } else if (this.y <= support) {
+        if (this.y <= support) {
           const impactVy = this.vy;
           this.y = support;
           this.vy = 0;
+          this.groundY = support;
           this.isFlying = false;
           this.landing = false;
           if (this.slamImpact) this._resolveGroundSlam(world);
