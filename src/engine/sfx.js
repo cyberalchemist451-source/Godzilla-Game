@@ -1965,23 +1965,27 @@ window.Kaiju3D.SFX = (function () {
       click.start(now); click.stop(now + 0.042);
     }
 
-    playRepulsorCharge() {
+    playRepulsorCharge(duration = 0.55) {
       if (!this.isReady()) return;
       this.stopRepulsorCharge();
       const ctx = this.ctx;
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
+      const dur = Math.max(0.25, duration);
+      const tMid = now + dur * 0.42;
+      const tPeak = now + dur;
+      const tEnd = now + dur + 0.08;
 
       // 1. Crisp Mark III gauntlet wrist lock-in click + pneumatic micro-hiss
       const servo = ctx.createOscillator();
       const servoGain = ctx.createGain();
       servo.type = 'triangle';
       servo.frequency.setValueAtTime(1480, now);
-      servo.frequency.exponentialRampToValueAtTime(420, now + 0.055);
+      servo.frequency.exponentialRampToValueAtTime(420, now + 0.045);
       servoGain.gain.setValueAtTime(0.06, now);
-      servoGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      servoGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
       servo.connect(servoGain); servoGain.connect(out);
-      servo.start(now); servo.stop(now + 0.07);
+      servo.start(now); servo.stop(now + 0.06);
 
       const lockAir = ctx.createBufferSource();
       lockAir.buffer = this.noiseBuffer;
@@ -1991,67 +1995,66 @@ window.Kaiju3D.SFX = (function () {
       lBp.Q.value = 1.8;
       const lG = ctx.createGain();
       lG.gain.setValueAtTime(0.04, now);
-      lG.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      lG.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
       lockAir.connect(lBp); lBp.connect(lG); lG.connect(out);
-      lockAir.start(now, 0.02, 0.09);
+      lockAir.start(now, 0.02, 0.075);
 
-      // 2. Signature 2008 high-voltage harmonic capacitor whine (clean singing sweep 380 -> 2350 Hz)
+      // 2. Signature 2008 high-voltage harmonic capacitor whine synchronized to windup duration
       const whine = ctx.createOscillator();
       const whineGain = ctx.createGain();
       whine.type = 'sine';
-      whine.frequency.setValueAtTime(340, now);
-      whine.frequency.exponentialRampToValueAtTime(760, now + 0.72);
-      whine.frequency.exponentialRampToValueAtTime(2350, now + 1.98);
+      whine.frequency.setValueAtTime(420, now);
+      whine.frequency.exponentialRampToValueAtTime(920, tMid);
+      whine.frequency.exponentialRampToValueAtTime(2420, tPeak);
       whineGain.gain.setValueAtTime(0.001, now);
-      whineGain.gain.exponentialRampToValueAtTime(0.042, now + 0.30);
-      whineGain.gain.exponentialRampToValueAtTime(0.088, now + 1.45);
-      whineGain.gain.exponentialRampToValueAtTime(0.115, now + 1.98);
-      whineGain.gain.exponentialRampToValueAtTime(0.001, now + 2.08);
+      whineGain.gain.exponentialRampToValueAtTime(0.052, now + Math.min(0.14, dur * 0.25));
+      whineGain.gain.exponentialRampToValueAtTime(0.115, tPeak);
+      whineGain.gain.exponentialRampToValueAtTime(0.001, tEnd);
       whine.connect(whineGain); whineGain.connect(out);
       if (this.sfxHallSend) whineGain.connect(this.sfxHallSend);
-      whine.start(now); whine.stop(now + 2.10);
+      whine.start(now); whine.stop(tEnd + 0.02);
 
       // 3. Octave crystal harmonic coil overtone + filtered edge shimmer
       const coil = ctx.createOscillator();
       const coilGain = ctx.createGain();
       coil.type = 'triangle';
-      coil.frequency.setValueAtTime(680, now);
-      coil.frequency.exponentialRampToValueAtTime(1520, now + 0.72);
-      coil.frequency.exponentialRampToValueAtTime(4680, now + 1.98);
+      coil.frequency.setValueAtTime(840, now);
+      coil.frequency.exponentialRampToValueAtTime(1840, tMid);
+      coil.frequency.exponentialRampToValueAtTime(4720, tPeak);
       coilGain.gain.setValueAtTime(0.001, now);
-      coilGain.gain.exponentialRampToValueAtTime(0.018, now + 0.6);
-      coilGain.gain.exponentialRampToValueAtTime(0.052, now + 1.95);
-      coilGain.gain.exponentialRampToValueAtTime(0.001, now + 2.08);
+      coilGain.gain.exponentialRampToValueAtTime(0.024, now + dur * 0.35);
+      coilGain.gain.exponentialRampToValueAtTime(0.055, tPeak);
+      coilGain.gain.exponentialRampToValueAtTime(0.001, tEnd);
       coil.connect(coilGain); coilGain.connect(out);
-      coil.start(now); coil.stop(now + 2.10);
+      coil.start(now); coil.stop(tEnd + 0.02);
 
       const harm = ctx.createOscillator();
       const harmFilter = ctx.createBiquadFilter();
       const harmGain = ctx.createGain();
       harm.type = 'sawtooth';
-      harm.frequency.setValueAtTime(190, now);
-      harm.frequency.exponentialRampToValueAtTime(1180, now + 1.98);
+      harm.frequency.setValueAtTime(240, now);
+      harm.frequency.exponentialRampToValueAtTime(1240, tPeak);
       harmFilter.type = 'bandpass';
-      harmFilter.frequency.setValueAtTime(420, now);
-      harmFilter.frequency.exponentialRampToValueAtTime(2800, now + 1.98);
-      harmFilter.Q.value = 2.6;
+      harmFilter.frequency.setValueAtTime(520, now);
+      harmFilter.frequency.exponentialRampToValueAtTime(2900, tPeak);
+      harmFilter.Q.value = 2.4;
       harmGain.gain.setValueAtTime(0.001, now);
-      harmGain.gain.exponentialRampToValueAtTime(0.025, now + 0.8);
-      harmGain.gain.exponentialRampToValueAtTime(0.068, now + 1.96);
-      harmGain.gain.exponentialRampToValueAtTime(0.001, now + 2.08);
+      harmGain.gain.exponentialRampToValueAtTime(0.032, now + dur * 0.45);
+      harmGain.gain.exponentialRampToValueAtTime(0.072, tPeak);
+      harmGain.gain.exponentialRampToValueAtTime(0.001, tEnd);
       harm.connect(harmFilter); harmFilter.connect(harmGain); harmGain.connect(out);
-      harm.start(now); harm.stop(now + 2.10);
+      harm.start(now); harm.stop(tEnd + 0.02);
 
       // 4. Accelerating peak capacitor tremor right before fire
       const lfo = ctx.createOscillator();
       const lfoDepth = ctx.createGain();
       lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(14, now);
-      lfo.frequency.linearRampToValueAtTime(34, now + 1.95);
+      lfo.frequency.setValueAtTime(18, now);
+      lfo.frequency.linearRampToValueAtTime(38, tPeak);
       lfoDepth.gain.setValueAtTime(0.001, now);
-      lfoDepth.gain.linearRampToValueAtTime(0.018, now + 1.9);
+      lfoDepth.gain.linearRampToValueAtTime(0.018, tPeak);
       lfo.connect(lfoDepth); lfoDepth.connect(harmGain.gain);
-      lfo.start(now); lfo.stop(now + 2.10);
+      lfo.start(now); lfo.stop(tEnd + 0.02);
 
       this._repulsorCharge = { whine, coil, harm, lfo, whineGain, coilGain, harmGain };
     }

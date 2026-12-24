@@ -196,7 +196,7 @@ window.Kaiju3D.HumanRegistry = (function () {
           this._palmLaserStarted = false;
           this.palmBeam = null;
           if (world && world.sfx && typeof world.sfx.playRepulsorCharge === 'function') {
-            world.sfx.playRepulsorCharge();
+            world.sfx.playRepulsorCharge(ability.windup ?? 0.55);
           }
         }
         return true;
@@ -564,7 +564,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         } else {
           this.activeBeam.elapsed += dt;
           this.energy = Math.max(0, this.energy - (ability.energyDrain ?? 8) * dt);
-          const windup = ability.kind === 'repulsor' ? (ability.windup ?? 2.0) : 0;
+          const windup = ability.kind === 'repulsor' ? (ability.windup ?? 0.55) : 0;
           this.beamChargeRatio = windup > 0 ? Math.min(1, this.activeBeam.elapsed / windup) : 1;
           this.beamFiring = this.activeBeam.elapsed >= windup;
           this.gunTick -= dt;
