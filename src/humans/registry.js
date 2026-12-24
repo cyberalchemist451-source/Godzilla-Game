@@ -47,6 +47,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.hoverBlend = 0;
       this.aimElev = 0;
       this.beamRecoverTimer = 0;
+      this.landSquashTimer = 0;
       this.energy = def.stats.maxEnergy ?? 100;
       this.maxEnergy = def.stats.maxEnergy ?? 100;
       this.hp = def.stats.maxHp ?? 100;
@@ -485,6 +486,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (this.roarTimer > 0) this.roarTimer = Math.max(0, this.roarTimer - dt);
       if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt);
       if (this.landPoseTimer > 0) this.landPoseTimer = Math.max(0, this.landPoseTimer - dt);
+      if (this.landSquashTimer > 0) this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
       if (this.fireArmTimer > 0) this.fireArmTimer = Math.max(0, this.fireArmTimer - dt);
       if (this.beamRecoverTimer > 0) this.beamRecoverTimer = Math.max(0, this.beamRecoverTimer - dt);
       if (!this.beamFiring && this.fireArmTimer <= 0) this.palmBeam = null;
@@ -661,6 +663,7 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.landing = false;
           if (this.slamImpact) this._resolveGroundSlam(world);
           else if (impactVy < -10.5 && this.id === 'ironman') this.landPoseTimer = Math.max(this.landPoseTimer, 0.44);
+          else if (impactVy < -3.6 && this.id === 'ironman') this.landSquashTimer = Math.max(this.landSquashTimer, 0.22);
         }
       }
 
@@ -712,7 +715,12 @@ window.Kaiju3D.HumanRegistry = (function () {
 
         let targetTwist = 0;
         let targetElev = 0;
-        if (world && world.aim && (this.activeBeam || this.activeChest || this.fireArmTimer > 0)) {
+        if (this.clawTimer > 0 && !this.activeBeam && !this.activeChest) {
+          const pFrac = Math.sin((1 - this.clawTimer / (this.clawDuration || 0.26)) * Math.PI);
+          targetTwist = -(this.clawSide || 1) * 0.36 * pFrac;
+        } else if (!this.isFlying && this.walkIntensity > 0.08 && !this.activeBeam && !this.activeChest && !this.landPoseTimer) {
+          targetTwist = Math.sin(this.walkPhase) * (0.11 + (this.sprintIntensity || 0) * 0.07) * this.walkIntensity;
+        } else if (world && world.aim && (this.activeBeam || this.activeChest || this.fireArmTimer > 0)) {
           const aimDx = world.aim.x - this.x;
           const aimDz = world.aim.z - this.z;
           const aimHoriz = Math.hypot(aimDx, aimDz);
