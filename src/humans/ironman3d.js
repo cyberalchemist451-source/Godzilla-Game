@@ -786,11 +786,12 @@ window.Kaiju3D = window.Kaiju3D || {};
       human.palmWorld = palms.map((p) => ({ side: p.side, x: p.world.x, y: p.world.y, z: p.world.z }));
 
       // 5. Sleek 2008 Mark III Helmet: Horizon-Compensated Gaze, Fierce \ / Eye Slits & Sculpted Cowl
-      const torsoPitchWorld = Math.max(0, oTorso.pitch);
+      const torsoPitchWorld = oTorso.pitch;
+      const climbLook = pose.flying ? (-Math.min(0.26, Math.max(0, (human.vy || 0) / 14) * 0.26) + Math.min(0.20, Math.max(0, -(human.vy || 0) / 14) * 0.20)) : 0;
       const idleScan = (1 - walkAmt) * !pose.flying * !human.activeBeam * !human.activeChest ? Math.sin(time * 0.85) * 0.045 : 0;
       const headPitchDelta = pose.landPose
         ? -0.92 * pose.landAmt
-        : (human.roarTimer > 0 ? -0.18 : (pose.flying ? -torsoPitchWorld * 0.68 : -torsoPitchWorld * 0.25));
+        : (human.roarTimer > 0 ? -0.18 : (pose.flying ? -torsoPitchWorld * 0.68 + climbLook : -Math.max(0, torsoPitchWorld) * 0.25));
       const oHead = torsoOri(idleScan, headPitchDelta, 0);
       const oHeadDome = torsoOri(idleScan, headPitchDelta - 0.06, 0);
       const oHeadRidge = torsoOri(idleScan, headPitchDelta - 0.09, 0);

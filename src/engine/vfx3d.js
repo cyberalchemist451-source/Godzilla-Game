@@ -220,9 +220,11 @@ window.Kaiju3D.VFX = (function () {
 
     spawnShockwave(x, y, z, maxRadius, r = 0.45, g = 0.9, b = 1.0, life = 0.36) {
       if (this.shockwaves.length >= MAX_SHOCKWAVES) this.shockwaves.shift();
+      const startRadius = maxRadius < 10 ? Math.max(0.16, maxRadius * 0.16) : 12;
       this.shockwaves.push({
         x, y, z,
-        radius: 12,
+        radius: startRadius,
+        startRadius,
         maxRadius,
         r, g, b,
         life,
@@ -468,7 +470,8 @@ window.Kaiju3D.VFX = (function () {
           continue;
         }
         const t = 1 - s.life / s.maxLife;
-        s.radius = 12 + (s.maxRadius - 12) * (1 - (1 - t) * (1 - t));
+        const r0 = s.startRadius ?? 12;
+        s.radius = r0 + (s.maxRadius - r0) * (1 - (1 - t) * (1 - t));
       }
 
       for (let i = this.carBlasts.length - 1; i >= 0; i--) {
@@ -635,17 +638,21 @@ window.Kaiju3D.VFX = (function () {
         }
       }
 
-      // Expanding 3D shockwave rings (approximated via segmented ring bars)
+      // Expanding 3D shockwave rings (auto-scaled so street-scale rings stay humanoid-proportioned)
       for (let i = 0; i < this.shockwaves.length; i++) {
         const s = this.shockwaves[i];
         const t = s.life / s.maxLife;
+        const small = s.maxRadius < 10;
         const segs = 12;
         const segLen = (2 * Math.PI * s.radius) / segs * 0.92;
+        const thick = small ? Math.max(0.08, s.maxRadius * 0.085) * t : 4.5 * t;
+        const tall = small ? Math.max(0.04, s.maxRadius * 0.045) * t : 3.5 * t;
+        const yOff = small ? tall * 0.5 + 0.04 : 2;
         for (let k = 0; k < segs; k++) {
           const ang = (k / segs) * Math.PI * 2;
           const sx = s.x + Math.cos(ang) * s.radius;
           const sz = s.z + Math.sin(ang) * s.radius;
-          renderer.pushBox(sx, s.y + 2, sz, 4.5 * t, 3.5 * t, segLen, s.r, s.g, s.b, 0.8 * t, 0.9, -ang, 0, 0);
+          renderer.pushBox(sx, s.y + yOff, sz, thick, tall, segLen, s.r, s.g, s.b, 0.8 * t, 0.9, -ang, 0, 0);
         }
       }
 

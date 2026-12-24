@@ -116,9 +116,25 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.y = (this.groundY ?? 0) + 0.02;
       if (world && world.vfx && this.id === 'ironman') {
         if (typeof world.vfx.spawnShockwave === 'function') {
-          world.vfx.spawnShockwave(this.x, this.y + 0.08, this.z, 1.35, 1.0, 0.72, 0.24, 0.24);
+          world.vfx.spawnShockwave(this.x, this.y + 0.04, this.z, 1.45, 0.82, 0.94, 1.0, 0.22);
         }
-        world.vfx.addShake(0.45, 0.12);
+        if (typeof world.vfx.spawnParticle === 'function') {
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2;
+            world.vfx.spawnParticle({
+              x: this.x + Math.cos(a) * 0.28,
+              y: this.y + 0.08,
+              z: this.z + Math.sin(a) * 0.28,
+              vx: Math.cos(a) * 2.2,
+              vy: 0.75 + Math.random() * 0.6,
+              vz: Math.sin(a) * 2.2,
+              size: 0.09, endSize: 0.22,
+              r: 0.82, g: 0.90, b: 0.98, a: 0.68,
+              life: 0.24
+            });
+          }
+        }
+        world.vfx.addShake(0.14, 0.09);
       }
       return true;
     }
@@ -130,9 +146,25 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.y = Math.max(this.y, (this.groundY ?? 0) + 0.12);
       if (world && world.vfx && this.id === 'ironman') {
         if (typeof world.vfx.spawnShockwave === 'function') {
-          world.vfx.spawnShockwave(this.x, this.y + 0.08, this.z, 1.35, 1.0, 0.72, 0.24, 0.24);
+          world.vfx.spawnShockwave(this.x, this.y + 0.04, this.z, 1.45, 0.82, 0.94, 1.0, 0.22);
         }
-        world.vfx.addShake(0.45, 0.12);
+        if (typeof world.vfx.spawnParticle === 'function') {
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2;
+            world.vfx.spawnParticle({
+              x: this.x + Math.cos(a) * 0.28,
+              y: this.y + 0.08,
+              z: this.z + Math.sin(a) * 0.28,
+              vx: Math.cos(a) * 2.2,
+              vy: 0.75 + Math.random() * 0.6,
+              vz: Math.sin(a) * 2.2,
+              size: 0.09, endSize: 0.22,
+              r: 0.82, g: 0.90, b: 0.98, a: 0.68,
+              life: 0.24
+            });
+          }
+        }
+        world.vfx.addShake(0.14, 0.09);
       }
       return true;
     }
@@ -234,9 +266,25 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.slamImpact = true;
         if (world && world.vfx && this.id === 'ironman') {
         if (typeof world.vfx.spawnShockwave === 'function') {
-          world.vfx.spawnShockwave(this.x, this.y + 0.08, this.z, 1.35, 1.0, 0.72, 0.24, 0.24);
+          world.vfx.spawnShockwave(this.x, this.y + 0.04, this.z, 1.45, 0.82, 0.94, 1.0, 0.22);
         }
-        world.vfx.addShake(0.45, 0.12);
+        if (typeof world.vfx.spawnParticle === 'function') {
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2;
+            world.vfx.spawnParticle({
+              x: this.x + Math.cos(a) * 0.28,
+              y: this.y + 0.08,
+              z: this.z + Math.sin(a) * 0.28,
+              vx: Math.cos(a) * 2.2,
+              vy: 0.75 + Math.random() * 0.6,
+              vz: Math.sin(a) * 2.2,
+              size: 0.09, endSize: 0.22,
+              r: 0.82, g: 0.90, b: 0.98, a: 0.68,
+              life: 0.24
+            });
+          }
+        }
+        world.vfx.addShake(0.14, 0.09);
       }
         return true;
       }
@@ -691,8 +739,17 @@ window.Kaiju3D.HumanRegistry = (function () {
         } else if (this.slamState === 'rise') {
           targetPitch = -0.18;
         } else if (this.isFlying) {
-          const cruise = 0.14 + flySpeed * 1.04 + (this.sprintIntensity || 0) * 0.20;
-          targetPitch = this.landing ? cruise * 0.34 : cruise;
+          const cruise = 0.16 + flySpeed * 1.02 + (this.sprintIntensity || 0) * 0.20;
+          if (flySpeed > 0.18) {
+            const climbAngle = Math.atan2(this.vy || 0, Math.max(1.5, horizSpd));
+            targetPitch = MathUtil.clamp(cruise - climbAngle * 0.85, 0.08, 1.72);
+          } else if (this.vy > 1.2) {
+            targetPitch = 0.05;
+          } else if (this.landing || this.vy < -1.2) {
+            targetPitch = -0.10;
+          } else {
+            targetPitch = cruise;
+          }
           const lateralVel = this.vx * Math.cos(this.yaw) - this.vz * Math.sin(this.yaw);
           const turnBank = (turn || 0) * (0.28 + flySpeed * 0.34);
           targetRoll = MathUtil.clamp(lateralVel * 0.018 + turnBank, -0.44, 0.44);
