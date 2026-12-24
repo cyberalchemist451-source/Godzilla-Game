@@ -364,16 +364,16 @@ window.Kaiju3D = window.Kaiju3D || {};
         key: 'F',
         id: 'armor-punch',
         name: 'Punch',
-        description: 'A powered armor punch.',
-        cooldown: 0.30,
+        description: 'Step forward and throw armored weight into a heavy punch.',
+        cooldown: 0.36,
         energyCost: 3,
-        animDuration: 0.24,
-        range: 1.7,
-        radius: 0.85,
-        arcRadians: 1.1,
-        damage: 18,
-        knock: 6,
-        buildingDamage: 4
+        animDuration: 0.36,
+        range: 2.0,
+        radius: 0.9,
+        arcRadians: 1.15,
+        damage: 22,
+        knock: 8.5,
+        buildingDamage: 5
       },
       roar: {
         kind: 'roar',
@@ -408,19 +408,51 @@ window.Kaiju3D = window.Kaiju3D || {};
         : 0;
       const airborneJump = !pose.flying && !pose.landPose && !pose.slamDive && ((human.y - (human.groundY || 0)) > 0.18);
 
+      const punch = human.clawTimer > 0
+        ? Math.max(0, Math.min(1, 1 - human.clawTimer / (human.clawDuration || 0.36)))
+        : 0;
+      // 3-phase heavy boxing punch: fast coil (0->0.12), explosive snap (0.12->0.36), heavy follow-through & recovery (0.58->1.0)
+      const punchEnv = punch <= 0
+        ? 0
+        : punch < 0.10
+          ? Math.sin((punch / 0.10) * Math.PI * 0.5)
+          : punch < 0.58
+            ? 1
+            : 0.5 + 0.5 * Math.cos(((punch - 0.58) / 0.42) * Math.PI);
+      const punchDrive = punch <= 0.12
+        ? 0
+        : punch < 0.36
+          ? Math.sin(((punch - 0.12) / 0.24) * Math.PI * 0.5)
+          : punch < 0.62
+            ? 1
+            : 0.5 + 0.5 * Math.cos(((punch - 0.62) / 0.38) * Math.PI);
+      const punchChamber = punchEnv * (1 - punchDrive);
+      // Lead-foot step plants early and holds the wide base through impact & follow-through
+      const punchStep = punch <= 0
+        ? 0
+        : punch < 0.20
+          ? Math.sin((punch / 0.20) * Math.PI * 0.5)
+          : punch < 0.60
+            ? 1
+            : 0.5 + 0.5 * Math.cos(((punch - 0.60) / 0.40) * Math.PI);
+      const punchSide = human.clawSide || 1;
+      const punchHipDrop = punchStep > 0.01 ? (pose.flying ? -0.04 * punchStep : -0.125 * punchStep) : 0;
+      const punchHipZ = 0.06 * punchStep;
+
       const walkCycle = human.walkPhase;
       const walkBob = -Math.abs(Math.sin(walkCycle)) * 0.045 * walkAmt * (1 + sprintAmt * 0.55);
       const idleBreath = Math.sin(time * 2.2) * 0.009 * (1 - walkAmt) * (pose.flying ? 0.35 : 1);
-      const hipRollWalk = -Math.cos(walkCycle) * 0.048 * walkAmt;
+      const hipRollWalk = -Math.cos(walkCycle) * 0.048 * walkAmt * (1 - punchStep * 0.75);
       const bodyPitch = pose.pitch + squashAmt * 0.16;
-      const bodyRoll = pose.roll + hipRollWalk;
+      const bodyRoll = pose.roll + hipRollWalk + (punch > 0 ? punchSide * (0.04 * punchChamber - 0.08 * punchDrive) : 0);
       const hoverBob = pose.flying ? Math.sin(time * 4.4) * (0.026 * pose.hoverBlend + 0.010) : 0;
       const hipDrop = pose.landPose
         ? -0.46 * pose.landAmt
-        : (squashAmt * -0.14 + walkBob + (pose.flying ? 0.03 * pose.hoverBlend : 0));
+        : (squashAmt * -0.14 + walkBob * (1 - punchStep) + (pose.flying ? 0.03 * pose.hoverBlend : 0) + punchHipDrop);
       const torsoY = 1.30 + hipDrop + hoverBob + idleBreath * 0.6;
       const pelvisY = 0.98 + hipDrop + hoverBob;
-      const landTorsoPitch = pose.landPose ? 0.92 * pose.landAmt : squashAmt * 0.18;
+      const punchTorsoLean = !pose.landPose && punch > 0 ? (-0.09 * punchChamber + 0.30 * punchDrive) : 0;
+      const landTorsoPitch = (pose.landPose ? 0.92 * pose.landAmt : squashAmt * 0.18) + punchTorsoLean;
 
       let torsoTwist = human.visualTorsoTwist || 0;
       if (!torsoTwist && human.activeChest && human.chestAimYaw != null) {
@@ -433,8 +465,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       const ct = Math.cos(torsoTwist), st = Math.sin(torsoTwist);
       const torsoXf = (lx, ly, lz) => {
         const dy = ly - pelvisY;
-        const y1 = pelvisY + dy * clp - lz * slp;
-        const z1 = dy * slp + lz * clp;
+        const lzp = lz + punchHipZ;
+        const y1 = pelvisY + dy * clp - lzp * slp;
+        const z1 = dy * slp + lzp * clp;
         const x2 = lx * ct + z1 * st;
         const z2 = -lx * st + z1 * ct;
         return xf(x2, y1, z2);
@@ -473,8 +506,6 @@ window.Kaiju3D = window.Kaiju3D || {};
       const torsoFwdW = torsoWorldDir(0, 0, 1);
       const oTorso = torsoOri();
 
-      const punch = human.clawTimer > 0 ? (1 - human.clawTimer / (human.clawDuration || 0.24)) : 0;
-      const punchReach = punch > 0 ? Math.sin(punch * Math.PI) * 0.54 : 0;
       const recoverFrac = Math.min(1, (human.beamRecoverTimer || 0) / 0.42);
       const charge = Math.max(human.beamChargeRatio || 0, human.chestChargeRatio || 0);
 
@@ -542,13 +573,24 @@ window.Kaiju3D = window.Kaiju3D || {};
           legSpread = side * (0.04 + hb * 0.08);
         }
 
+        // Weighted boxing lunge: opposite foot steps forward & plants while back leg drives off the ground
+        if (punchStep > 0.01 && !pose.landPose && !pose.slamDive && !human.activeChest) {
+          const isLeadFoot = side === -punchSide;
+          const targetThigh = isLeadFoot ? 0.72 : -0.44;
+          const targetFlex = isLeadFoot ? 0.90 : 0.22;
+          const targetSpread = side * (isLeadFoot ? 0.13 : 0.09);
+          thighPitch = thighPitch + (targetThigh - thighPitch) * punchStep;
+          kneeFlex = kneeFlex + (targetFlex - kneeFlex) * punchStep;
+          legSpread = legSpread + (targetSpread - legSpread) * punchStep;
+        }
+
         // Human knee anatomy invariant: shinPitch = thighPitch - kneeFlex (ALWAYS bends backward, never forward!)
         const shinPitch = thighPitch - Math.max(0.02, kneeFlex);
         const ankleFlexPitch = pose.landPose
           ? bodyPitch
           : bodyPitch + Math.max(-0.35, Math.min(0.45, (shinPitch - bodyPitch) * 0.45));
 
-        const hip = { x: side * 0.105, y: pelvisY - 0.01, z: 0.0 };
+        const hip = { x: side * 0.105, y: pelvisY - 0.01, z: punchHipZ };
         const knee = limbStep(hip, thighPitch, legSpread, 0.44);
         const ankle = limbStep(knee, shinPitch, legSpread * 0.35, 0.43);
         const boot = limbStep(ankle, ankleFlexPitch - bodyPitch, 0, 0.052);
@@ -700,13 +742,21 @@ window.Kaiju3D = window.Kaiju3D || {};
           armSpread = side * 0.18;
           elbowBend = 0.12;
         } else if (isPunchArm) {
-          armPitch = 0.92 + punchReach * 1.05;
-          armSpread = -side * 0.06;
-          elbowBend = Math.max(0.06, 0.72 - punchReach * 1.25);
+          const coilW = 1 - punchDrive;
+          const pArmPitch = 0.22 * coilW + 1.76 * punchDrive;
+          const pArmSpread = side * (0.16 * coilW - 0.14 * punchDrive);
+          const pElbow = 1.48 * coilW + 0.04 * punchDrive;
+          armPitch = walkArmPitch + (pArmPitch - walkArmPitch) * punchEnv;
+          armSpread = armSpread + (pArmSpread - armSpread) * punchEnv;
+          elbowBend = walkElbow + (pElbow - walkElbow) * punchEnv;
         } else if (isGuardArm) {
-          armPitch = 0.52;
-          armSpread = side * 0.16;
-          elbowBend = 0.88;
+          const coilW = 1 - punchDrive;
+          const gPitch = 0.52 * coilW + 0.10 * punchDrive;
+          const gSpread = side * (0.14 + 0.15 * punchDrive);
+          const gElbow = 0.96 * coilW + 1.18 * punchDrive;
+          armPitch = walkArmPitch + (gPitch - walkArmPitch) * punchEnv;
+          armSpread = armSpread + (gSpread - armSpread) * punchEnv;
+          elbowBend = walkElbow + (gElbow - walkElbow) * punchEnv;
         } else if (firingThis) {
           const recoil = blastingThis ? Math.sin(time * 28) * 0.015 - 0.04 : 0.04 * fireLift;
           armPitch = 1.54 + aimPitchOffset + recoil;
@@ -788,14 +838,16 @@ window.Kaiju3D = window.Kaiju3D || {};
       const torsoPitchWorld = oTorso.pitch;
       const climbLook = pose.flying ? (-Math.min(0.26, Math.max(0, (human.vy || 0) / 14) * 0.26) + Math.min(0.20, Math.max(0, -(human.vy || 0) / 14) * 0.20)) : 0;
       const idleScan = (1 - walkAmt) * !pose.flying * !human.activeBeam * !human.activeChest ? Math.sin(time * 0.85) * 0.045 : 0;
+      const punchHeadYaw = punch > 0 ? -torsoTwist * 0.55 : 0;
+      const headYawDelta = idleScan * (1 - punchEnv) + punchHeadYaw;
       const headPitchDelta = pose.landPose
         ? -0.92 * pose.landAmt
-        : (human.roarTimer > 0 ? -0.18 : (pose.flying ? -torsoPitchWorld * 0.68 + climbLook : -Math.max(0, torsoPitchWorld) * 0.25));
-      const oHead = torsoOri(idleScan, headPitchDelta, 0);
-      const oHeadDome = torsoOri(idleScan, headPitchDelta - 0.06, 0);
-      const oHeadRidge = torsoOri(idleScan, headPitchDelta - 0.09, 0);
-      const oHeadBrowPeak = torsoOri(idleScan, headPitchDelta + 0.18, 0);
-      const oEar = torsoOri(idleScan, headPitchDelta, Math.PI / 2);
+        : (human.roarTimer > 0 ? -0.18 : (pose.flying ? -torsoPitchWorld * 0.68 + climbLook : -Math.max(0, torsoPitchWorld) * 0.25)) - punchTorsoLean * 0.72;
+      const oHead = torsoOri(headYawDelta, headPitchDelta, 0);
+      const oHeadDome = torsoOri(headYawDelta, headPitchDelta - 0.06, 0);
+      const oHeadRidge = torsoOri(headYawDelta, headPitchDelta - 0.09, 0);
+      const oHeadBrowPeak = torsoOri(headYawDelta, headPitchDelta + 0.18, 0);
+      const oEar = torsoOri(headYawDelta, headPitchDelta, Math.PI / 2);
       const headY = torsoY + 0.362 + (human.roarTimer > 0 ? 0.025 : 0);
 
       // Titanium neck rings + crimson collar gorget
@@ -817,9 +869,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       drawHi(renderer, torsoXf(0, headY + 0.004, 0.058), oHead.yaw, oHead.pitch, oHead.roll, 0.118, 0.156, 0.082, face, 1, 0);
       for (const side of [-1, 1]) {
         // POSITIVE +side * angle tilts OUTER corners UP and INNER nose corners DOWN -> fierce \ / Iron Man eyes!
-        const oCheek = torsoOri(idleScan, headPitchDelta, side * 0.14);
-        const oBrow = torsoOri(idleScan, headPitchDelta + 0.14, side * 0.21);
-        const oEye = torsoOri(idleScan, headPitchDelta, side * 0.20);
+        const oCheek = torsoOri(headYawDelta, headPitchDelta, side * 0.14);
+        const oBrow = torsoOri(headYawDelta, headPitchDelta + 0.14, side * 0.21);
+        const oEye = torsoOri(headYawDelta, headPitchDelta, side * 0.20);
         drawBox(renderer, torsoXf(side * 0.046, headY - 0.008, 0.068), oCheek.yaw, oCheek.pitch, oCheek.roll, 0.024, 0.092, 0.044, gold, 1, 0);
         // Dark orbital recess & gold brow plate casting menacing shadow right over each eye slit
         drawBox(renderer, torsoXf(side * 0.032, headY + 0.038, 0.091), oBrow.yaw, oBrow.pitch, oBrow.roll, 0.048, 0.012, 0.020, DARK, 1, 0);

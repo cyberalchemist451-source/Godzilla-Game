@@ -290,10 +290,43 @@ window.Kaiju3D.HumanRegistry = (function () {
       }
 
       if (ability.kind === 'punch' || ability.kind === 'kick') {
-        this.clawTimer = ability.animDuration ?? 0.26;
+        this.clawTimer = ability.animDuration ?? 0.36;
         this.clawDuration = this.clawTimer;
         this.clawSide *= -1;
         this.clawKind = ability.kind;
+
+        // Physically throw weight forward with a crisp step-in lunge
+        if (this.id === 'ironman' && ability.kind === 'punch') {
+          const fx = Math.sin(this.yaw);
+          const fz = Math.cos(this.yaw);
+          const curFwd = this.vx * fx + this.vz * fz;
+          const targetFwd = Math.max(curFwd + 4.8, this.isSprinting ? 12.6 : 8.6);
+          const addFwd = Math.max(0, targetFwd - curFwd);
+          this.vx += fx * addFwd;
+          this.vz += fz * addFwd;
+          if (!this.isFlying && this.y <= (this.groundY ?? 0) + 0.14) {
+            if (world.sfx && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(true);
+            if (world.vfx && typeof world.vfx.spawnParticle === 'function') {
+              const leadSide = -(this.clawSide || 1);
+              const px = this.x + fx * 0.32 + Math.cos(this.yaw) * leadSide * 0.14;
+              const pz = this.z + fz * 0.32 - Math.sin(this.yaw) * leadSide * 0.14;
+              for (let k = 0; k < 3; k++) {
+                world.vfx.spawnParticle({
+                  x: px + (Math.random() - 0.5) * 0.18,
+                  y: (this.groundY ?? this.y) + 0.06,
+                  z: pz + (Math.random() - 0.5) * 0.18,
+                  vx: -fx * 1.4 + (Math.random() - 0.5) * 1.4,
+                  vy: 0.45 + Math.random() * 0.45,
+                  vz: -fz * 1.4 + (Math.random() - 0.5) * 1.4,
+                  size: 0.08, endSize: 0.20,
+                  r: 0.72, g: 0.70, b: 0.66, a: 0.48,
+                  life: 0.22
+                });
+              }
+            }
+          }
+        }
+
         const range = ability.range ?? 1.7;
         const arc = ability.arcRadians ?? 1.1;
         const hx = this.x + Math.sin(this.yaw) * range * 0.72;
@@ -325,7 +358,7 @@ window.Kaiju3D.HumanRegistry = (function () {
           }
         }
         if (world.sfx && typeof world.sfx.playPunch === 'function') world.sfx.playPunch(hit);
-        if (world.vfx) world.vfx.addShake(hit ? 0.55 : 0.18, 0.08);
+        if (world.vfx) world.vfx.addShake(hit ? 0.62 : 0.24, 0.10);
         return true;
       }
 
@@ -758,7 +791,8 @@ window.Kaiju3D.HumanRegistry = (function () {
           targetRoll = MathUtil.clamp((turn || 0) * 0.09, -0.12, 0.12);
         }
         if (this.activeChest || this.activeBeam || this.fireArmTimer > 0) targetPitch *= 0.24;
-        this.visualPitch = MathUtil.lerp(this.visualPitch, targetPitch, Math.min(1, dt * 9));
+        else if (this.clawTimer > 0) targetPitch *= 0.28;
+        this.visualPitch = MathUtil.lerp(this.visualPitch, targetPitch, Math.min(1, dt * (this.clawTimer > 0 ? 14 : 9)));
         this.visualRoll = MathUtil.lerp(this.visualRoll, targetRoll, Math.min(1, dt * 8.5));
 
         const targetFlaps = this.slamState === 'dive'
@@ -772,9 +806,20 @@ window.Kaiju3D.HumanRegistry = (function () {
 
         let targetTwist = 0;
         let targetElev = 0;
+        let twistRate = 12;
         if (this.clawTimer > 0 && !this.activeBeam && !this.activeChest) {
-          const pFrac = Math.sin((1 - this.clawTimer / (this.clawDuration || 0.26)) * Math.PI);
-          targetTwist = -(this.clawSide || 1) * 0.36 * pFrac;
+          const p = Math.max(0, Math.min(1, 1 - this.clawTimer / (this.clawDuration || 0.36)));
+          const pEnv = p <= 0 ? 0 : p < 0.10 ? Math.sin((p / 0.10) * Math.PI * 0.5) : p < 0.58 ? 1 : 0.5 + 0.5 * Math.cos(((p - 0.58) / 0.42) * Math.PI);
+          const pDrive = p <= 0.12
+            ? 0
+            : p < 0.36
+              ? Math.sin(((p - 0.12) / 0.24) * Math.PI * 0.5)
+              : p < 0.62
+                ? 1
+                : 0.5 + 0.5 * Math.cos(((p - 0.62) / 0.38) * Math.PI);
+          const pCoil = pEnv * (1 - pDrive);
+          targetTwist = (this.clawSide || 1) * (0.24 * pCoil - 0.66 * pDrive);
+          twistRate = 26;
         } else if (!this.isFlying && this.walkIntensity > 0.08 && !this.activeBeam && !this.activeChest && !this.landPoseTimer) {
           targetTwist = Math.sin(this.walkPhase) * (0.11 + (this.sprintIntensity || 0) * 0.07) * this.walkIntensity;
         } else if (world && world.aim && (this.activeBeam || this.activeChest || this.fireArmTimer > 0)) {
@@ -789,7 +834,7 @@ window.Kaiju3D.HumanRegistry = (function () {
             targetElev = MathUtil.clamp(Math.atan2(world.aim.y - (this.y + 1.38), aimHoriz), -0.95, 0.95);
           }
         }
-        this.visualTorsoTwist = MathUtil.lerp(this.visualTorsoTwist, targetTwist, Math.min(1, dt * 12));
+        this.visualTorsoTwist = MathUtil.lerp(this.visualTorsoTwist, targetTwist, Math.min(1, dt * twistRate));
         this.aimElev = MathUtil.lerp(this.aimElev, targetElev, Math.min(1, dt * 12));
       }
 
@@ -1156,7 +1201,26 @@ window.Kaiju3D.HumanRegistry = (function () {
     _renderMeleeSwipe(renderer) {
       if (this.clawTimer <= 0) return;
       const kick = this.clawKind === 'kick';
-      const t = 1 - this.clawTimer / (this.clawDuration || 0.24);
+      const t = 1 - this.clawTimer / (this.clawDuration || 0.36);
+      if (this.id === 'ironman' && !kick) {
+        if (t < 0.20 || t > 0.72) return;
+        const burst = (t - 0.20) / 0.52;
+        const fade = Math.sin(burst * Math.PI);
+        if (fade <= 0.04) return;
+        const side = this.clawSide || 1;
+        const palm = Array.isArray(this.palmWorld)
+          ? this.palmWorld.find((p) => p.side === side)
+          : null;
+        const fx = Math.sin(this.yaw);
+        const fz = Math.cos(this.yaw);
+        const ox = palm ? palm.x + fx * (0.08 + burst * 0.20) : this.x + fx * (0.78 + burst * 0.24);
+        const oy = palm ? palm.y : this.y + 1.24;
+        const oz = palm ? palm.z + fz * (0.08 + burst * 0.20) : this.z + fz * (0.78 + burst * 0.24);
+        const ringR = 0.14 + burst * 0.28;
+        renderer.pushGlowCylinder(ox, oy, oz, this.yaw, Math.PI / 2, 0, ringR, 0.018, ringR, 1.0, 0.88, 0.62, 0.42 * fade, 1.6);
+        renderer.pushGlowSphere(ox, oy, oz, 0.08 + (1 - burst) * 0.06, 0.08 + (1 - burst) * 0.06, 0.14, 1.0, 0.90, 0.66, 0.36 * fade, 1.4);
+        return;
+      }
       const fade = Math.sin(MathUtil.clamp(t, 0, 1) * Math.PI);
       if (fade <= 0.02) return;
       const reach = kick ? 0.92 : 0.74;
