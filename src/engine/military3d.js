@@ -291,6 +291,9 @@ window.Kaiju3D.Military = (function () {
       if (world.city && typeof world.city.destroyCarsInRadius === 'function') {
         world.city.destroyCarsInRadius(ox, oz, radius, world.vfx);
       }
+      if (world.soldiers && typeof world.soldiers.killAggregatesInRadius3D === 'function') {
+        hits += world.soldiers.killAggregatesInRadius3D(ox, oy, oz, radius, verticalReach, world);
+      }
       return hits;
     }
 
@@ -322,6 +325,9 @@ window.Kaiju3D.Military = (function () {
       if (world.city && typeof world.city.destroyCarsInCone === 'function') {
         world.city.destroyCarsInCone(ox, oz, yaw, halfConeRad, range, world.vfx);
       }
+      if (world.soldiers && typeof world.soldiers.killAggregatesInCone3D === 'function') {
+        hits += world.soldiers.killAggregatesInCone3D(ox, oy, oz, yaw, halfConeRad, range, verticalReach, world);
+      }
       return hits;
     }
 
@@ -338,6 +344,9 @@ window.Kaiju3D.Military = (function () {
       }
       if (world.city && typeof world.city.destroyCarsInBeam === 'function') {
         world.city.destroyCarsInBeam(ax, ay, az, bx, by, bz, radius, world.vfx);
+      }
+      if (world.soldiers && typeof world.soldiers.killAggregatesInBeam3D === 'function') {
+        hits += world.soldiers.killAggregatesInBeam3D(ax, ay, az, bx, by, bz, radius, world);
       }
       return hits;
     }

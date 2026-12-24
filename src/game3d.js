@@ -1702,6 +1702,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     } else {
       if (junior) junior.update(dt, kaiju, frameWorld);
       military.update(dt, kaiju, frameWorld);
+      if (typeof soldiers.updateAggregatesOnly === 'function') soldiers.updateAggregatesOnly(dt, kaiju, frameWorld);
     }
     city.update(dt, vfx, kaiju.x, kaiju.z, (isHumanMode() ? 280 : 760) * getEffectiveZoom());
     vfx.update(dt);
@@ -1784,7 +1785,10 @@ window.Kaiju3D = window.Kaiju3D || {};
     renderer.drawSky(invViewProjMat, cam.x, cam.y, cam.z, sky.state);
     city.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius, isHumanMode(), silhouetteRadius);
     if (isHumanMode()) soldiers.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
-    else military.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
+    else {
+      military.render3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
+      if (typeof soldiers.renderAggregates3D === 'function') soldiers.renderAggregates3D(renderer, elapsedSec, kaiju.x, kaiju.z, cullRadius);
+    }
     if (junior && !isHumanMode()) junior.render3D(renderer, elapsedSec);
     kaiju.render3D(renderer, elapsedSec);
     vfx.render3D(renderer, kaiju.x, kaiju.z, cullRadius);
@@ -1794,6 +1798,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
     ctx2d.clearRect(0, 0, view.width, view.height);
     vfx.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
+    if (isHumanMode() && typeof soldiers.renderOverlay2D === 'function') soldiers.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
     if (junior && !isHumanMode()) junior.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
     drawAimReticle2D(elapsedSec);
     drawMinimap2D();
