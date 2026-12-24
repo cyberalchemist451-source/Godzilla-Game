@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Kaiju Rampage 3D — Godzilla Simulator</title>
-  <link rel="stylesheet" href="styles.css?v=mobile2">
+  <link rel="stylesheet" href="styles.css?v=controls1">
 </head>
 <body>
   <div id="app">
@@ -57,6 +57,7 @@
         <button id="sky-btn" class="btn-reset" type="button" title="Cycle sky mode: auto day/night, locked day, or locked night">Sky: Cycle</button>
         <button id="touch-toggle-btn" class="btn-reset" type="button" title="Toggle on-screen touch joystick and buttons">Touch: Auto</button>
         <button id="cam-lock-btn" class="btn-reset hidden" type="button" title="Lock or unlock the street camera behind the character">Cam: Lock</button>
+        <button id="controls-btn" class="btn-reset" type="button" aria-expanded="false" title="Pause game and open controls">Controls</button>
         <button id="reset-btn" class="btn-reset" type="button">Rebuild City</button>
       </div>
     </header>
@@ -120,37 +121,33 @@
           <button id="error-reset-btn" class="btn-reset" type="button">Rebuild City</button>
         </div>
       </div>
-    </main>
 
-    <footer class="hud-bottom">
-      <div class="move-hint">
-        <span id="move-hint-keys"><span class="key-pill">WASD</span> Move</span>
-        <span class="sep">&middot;</span>
-        <span class="key-pill">Shift</span> <span id="sprint-hint">Run &amp; Ram</span>
-        <span id="grab-hint" class="hidden">
-          <span class="sep">&middot;</span>
-          <span class="key-pill">G</span> Grab / Throw
-        </span>
-        <span class="sep">&middot;</span>
-        <span id="mouse-hint"><span class="key-pill">Mouse</span> Aim</span>
-        <span id="fight-hint" class="hidden">
-          <span class="sep">&middot;</span>
-          <span class="key-pill">F</span> Fight
-        </span>
-        <span class="sep">&middot;</span>
-        <span class="key-pill">Scroll</span> Zoom
-        <span id="cam-lock-hint" class="hidden">
-          <span class="sep">&middot;</span>
-          <span class="key-pill">C</span> Camera lock
-        </span>
-        <span id="flight-hint" class="hidden">
-          <span class="sep">&middot;</span>
-          <span class="key-pill">Space</span> Fly / Land
-        </span>
+      <div id="controls-modal" class="controls-modal hidden" role="dialog" aria-modal="true" aria-labelledby="controls-modal-title">
+        <div class="controls-window">
+          <div class="controls-window-header">
+            <div class="controls-title-group">
+              <h2 id="controls-modal-title">Controls</h2>
+              <span class="pause-pill">Paused</span>
+            </div>
+            <button id="controls-close-btn" class="btn-reset controls-close-btn" type="button" aria-label="Close controls and resume">&times;</button>
+          </div>
+          <div class="controls-window-body">
+            <section class="controls-section">
+              <h3 class="controls-section-title">Movement &amp; Camera</h3>
+              <div id="controls-move-list" class="controls-list"></div>
+            </section>
+            <section class="controls-section">
+              <h3 class="controls-section-title">Abilities &amp; Actions</h3>
+              <div id="controls-ability-list" class="controls-list"></div>
+            </section>
+          </div>
+          <div class="controls-window-footer">
+            <span class="controls-modal-note">Game paused &middot; Press <span class="key-pill">Esc</span> or click Resume to continue</span>
+            <button id="controls-resume-btn" class="btn-reset controls-resume-btn" type="button">Resume</button>
+          </div>
+        </div>
       </div>
-
-      <div id="abilities-bar" class="abilities-bar"></div>
-    </footer>
+    </main>
   </div>
 
   <script defer src="src/engine/math3d.js"></script>
@@ -184,6 +181,6 @@
   <script defer src="src/kaiju/jetjaguar3d.js"></script>
   <script defer src="src/kaiju/showagodzilla3d.js"></script>
   <script defer src="src/kaiju/anguirus3d.js"></script>
-  <script defer src="src/game3d.js?v=mobile2"></script>
+  <script defer src="src/game3d.js?v=controls1"></script>
 </body>
 </html>

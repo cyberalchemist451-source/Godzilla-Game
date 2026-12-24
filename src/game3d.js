@@ -22,11 +22,6 @@ window.Kaiju3D = window.Kaiju3D || {};
     kaijuTitle: document.getElementById('kaiju-title'),
     kaijuSelect: document.getElementById('kaiju-select'),
     humanSelect: document.getElementById('human-select'),
-    sprintHint: document.getElementById('sprint-hint'),
-    moveHintKeys: document.getElementById('move-hint-keys'),
-    grabHint: document.getElementById('grab-hint'),
-    mouseHint: document.getElementById('mouse-hint'),
-    fightHint: document.getElementById('fight-hint'),
     destructionFill: document.getElementById('destruction-fill'),
     destructionText: document.getElementById('destruction-text'),
     buildingsText: document.getElementById('buildings-text'),
@@ -35,14 +30,18 @@ window.Kaiju3D = window.Kaiju3D || {};
     energyText: document.getElementById('energy-text'),
     altitudeStat: document.getElementById('altitude-stat'),
     altitudeText: document.getElementById('altitude-text'),
-    flightHint: document.getElementById('flight-hint'),
-    abilitiesBar: document.getElementById('abilities-bar'),
     musicBtn: document.getElementById('music-btn'),
     soundBtn: document.getElementById('sound-btn'),
     skyBtn: document.getElementById('sky-btn'),
     touchToggleBtn: document.getElementById('touch-toggle-btn'),
     camLockBtn: document.getElementById('cam-lock-btn'),
-    camLockHint: document.getElementById('cam-lock-hint'),
+    controlsBtn: document.getElementById('controls-btn'),
+    controlsModal: document.getElementById('controls-modal'),
+    controlsModalTitle: document.getElementById('controls-modal-title'),
+    controlsMoveList: document.getElementById('controls-move-list'),
+    controlsAbilityList: document.getElementById('controls-ability-list'),
+    controlsCloseBtn: document.getElementById('controls-close-btn'),
+    controlsResumeBtn: document.getElementById('controls-resume-btn'),
     resetBtn: document.getElementById('reset-btn'),
     victoryBanner: document.getElementById('victory-banner'),
     victoryScore: document.getElementById('victory-score'),
@@ -152,7 +151,8 @@ window.Kaiju3D = window.Kaiju3D || {};
   let mouseMeleeHeld = false;
   let mouseShootHeld = false;
   let hudChestHeld = false;
-  const abilityCardNodes = {};
+  let controlsOpen = false;
+  let controlsNeedsRender = false;
 
   const touchState = {
     mode: 'auto', // 'auto' | 'on' | 'off'
@@ -206,9 +206,84 @@ window.Kaiju3D = window.Kaiju3D || {};
     enText: -1,
     altText: '',
     titleText: '',
-    victory: false,
-    cards: {}
+    victory: false
   };
+
+  function createControlRow(keyText, nameText, descText, metaText) {
+    const row = document.createElement('div');
+    row.className = 'control-row';
+
+    const pill = document.createElement('span');
+    pill.className = 'key-pill';
+    pill.textContent = keyText;
+
+    const textWrap = document.createElement('div');
+    textWrap.className = 'control-row-text';
+
+    const head = document.createElement('div');
+    head.className = 'control-row-head';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'control-row-name';
+    nameEl.textContent = nameText;
+    head.appendChild(nameEl);
+
+    if (metaText) {
+      const metaEl = document.createElement('span');
+      metaEl.className = 'control-row-meta';
+      metaEl.textContent = metaText;
+      head.appendChild(metaEl);
+    }
+
+    textWrap.appendChild(head);
+
+    if (descText) {
+      const descEl = document.createElement('span');
+      descEl.className = 'control-row-desc';
+      descEl.textContent = descText;
+      textWrap.appendChild(descEl);
+    }
+
+    row.appendChild(pill);
+    row.appendChild(textWrap);
+    return row;
+  }
+
+  function clearHeldInputs(stopSustainedAudio = true) {
+    pressedCodes.clear();
+    hudBeamHeld = false;
+    hudChestHeld = false;
+    mouseMeleeHeld = false;
+    mouseShootHeld = false;
+    touchState.beamHeld = false;
+    touchState.beamPointerId = null;
+    touchState.meleeHeld = false;
+    touchState.meleePointerId = null;
+    touchState.descendHeld = false;
+    touchState.descendPointerId = null;
+    touchState.ascendHeld = false;
+    touchState.flyPointerId = null;
+    touchState.chestHeld = false;
+    touchState.chestPointerId = null;
+    touchState.strafeLeftHeld = false;
+    touchState.strafeRightHeld = false;
+    touchState.strafeLeftPointerId = null;
+    touchState.strafeRightPointerId = null;
+    touchState.moveX = 0;
+    touchState.moveY = 0;
+    touchState.stickPointerId = null;
+    touchState.aimTouches.clear();
+    touchState.pinchDist = 0;
+    if (ui.touchJoystick) ui.touchJoystick.classList.remove('active');
+    if (ui.touchKnob) ui.touchKnob.style.transform = 'translate(0px, 0px)';
+    if (stopSustainedAudio && sfx) {
+      if (typeof sfx.stopBeamAudio === 'function') sfx.stopBeamAudio(0.05);
+      if (typeof sfx.stopUnibeam === 'function') sfx.stopUnibeam();
+      if (typeof sfx.stopFlightThruster === 'function') sfx.stopFlightThruster();
+      if (typeof sfx.stopRepulsorCharge === 'function') sfx.stopRepulsorCharge();
+      if (typeof sfx.stopRepulsorSustain === 'function') sfx.stopRepulsorSustain(true);
+    }
+  }
 
   function populateKaijuSelector() {
     const list = KaijuRegistry.list();
@@ -254,93 +329,82 @@ window.Kaiju3D = window.Kaiju3D || {};
     return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
   }
 
-  function buildAbilityHUD() {
-    ui.abilitiesBar.innerHTML = '';
-    for (const k of Object.keys(abilityCardNodes)) delete abilityCardNodes[k];
-    hudCache.cards = {};
+  function buildControlsWindow() {
+    if (!kaiju || !ui.controlsMoveList || !ui.controlsAbilityList) return;
+    const def = kaiju.def;
+    const isHuman = isHumanMode();
+    if (ui.controlsModalTitle) {
+      ui.controlsModalTitle.textContent = `Controls — ${def.name}`;
+    }
 
+    ui.controlsMoveList.innerHTML = '';
+    const moveRows = [];
+    if (isHuman) {
+      moveRows.push(['W / S', 'Move', 'Walk forward or step backward.']);
+      moveRows.push(['A / D', 'Turn', 'Turn character heading left or right.']);
+      moveRows.push(['Q / E', 'Strafe', 'Sidestep left or right cleanly.']);
+      moveRows.push(['Shift', 'Sprint / Boost', 'Hold while moving or flying to boost speed.']);
+      moveRows.push(['Space', 'Jump / Fly', 'Tap to jump; double-tap to fly and hold to climb.']);
+      moveRows.push(['X', 'Descend / Land', 'Hold while airborne to drop altitude and land.']);
+      moveRows.push(['C', 'Camera Lock', 'Toggle street-follow lock vs. free camera orbit.']);
+      moveRows.push(['Mouse', 'Aim', 'Aim repulsor fire and Unibeam at cursor.']);
+    } else {
+      moveRows.push(['WASD', 'Move & Steer', 'Walk and steer toward your facing direction.']);
+      moveRows.push(['Shift', 'Run & Ram', 'Hold while moving to charge and smash buildings.']);
+      if (typeof kaiju.hasSpaceAbility === 'function' && kaiju.hasSpaceAbility()) {
+        const spaceName = kaiju.canBurn()
+          ? 'Burning Mode'
+          : kaiju.canBloom()
+            ? 'Flower / Beast'
+            : kaiju.canTeleport()
+              ? 'Teleport'
+              : kaiju.canBurrow()
+                ? 'Burrow / Surface'
+                : 'Fly / Land';
+        moveRows.push(['Space', spaceName, 'Trigger character mobility or transformation mode.']);
+      }
+      moveRows.push(['Mouse', 'Aim', 'Aim beams, breath attacks, and ranged salvos.']);
+    }
+    moveRows.push(['Scroll', 'Zoom Camera', 'Adjust camera zoom distance.']);
+    moveRows.push(['Esc', 'Controls / Pause', 'Toggle this Controls window and pause simulation.']);
+    moveRows.push(['P / F3', 'Performance', 'Toggle frame-time performance overlay.']);
+
+    for (const [key, name, desc] of moveRows) {
+      ui.controlsMoveList.appendChild(createControlRow(key, name, desc));
+    }
+
+    ui.controlsAbilityList.innerHTML = '';
     const slotOrder = ['beam', 'chest', 'sweep', 'melee', 'roar', 'grab'];
     for (const slotKey of slotOrder) {
-      const ability = kaiju.def.abilities[slotKey];
+      const ability = def.abilities[slotKey];
       if (!ability) continue;
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ability-card';
-      btn.title = ability.description || ability.name;
-
-      const pill = document.createElement('span');
-      pill.className = 'key-pill';
-      pill.textContent = ability.key || slotKey;
-
-      const info = document.createElement('div');
-      info.className = 'ability-info';
-
-      const nameEl = document.createElement('span');
-      nameEl.className = 'ability-name';
-      nameEl.textContent = ability.name;
-
-      const metaEl = document.createElement('span');
-      metaEl.className = 'ability-meta';
+      const isBeamSlot = ability.kind === 'beam' || ability.kind === 'repulsor' || ability.kind === 'unibeam';
       const cost = ability.energyCost ?? 0;
-      metaEl.textContent = cost > 0 ? `${cost} EN · Ready` : 'Emote · Ready';
+      const metaText = isBeamSlot
+        ? (cost > 0 ? `Hold · ${cost} EN` : 'Hold')
+        : slotKey === 'grab'
+          ? 'Grab / Throw'
+          : cost > 0
+            ? `${cost} EN`
+            : 'Emote';
+      ui.controlsAbilityList.appendChild(
+        createControlRow(ability.key || slotKey, ability.name, ability.description || '', metaText)
+      );
+    }
+  }
 
-      const cdBar = document.createElement('div');
-      cdBar.className = 'ability-cd-bar';
-
-      info.appendChild(nameEl);
-      info.appendChild(metaEl);
-      btn.appendChild(pill);
-      btn.appendChild(info);
-      btn.appendChild(cdBar);
-
-      if (slotKey === 'beam') {
-        btn.addEventListener('pointerdown', (e) => {
-          if (e.button !== 0) return;
-          hudBeamHeld = true;
-          sfx.unlock();
-          updateAim3D();
-          kaiju.triggerAbility('beam', frameWorld);
-        });
-        const releaseHudBeam = () => { hudBeamHeld = false; };
-        btn.addEventListener('pointerup', releaseHudBeam);
-        btn.addEventListener('pointerleave', releaseHudBeam);
-        btn.addEventListener('pointercancel', releaseHudBeam);
-      } else if (slotKey === 'chest') {
-        btn.addEventListener('pointerdown', (e) => {
-          if (e.button !== 0) return;
-          hudChestHeld = true;
-          sfx.unlock();
-          updateAim3D();
-          kaiju.triggerAbility('chest', frameWorld);
-        });
-        const releaseHudChest = () => { hudChestHeld = false; };
-        btn.addEventListener('pointerup', releaseHudChest);
-        btn.addEventListener('pointerleave', releaseHudChest);
-        btn.addEventListener('pointercancel', releaseHudChest);
-      } else if (slotKey === 'melee' && ability.kind === 'mechaAssault') {
-        btn.addEventListener('pointerdown', (e) => {
-          if (e.button !== 0) return;
-          mouseMeleeHeld = true;
-          frameInput.meleeHeld = true;
-          sfx.unlock();
-          updateAim3D();
-          kaiju.triggerAbility('melee', frameWorld);
-        });
-        const releaseHudMelee = () => { mouseMeleeHeld = false; };
-        btn.addEventListener('pointerup', releaseHudMelee);
-        btn.addEventListener('pointerleave', releaseHudMelee);
-        btn.addEventListener('pointercancel', releaseHudMelee);
-      } else {
-        btn.addEventListener('click', () => {
-          sfx.unlock();
-          updateAim3D();
-          kaiju.triggerAbility(slotKey, frameWorld);
-        });
-      }
-
-      ui.abilitiesBar.appendChild(btn);
-      abilityCardNodes[slotKey] = { btn, metaEl, cdBar, ability };
+  function setControlsOpen(open) {
+    controlsOpen = Boolean(open);
+    if (ui.controlsModal) ui.controlsModal.classList.toggle('hidden', !controlsOpen);
+    if (ui.controlsBtn) {
+      ui.controlsBtn.classList.toggle('is-active', controlsOpen);
+      ui.controlsBtn.setAttribute('aria-expanded', controlsOpen ? 'true' : 'false');
+    }
+    if (controlsOpen) {
+      clearHeldInputs(true);
+      buildControlsWindow();
+    } else {
+      lastTime = performance.now();
     }
   }
 
@@ -349,52 +413,17 @@ window.Kaiju3D = window.Kaiju3D || {};
   }
 
   function applyStreetHud(isHuman, def) {
-    if (ui.sprintHint) ui.sprintHint.textContent = isHuman ? 'Sprint' : 'Run & Ram';
-    if (ui.moveHintKeys) {
-      ui.moveHintKeys.innerHTML = isHuman
-        ? '<span class="key-pill">W/S</span> Move <span class="sep">&middot;</span> <span class="key-pill">A/D</span> Turn <span class="sep">&middot;</span> <span class="key-pill">Q/E</span> Strafe'
-        : '<span class="key-pill">WASD</span> Move';
-    }
-    if (ui.grabHint) ui.grabHint.classList.toggle('hidden', !isHuman || !(def.capabilities && def.capabilities.canGrab));
+    syncCamLockButton();
+    if (ui.camLockBtn) ui.camLockBtn.classList.toggle('hidden', !isHuman);
     if (ui.touchBtnGrab) ui.touchBtnGrab.classList.toggle('hidden', !isHuman || !(def.capabilities && def.capabilities.canGrab));
     if (ui.touchBtnChest) ui.touchBtnChest.classList.toggle('hidden', !isHuman || !(def.abilities && def.abilities.chest));
     if (ui.touchStrafeRow) ui.touchStrafeRow.classList.toggle('hidden', !isHuman);
-    if (ui.camLockBtn) ui.camLockBtn.classList.toggle('hidden', !isHuman);
-    if (ui.camLockHint) ui.camLockHint.classList.toggle('hidden', !isHuman);
-    if (ui.fightHint) ui.fightHint.classList.toggle('hidden', !isHuman);
-    if (ui.mouseHint) {
-      ui.mouseHint.innerHTML = isHuman
-        ? `<span class="key-pill">Click</span> ${def.abilities.beam?.name || 'Shoot'}`
-        : '<span class="key-pill">Mouse</span> Aim';
-    }
-    syncCamLockButton();
     if (ui.humanSelect) ui.humanSelect.value = isHuman ? def.id : '';
     if (ui.kaijuSelect) ui.kaijuSelect.value = isHuman ? '' : def.id;
   }
 
   function spawnKaiju(kaijuId, preservePosition = false) {
-    if (sfx && typeof sfx.stopBeamAudio === 'function') sfx.stopBeamAudio(0.05);
-    touchState.beamHeld = false;
-    touchState.beamPointerId = null;
-    touchState.meleeHeld = false;
-    touchState.meleePointerId = null;
-    touchState.descendHeld = false;
-    touchState.descendPointerId = null;
-    touchState.ascendHeld = false;
-    touchState.flyPointerId = null;
-    touchState.chestHeld = false;
-    touchState.chestPointerId = null;
-    touchState.strafeLeftHeld = false;
-    touchState.strafeRightHeld = false;
-    touchState.strafeLeftPointerId = null;
-    touchState.strafeRightPointerId = null;
-    hudBeamHeld = false;
-    hudChestHeld = false;
-    mouseMeleeHeld = false;
-    mouseShootHeld = false;
-    if (sfx && typeof sfx.stopUnibeam === 'function') sfx.stopUnibeam();
-    if (sfx && typeof sfx.stopFlightThruster === 'function') sfx.stopFlightThruster();
-    if (sfx && typeof sfx.stopRepulsorCharge === 'function') sfx.stopRepulsorCharge();
+    clearHeldInputs(true);
     const def = KaijuRegistry.get(kaijuId) || KaijuRegistry.list()[0];
     if (!def) throw new Error('No Kaiju registered');
     const switchingFromHuman = playScale === 'human';
@@ -430,18 +459,6 @@ window.Kaiju3D = window.Kaiju3D || {};
     ui.altitudeStat.classList.toggle('hidden', !hasVertical);
     const altLabel = ui.altitudeStat.querySelector('.stat-label');
     if (altLabel) altLabel.textContent = canBurrow ? 'Depth' : 'Altitude';
-    ui.flightHint.classList.toggle('hidden', !hasSpaceAction);
-    if (hasSpaceAction) {
-      ui.flightHint.innerHTML = canBurn
-        ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Burning Mode'
-        : canBloom
-          ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Flower / Beast'
-          : canTeleport
-            ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Teleport'
-            : canBurrow
-              ? '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Burrow / Surface'
-              : '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Fly / Land';
-    }
     if (ui.touchBtnFly) {
       ui.touchBtnFly.classList.toggle('hidden', !hasSpaceAction);
       ui.touchBtnFly.classList.remove('on-cooldown');
@@ -482,29 +499,12 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.touchBtnBeam.classList.remove('burning-active', 'bloom-active');
     }
 
-    buildAbilityHUD();
+    buildControlsWindow();
+    controlsNeedsRender = true;
   }
 
   function spawnHuman(humanId, preservePosition = false) {
-    if (sfx && typeof sfx.stopBeamAudio === 'function') sfx.stopBeamAudio(0.05);
-    touchState.beamHeld = false;
-    touchState.beamPointerId = null;
-    touchState.meleeHeld = false;
-    touchState.meleePointerId = null;
-    touchState.descendHeld = false;
-    touchState.descendPointerId = null;
-    touchState.ascendHeld = false;
-    touchState.flyPointerId = null;
-    touchState.chestHeld = false;
-    touchState.chestPointerId = null;
-    touchState.strafeLeftHeld = false;
-    touchState.strafeRightHeld = false;
-    touchState.strafeLeftPointerId = null;
-    touchState.strafeRightPointerId = null;
-    hudBeamHeld = false;
-    hudChestHeld = false;
-    mouseMeleeHeld = false;
-    mouseShootHeld = false;
+    clearHeldInputs(true);
     const def = HumanRegistry.get(humanId) || HumanRegistry.list()[0];
     if (!def) throw new Error('No human registered');
     const switchingFromKaiju = playScale !== 'human';
@@ -542,8 +542,6 @@ window.Kaiju3D = window.Kaiju3D || {};
     ui.altitudeStat.classList.remove('hidden');
     const humanAltLabel = ui.altitudeStat.querySelector('.stat-label');
     if (humanAltLabel) humanAltLabel.textContent = 'Altitude';
-    ui.flightHint.classList.remove('hidden');
-    ui.flightHint.innerHTML = '<span class="sep">&middot;</span> <span class="key-pill">Space</span> Jump <span class="sep">&middot;</span> <span class="key-pill">Space x2</span> Fly <span class="sep">&middot;</span> <span class="key-pill">Space</span> Climb <span class="sep">&middot;</span> <span class="key-pill">X</span> Descend';
     if (ui.touchBtnFly) {
       ui.touchBtnFly.classList.remove('hidden');
       ui.touchBtnFly.textContent = 'JUMP';
@@ -567,7 +565,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const roarName = def.abilities.roar.name || 'ROAR';
       ui.touchBtnRoar.textContent = roarName.length > 8 ? 'QUOTE' : roarName;
     }
-    buildAbilityHUD();
+    buildControlsWindow();
+    controlsNeedsRender = true;
   }
 
   function syncTouchVisibility() {
@@ -991,40 +990,6 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
     }
 
-    for (const [slotKey, node] of Object.entries(abilityCardNodes)) {
-      const isActiveBeam = (slotKey === 'beam' && kaiju.activeBeam) || (slotKey === 'chest' && kaiju.activeChest);
-      const cd = kaiju.cooldowns[slotKey] || 0;
-      const maxCd = node.ability.cooldown || 1;
-      const cost = node.ability.energyCost || 0;
-      const isBeamSlot = node.ability.kind === 'beam' || node.ability.kind === 'repulsor' || node.ability.kind === 'unibeam';
-      const cdTenth = cd > 0 ? cd.toFixed(1) : '';
-      const firingNow = slotKey === 'chest' ? (kaiju.chestChargeRatio >= 1) : kaiju.beamFiring;
-      const beamStateTag = isActiveBeam ? (firingNow ? `active:fire:${enPct}` : 'active:charge') : null;
-      const stateKey = beamStateTag || (cd > 0 ? `cd:${cdTenth}` : kaiju.energy < cost ? 'low' : 'ready');
-
-      if (hudCache.cards[slotKey] !== stateKey) {
-        hudCache.cards[slotKey] = stateKey;
-        const costLabel = isBeamSlot ? 'Hold B' : slotKey === 'grab' ? 'Grab' : cost > 0 ? `${cost} EN` : 'Emote';
-        if (isActiveBeam) {
-          node.btn.classList.remove('on-cooldown');
-          node.metaEl.textContent = firingNow ? 'Firing · Release to stop' : 'Charging...';
-          node.cdBar.style.width = `${Math.max(4, enPct)}%`;
-        } else if (cd > 0) {
-          node.btn.classList.add('on-cooldown');
-          node.metaEl.textContent = `${costLabel} · ${cdTenth}s`;
-          node.cdBar.style.width = `${Math.min(100, (cd / maxCd) * 100)}%`;
-        } else if (kaiju.energy < cost) {
-          node.btn.classList.add('on-cooldown');
-          node.metaEl.textContent = `${costLabel} · Need ${cost} EN`;
-          node.cdBar.style.width = '0%';
-        } else {
-          node.btn.classList.remove('on-cooldown');
-          node.metaEl.textContent = isBeamSlot ? 'Hold · Ready' : `${costLabel} · Ready`;
-          node.cdBar.style.width = '0%';
-        }
-      }
-    }
-
     const won = city.totalBuildings > 0 && city.destroyedBuildings >= city.totalBuildings;
     if (won && !hudCache.victory) {
       hudCache.victory = true;
@@ -1129,6 +1094,15 @@ window.Kaiju3D = window.Kaiju3D || {};
   window.addEventListener('keydown', (e) => {
     sfx.unlock();
     const code = e.code;
+
+    if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && code === 'Escape') {
+      e.preventDefault();
+      setControlsOpen(!controlsOpen);
+      return;
+    }
+
+    if (controlsOpen) return;
+
     pressedCodes.add(code);
 
     if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -1196,25 +1170,8 @@ window.Kaiju3D = window.Kaiju3D || {};
   });
 
   window.addEventListener('blur', () => {
-    pressedCodes.clear();
-    hudBeamHeld = false;
-    hudChestHeld = false;
-    mouseMeleeHeld = false;
-    mouseShootHeld = false;
+    clearHeldInputs(false);
     if (sfx && typeof sfx.stopUnibeam === 'function') sfx.stopUnibeam();
-    touchState.beamHeld = false;
-    touchState.beamPointerId = null;
-    touchState.meleeHeld = false;
-    touchState.meleePointerId = null;
-    touchState.descendHeld = false;
-    touchState.descendPointerId = null;
-    touchState.moveX = 0;
-    touchState.moveY = 0;
-    touchState.stickPointerId = null;
-    touchState.aimTouches.clear();
-    touchState.pinchDist = 0;
-    if (ui.touchJoystick) ui.touchJoystick.classList.remove('active');
-    if (ui.touchKnob) ui.touchKnob.style.transform = 'translate(0px, 0px)';
   });
 
   function updateCanvasPointer(e) {
@@ -1232,11 +1189,13 @@ window.Kaiju3D = window.Kaiju3D || {};
   });
 
   glCanvas.addEventListener('wheel', (e) => {
+    if (controlsOpen) return;
     e.preventDefault();
     view.zoom = MathUtil.clamp(view.zoom + e.deltaY * 0.0008, 0.65, 1.55);
   }, { passive: false });
 
   glCanvas.addEventListener('pointerdown', (e) => {
+    if (controlsOpen) return;
     sfx.unlock();
     if (e.pointerType === 'touch') {
       touchState.detected = true;
@@ -1571,6 +1530,28 @@ window.Kaiju3D = window.Kaiju3D || {};
     });
   }
 
+  if (ui.controlsBtn) {
+    ui.controlsBtn.addEventListener('click', () => {
+      setControlsOpen(!controlsOpen);
+      ui.controlsBtn.blur();
+    });
+  }
+  if (ui.controlsCloseBtn) {
+    ui.controlsCloseBtn.addEventListener('click', () => {
+      setControlsOpen(false);
+    });
+  }
+  if (ui.controlsResumeBtn) {
+    ui.controlsResumeBtn.addEventListener('click', () => {
+      setControlsOpen(false);
+    });
+  }
+  if (ui.controlsModal) {
+    ui.controlsModal.addEventListener('click', (e) => {
+      if (e.target === ui.controlsModal) setControlsOpen(false);
+    });
+  }
+
   if (ui.touchToggleBtn) {
     ui.touchToggleBtn.addEventListener('click', () => {
       const order = ['auto', 'on', 'off'];
@@ -1614,6 +1595,7 @@ window.Kaiju3D = window.Kaiju3D || {};
   window.addEventListener('resize', () => {
     resizeCanvases();
     syncTouchVisibility();
+    controlsNeedsRender = true;
   });
 
   // Boot & Main Loop
@@ -1879,7 +1861,9 @@ window.Kaiju3D = window.Kaiju3D || {};
     get humanCamYaw() { return humanCamYaw; },
     get humanCamPitch() { return humanCamPitch; },
     get humanCamLookYaw() { return humanCamLookYaw; },
+    get controlsOpen() { return controlsOpen; },
     setHumanCamLocked,
+    setControlsOpen,
     setMouseMeleeHeld(v) { mouseMeleeHeld = Boolean(v); },
     togglePerf: togglePerfOverlay,
     spawnKaiju, spawnHuman, resetCity, snapCamera, updateAim3D, stepSimulation, renderScene,
@@ -1906,17 +1890,26 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   let loopPaused = false;
   let lastTime = performance.now();
+  let animClockSec = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
-    if (!loopPaused && !document.hidden) {
+    if (!loopPaused && !controlsOpen && !document.hidden) {
       try {
+        animClockSec += dt;
         const t0 = perfState.visible ? performance.now() : 0;
         stepSimulation(dt);
         const t1 = perfState.visible ? performance.now() : 0;
-        renderScene(now / 1000, perfState.visible ? perfState.timing : null);
+        renderScene(animClockSec, perfState.visible ? perfState.timing : null);
         if (perfState.visible) updatePerfOverlay(now, t1 - t0);
+      } catch (err) {
+        reportFrameError(err);
+      }
+    } else if (controlsOpen && controlsNeedsRender && !loopPaused && !document.hidden) {
+      controlsNeedsRender = false;
+      try {
+        renderScene(animClockSec, null);
       } catch (err) {
         reportFrameError(err);
       }
