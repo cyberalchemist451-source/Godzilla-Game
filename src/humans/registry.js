@@ -206,6 +206,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
         this.activeChest = { slotKey, ability, elapsed: 0 };
         this.chestChargeRatio = 0;
+        this._unibeamFiringStarted = false;
         if (world && world.sfx && typeof world.sfx.playUnibeamStart === 'function') {
           world.sfx.playUnibeamStart();
         }
@@ -322,6 +323,8 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.lastSpaceTap = -10;
         if (world.sfx && typeof world.sfx.stopFlightThruster === 'function') world.sfx.stopFlightThruster();
         if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
+        if (world.sfx && typeof world.sfx.stopRepulsorSustain === 'function') world.sfx.stopRepulsorSustain(false);
+        if (world.sfx && typeof world.sfx.stopUnibeam === 'function') world.sfx.stopUnibeam(false);
         this.hp = this.maxHp;
         this.energy = this.maxEnergy;
         if (world.soldiers) world.soldiers.clear();
@@ -534,7 +537,12 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 12));
         this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 12));
         this.walkIntensity = MathUtil.lerp(this.walkIntensity, moveScale, Math.min(1, dt * 8));
+        const prevStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
         this.walkPhase += dt * (wantsSprint ? 12 : 8);
+        const nextStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
+        if (!this.isFlying && this.y <= this.groundY + 0.12 && nextStepBucket !== prevStepBucket && this.id === 'ironman') {
+          if (world.sfx && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(wantsSprint);
+        }
       } else {
         this.vx = MathUtil.lerp(this.vx, 0, Math.min(1, dt * 14));
         this.vz = MathUtil.lerp(this.vz, 0, Math.min(1, dt * 14));
@@ -552,6 +560,7 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.beamRecoverTimer = 0.42;
           this._palmLaserStarted = false;
           if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
+          if (world.sfx && typeof world.sfx.stopRepulsorSustain === 'function') world.sfx.stopRepulsorSustain(true);
         } else {
           this.activeBeam.elapsed += dt;
           this.energy = Math.max(0, this.energy - (ability.energyDrain ?? 8) * dt);
@@ -577,6 +586,7 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.chestChargeRatio = 0;
           this.chestBeam = null;
           this.chestAimYaw = null;
+          this._unibeamFiringStarted = false;
           this.cooldowns.chest = ability.cooldown ?? 1.1;
           if (world.sfx && typeof world.sfx.stopUnibeam === 'function') world.sfx.stopUnibeam();
         } else {
@@ -586,6 +596,10 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.chestChargeRatio = Math.min(1, this.activeChest.elapsed / windup);
           if (world.aim) this.chestAimYaw = Math.atan2(world.aim.x - this.x, world.aim.z - this.z);
           if (this.activeChest.elapsed >= windup) {
+            if (!this._unibeamFiringStarted) {
+              this._unibeamFiringStarted = true;
+              if (world.sfx && typeof world.sfx.startUnibeamFire === 'function') world.sfx.startUnibeamFire();
+            }
             this._tickUnibeam(dt, world, ability);
           }
         }
@@ -839,16 +853,21 @@ window.Kaiju3D.HumanRegistry = (function () {
           life: 8
         });
       }
-      if (world.vfx) {
-        world.vfx.spawnParticle({
-          x: hx, y: hy, z: hz,
-          vx: (Math.random() - 0.5) * 1.2,
-          vy: 0.7,
-          vz: (Math.random() - 0.5) * 1.2,
-          size: 0.14, endSize: 0.30,
-          r: 1.0, g: 0.86, b: 0.28, a: 0.9, emissive: 1.5,
-          life: 0.12
-        });
+      if (world.vfx && hitT < range - 0.05) {
+        for (let k = 0; k < 3; k++) {
+          const spA = Math.random() * Math.PI * 2;
+          const spSpd = 2.5 + Math.random() * 5.0;
+          world.vfx.spawnParticle({
+            x: hx, y: hy, z: hz,
+            vx: Math.cos(spA) * spSpd - dx * 2.5,
+            vy: 1.2 + Math.random() * 3.8,
+            vz: Math.sin(spA) * spSpd - dz * 2.5,
+            size: k === 0 ? 0.17 : 0.08, endSize: k === 0 ? 0.36 : 0.02,
+            r: k === 2 ? 0.78 : 1.0, g: k === 2 ? 0.96 : 0.90, b: k === 0 ? 0.95 : (k === 1 ? 0.34 : 1.0),
+            a: 0.95, emissive: 2.2,
+            life: k === 0 ? 0.11 : 0.22
+          });
+        }
       }
     }
 
@@ -881,6 +900,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.gunTick = 0;
         if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
         if (world.sfx && typeof world.sfx.playRepulsor === 'function') world.sfx.playRepulsor();
+        if (world.sfx && typeof world.sfx.startRepulsorSustain === 'function') world.sfx.startRepulsorSustain();
       }
       this.blastArmSide = side;
       this._fireRepulsorLaser(world, ox, oy, oz, dx, dy, dz, ability, side, this.gunTick <= 0);
@@ -941,16 +961,21 @@ window.Kaiju3D.HumanRegistry = (function () {
           world.city.damageBuilding(hit.building, ability.buildingDamage ?? 7, world.vfx);
         }
       }
-      if (world.vfx) {
-        world.vfx.spawnParticle({
-          x: hx, y: hy, z: hz,
-          vx: (Math.random() - 0.5) * 1.4,
-          vy: 0.8,
-          vz: (Math.random() - 0.5) * 1.4,
-          size: 0.16, endSize: 0.34,
-          r: 0.7, g: 0.92, b: 1.0, a: 0.85, emissive: 1.4,
-          life: 0.10
-        });
+      if (world.vfx && hitT < range - 0.05) {
+        for (let k = 0; k < 4; k++) {
+          const spA = Math.random() * Math.PI * 2;
+          const spSpd = 3.2 + Math.random() * 6.4;
+          world.vfx.spawnParticle({
+            x: hx, y: hy, z: hz,
+            vx: Math.cos(spA) * spSpd - dx * 3.0,
+            vy: 1.4 + Math.random() * 4.5,
+            vz: Math.sin(spA) * spSpd - dz * 3.0,
+            size: k === 0 ? 0.22 : 0.10, endSize: k === 0 ? 0.48 : 0.02,
+            r: k === 1 ? 0.72 : 1.0, g: k === 1 ? 0.95 : 0.92, b: k === 2 ? 0.42 : 1.0,
+            a: 0.94, emissive: 2.4,
+            life: k === 0 ? 0.12 : 0.26
+          });
+        }
       }
     }
 
@@ -1013,7 +1038,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.def.render3D(renderer, this, time);
       this._renderMeleeSwipe(renderer);
       this._renderTracers(renderer);
-      this._renderUnibeam(renderer);
+      this._renderUnibeam(renderer, time);
     }
 
     _renderTracers(renderer) {
@@ -1032,19 +1057,46 @@ window.Kaiju3D.HumanRegistry = (function () {
       }
     }
 
-    _renderUnibeam(renderer) {
-      if (!this.activeChest || !this.chestBeam || this.chestChargeRatio < 1) return;
+    _renderUnibeam(renderer, time = 0) {
+      if (!this.activeChest) return;
+      if (this.chestChargeRatio < 1) {
+        if (this.chestWorld) {
+          const c = this.chestWorld;
+          const r = this.chestChargeRatio;
+          const yaw = this.chestAimYaw ?? this.yaw;
+          const pulse = 0.09 + r * 0.18 + Math.sin((time || 0) * 32) * 0.025;
+          renderer.pushGlowCylinder(c.x, c.y, c.z, yaw, Math.PI / 2, 0, pulse * 1.45, 0.016, pulse * 1.45, 0.72, 0.94, 1.0, 0.38 + r * 0.45, 2.3);
+          renderer.pushGlowSphere(c.x, c.y, c.z, 0.07 + r * 0.11, 0.07 + r * 0.11, 0.07 + r * 0.11, 1.0, 0.99, 0.92, 0.92, 2.6 + r * 0.8);
+          renderer.pushGlowSphere(c.x, c.y, c.z, (0.28 - r * 0.12) * 1.5, 0.026, 0.026, 0.82, 0.97, 1.0, 0.65 * r, 2.5);
+        }
+        return;
+      }
+      if (!this.chestBeam) return;
       const b = this.chestBeam;
       const len = b.hitT ?? b.range;
+      const flicker = 1 + 0.08 * Math.sin((time || 0) * 46);
       const mx = b.ox + b.dx * len * 0.5;
       const my = b.oy + b.dy * len * 0.5;
       const mz = b.oz + b.dz * len * 0.5;
       const yaw = Math.atan2(b.dx, b.dz);
       const pitch = Math.acos(Math.max(-1, Math.min(1, b.dy)));
-      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.34, len, 0.34, 1.0, 0.62, 0.10, 0.42, 2.3);
-      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.22, len, 0.22, 1.0, 0.84, 0.24, 0.72, 2.7);
-      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.11, len, 0.11, 1.0, 0.98, 0.86, 0.96, 3.0);
-      renderer.pushGlowSphere(b.ox, b.oy, b.oz, 0.22, 0.22, 0.22, 1.0, 0.96, 0.78, 1, 2.8);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.38 * flicker, len, 0.38 * flicker, 1.0, 0.64, 0.14, 0.36, 2.3);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.25 * flicker, len, 0.25 * flicker, 0.76, 0.95, 1.0, 0.66, 2.7);
+      renderer.pushGlowCylinder(mx, my, mz, yaw, pitch, 0, 0.12 * flicker, len, 0.12 * flicker, 1.0, 0.99, 0.92, 0.98, 3.0);
+      // Chest reactor muzzle corona disc + surging shockwave rings along beam
+      renderer.pushGlowCylinder(b.ox + b.dx * 0.08, b.oy + b.dy * 0.08, b.oz + b.dz * 0.08, yaw, pitch, 0, 0.44 * flicker, 0.032, 0.44 * flicker, 0.82, 0.97, 1.0, 0.75, 2.9);
+      for (let k = 0; k < 3; k++) {
+        const phase = (((time || 0) * 5.8 + k * 0.33) % 1);
+        const dist = 0.25 + phase * Math.max(0.5, len - 0.5);
+        const rw = (0.34 + phase * 0.22) * (1 - phase * 0.25);
+        renderer.pushGlowCylinder(
+          b.ox + b.dx * dist, b.oy + b.dy * dist, b.oz + b.dz * dist,
+          yaw, pitch, 0, rw, 0.028, rw, 0.84, 0.98, 1.0, 0.58 * (1 - phase * 0.5), 2.8
+        );
+      }
+      renderer.pushGlowSphere(b.ox, b.oy, b.oz, 0.24 * flicker, 0.24 * flicker, 0.24 * flicker, 1.0, 0.99, 0.92, 1, 2.9);
+      const ex = b.ox + b.dx * len, ey = b.oy + b.dy * len, ez = b.oz + b.dz * len;
+      renderer.pushGlowSphere(ex, ey, ez, 0.32 * flicker, 0.32 * flicker, 0.32 * flicker, 1.0, 0.98, 0.88, 0.95, 2.8);
     }
 
     _renderMeleeSwipe(renderer) {
