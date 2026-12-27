@@ -74,8 +74,50 @@ window.Kaiju3D.Renderer = (function () {
   uniform vec3 uAmbientHigh;
   uniform float uLightStrength;
   uniform float uCrystalPass;
+  uniform vec4 uGammaZones[6];
+  uniform vec4 uGammaZoneMeta[6];
 
   out vec4 fragColor;
+
+  vec2 hash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+  }
+
+  // Exact 2nd-nearest Voronoi perpendicular edge distance for sharp polyhedral geological rock cracks
+  float voronoiEdge(vec2 x) {
+    vec2 n = floor(x);
+    vec2 f = fract(x);
+    vec2 mg = vec2(0.0);
+    vec2 mr = vec2(0.0);
+    float md = 8.0;
+    for (int j = -1; j <= 1; j++) {
+      for (int i = -1; i <= 1; i++) {
+        vec2 g = vec2(float(i), float(j));
+        vec2 o = hash22(n + g);
+        vec2 r = g + o - f;
+        float d = dot(r, r);
+        if (d < md) {
+          md = d;
+          mr = r;
+          mg = g;
+        }
+      }
+    }
+    md = 8.0;
+    for (int j = -1; j <= 1; j++) {
+      for (int i = -1; i <= 1; i++) {
+        vec2 g = mg + vec2(float(i), float(j));
+        vec2 o = hash22(n + g);
+        vec2 r = g + o - f;
+        if (dot(mr - r, mr - r) > 0.00001) {
+          md = min(md, dot(0.5 * (mr + r), normalize(r - mr)));
+        }
+      }
+    }
+    return md;
+  }
 
   // Procedural 3D lumpy keloid/osteoderm Godzilla skin heightfield
   float keloidScale(vec3 p) {
@@ -166,6 +208,65 @@ window.Kaiju3D.Renderer = (function () {
         burnEmissive = crackGlow * (0.80 + 0.25 * burnLvl);
         rimCol = mix(rimCol, vec3(0.92, 0.28, 0.04), min(1.0, burnLvl));
         rimStr = 0.14;
+      }
+    } else if (N.y > 0.86 && vWorldPos.y <= 0.90 && vEmissive > -0.1 && vEmissive < 0.1) {
+      // Zero-elevation anti-aliased geological crater & fracture cracks on ground/road/park surfaces
+      float worldPx = max(0.025, length(uCamPos - vWorldPos) * 0.0014);
+      for (int zi = 0; zi < 6; zi++) {
+        vec4 gz = uGammaZones[zi];
+        if (gz.z <= 0.5 || gz.w <= 0.001) continue;
+        vec2 rel = vWorldPos.xz - gz.xy;
+        float rad = gz.z;
+        if (abs(rel.x) > rad * 1.42 || abs(rel.y) > rad * 1.42) continue;
+        float d = length(rel);
+        float ang = atan(rel.y, rel.x);
+        float wob = 1.0 + 0.095 * sin(ang * 5.0 + 0.7) + 0.055 * cos(ang * 9.0 - 1.3);
+        float rn = (d * wob) / rad;
+        if (rn > 1.38) continue;
+
+        vec4 gm = uGammaZoneMeta[zi];
+        float fade = clamp(gz.w, 0.0, 1.0);
+        float phase = gm.y;
+        float cracksOnly = gm.z;
+
+        if (cracksOnly < 0.5) {
+          // Charred obsidian-basalt blast bowl & outer soot halo + subtle concave rim normal lighting
+          float scorch = smoothstep(1.26, 0.22, rn) * fade;
+          float rimCurve = sin(clamp((rn - 0.30) / 0.75, 0.0, 1.0) * 3.14159) * 0.28 * fade;
+          if (d > 0.15) {
+            N = normalize(N - vec3(rel.x / d, 0.0, rel.y / d) * rimCurve);
+          }
+          baseRgb = mix(baseRgb, vec3(0.028, 0.040, 0.026), scorch * 0.88);
+          float centerVent = exp(-rn * rn * 18.0) * fade * (0.85 + 0.15 * sin(phase));
+          baseRgb = mix(baseRgb, vec3(0.24, 0.94, 0.28), centerVent * 0.72);
+          burnEmissive = max(burnEmissive, centerVent * 0.82);
+        }
+
+        // Branching Voronoi polyhedral rock shatter + zigzag tectonic fault fissures
+        float cellScale = cracksOnly > 0.5 ? 0.16 : 0.062;
+        vec2 wp = rel * cellScale;
+        vec2 warp = vec2(
+          sin(wp.y * 1.45 + 0.42 * cos(wp.x * 1.95)),
+          cos(wp.x * 1.55 - 0.42 * sin(wp.y * 1.75))
+        ) * 0.38;
+        float vEdge = voronoiEdge(wp + warp);
+        float fCount = cracksOnly > 0.5 ? 7.0 : 12.0;
+        float fPhase = ang * fCount + 0.48 * sin(d * (cracksOnly > 0.5 ? 0.24 : 0.095) + 1.2 * sin(ang * 3.0)) + 0.18 * sin(d * (cracksOnly > 0.5 ? 0.55 : 0.23));
+        float rEdge = abs(fract(fPhase / 6.2831853 + 0.5) - 0.5) * clamp(rn * 1.45, 0.16, 1.45);
+        float crackDist = min(vEdge, rEdge * 0.62);
+
+        float taper = smoothstep(1.30, 0.16, rn);
+        float aa = clamp(worldPx * cellScale * 1.5, 0.008, 0.085);
+        float chasmW = (0.048 + 0.042 * (1.0 - smoothstep(0.0, 1.15, rn))) * taper;
+        float coreW = (0.018 + 0.022 * (1.0 - smoothstep(0.0, 1.05, rn))) * taper;
+
+        float chasmMask = smoothstep(chasmW + aa, max(0.0, chasmW - aa), crackDist) * taper * fade;
+        float coreMask = smoothstep(coreW + aa * 0.75, max(0.0, coreW - aa * 0.75), crackDist) * taper * fade;
+
+        baseRgb = mix(baseRgb, vec3(0.014, 0.020, 0.014), chasmMask * 0.94);
+        vec3 magmaCol = mix(vec3(0.14, 0.86, 0.22), vec3(0.56, 1.0, 0.40), coreMask);
+        baseRgb = mix(baseRgb, magmaCol, coreMask * 0.96);
+        burnEmissive = max(burnEmissive, coreMask * (0.76 + 0.16 * sin(phase)));
       }
     }
 
@@ -1077,6 +1178,10 @@ window.Kaiju3D.Renderer = (function () {
       this.uAmbientHigh = gl.getUniformLocation(this.program, 'uAmbientHigh');
       this.uLightStrength = gl.getUniformLocation(this.program, 'uLightStrength');
       this.uCrystalPass = gl.getUniformLocation(this.program, 'uCrystalPass');
+      this.uGammaZones = gl.getUniformLocation(this.program, 'uGammaZones[0]');
+      this.uGammaZoneMeta = gl.getUniformLocation(this.program, 'uGammaZoneMeta[0]');
+      this.gammaZones = new Float32Array(24);
+      this.gammaZoneMeta = new Float32Array(24);
 
       this.skyProgram = this._createProgram(SKY_VERT, SKY_FRAG);
       this.uSkyInvViewProj = gl.getUniformLocation(this.skyProgram, 'uInvViewProj');
@@ -1310,6 +1415,13 @@ window.Kaiju3D.Renderer = (function () {
       gl.depthMask(true);
     }
 
+    setGammaZones(zones, meta) {
+      if (zones) this.gammaZones.set(zones.subarray(0, 24));
+      else this.gammaZones.fill(0);
+      if (meta) this.gammaZoneMeta.set(meta.subarray(0, 24));
+      else this.gammaZoneMeta.fill(0);
+    }
+
     endFrame(viewProj, camX, camY, camZ) {
       const gl = this.gl;
       gl.useProgram(this.program);
@@ -1328,6 +1440,8 @@ window.Kaiju3D.Renderer = (function () {
       gl.uniform3f(this.uAmbientHigh, ambHi[0], ambHi[1], ambHi[2]);
       gl.uniform1f(this.uLightStrength, this.atmosphere.lightStrength);
       gl.uniform1f(this.uCrystalPass, 0.0);
+      if (this.uGammaZones) gl.uniform4fv(this.uGammaZones, this.gammaZones);
+      if (this.uGammaZoneMeta) gl.uniform4fv(this.uGammaZoneMeta, this.gammaZoneMeta);
 
       // Opaque world + Kaiju pass
       gl.depthMask(true);

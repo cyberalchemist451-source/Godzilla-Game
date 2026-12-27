@@ -67,9 +67,11 @@ window.Kaiju3D.VFX = (function () {
       this.gammaCrackCursor = 0;
       this.gammaCraters = new Array(MAX_GAMMA_CRATERS);
       for (let i = 0; i < MAX_GAMMA_CRATERS; i++) {
-        this.gammaCraters[i] = { active: false, x: 0, z: 0, radius: 92, life: 0, maxLife: 36, phase: 0, bubbleTimer: 0 };
+        this.gammaCraters[i] = { active: false, x: 0, z: 0, radius: 92, life: 0, maxLife: 36, phase: 0, bubbleTimer: 0, cracksOnly: false };
       }
       this.gammaCraterCursor = 0;
+      this._shaderZones = new Float32Array(24);
+      this._shaderZoneMeta = new Float32Array(24);
       this.surfaceMarks = new Array(MAX_SURFACE_MARKS);
       for (let i = 0; i < MAX_SURFACE_MARKS; i++) {
         this.surfaceMarks[i] = {
@@ -274,24 +276,10 @@ window.Kaiju3D.VFX = (function () {
     }
 
     spawnGammaCracks(x, z, radius = 26, count = 18, life = 18, crackWidth = 0.55) {
-      for (let i = 0; i < count; i++) {
-        const slot = this.gammaCracks[this.gammaCrackCursor];
-        this.gammaCrackCursor = (this.gammaCrackCursor + 1) % MAX_GAMMA_CRACKS;
-        const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.28;
-        const dist = (0.18 + Math.random() * 0.66) * radius;
-        const len = (0.30 + Math.random() * 0.42) * radius;
-        slot.active = true;
-        slot.x = x + Math.sin(ang) * dist;
-        slot.z = z + Math.cos(ang) * dist;
-        slot.yaw = ang + (Math.random() - 0.5) * 0.45;
-        slot.len = Math.max(2.2, len);
-        slot.width = crackWidth * (0.75 + Math.random() * 0.55);
-        slot.life = life;
-        slot.maxLife = life;
-      }
+      return this.spawnGammaCrater(x, z, Math.max(18, radius), life, true);
     }
 
-    spawnGammaCrater(x, z, radius = 92, life = 34) {
+    spawnGammaCrater(x, z, radius = 92, life = 34, cracksOnly = false) {
       const slot = this.gammaCraters[this.gammaCraterCursor];
       this.gammaCraterCursor = (this.gammaCraterCursor + 1) % MAX_GAMMA_CRATERS;
       slot.active = true;
@@ -301,9 +289,8 @@ window.Kaiju3D.VFX = (function () {
       slot.life = life;
       slot.maxLife = life;
       slot.phase = Math.random() * 6.283;
-      slot.bubbleTimer = 0.08;
-      this.spawnScorch(x, z, radius * 1.05, 0.05, 0.09, 0.04);
-      this.spawnGammaCracks(x, z, radius * 1.18, 28, life, Math.max(1.8, radius * 0.028));
+      slot.bubbleTimer = cracksOnly ? 999 : 0.08;
+      slot.cracksOnly = Boolean(cracksOnly);
       return slot;
     }
 
@@ -679,40 +666,29 @@ window.Kaiju3D.VFX = (function () {
         }
       }
 
-      // Irradiated green ground cracks & molten gamma blast craters
-      for (let i = 0; i < MAX_GAMMA_CRATERS; i++) {
+      // Feed active irradiated craters & geological crack zones directly into ground shader (zero elevated Z-fighting polygons)
+      this._shaderZones.fill(0);
+      this._shaderZoneMeta.fill(0);
+      let zi = 0;
+      for (let i = 0; i < MAX_GAMMA_CRATERS && zi < 6; i++) {
         const cr = this.gammaCraters[i];
         if (!cr.active) continue;
         const dx = cr.x - cx, dz = cr.z - cz;
         if (dx * dx + dz * dz > cullSq) continue;
         const frac = Math.max(0, Math.min(1, cr.life / cr.maxLife));
         const fade = frac < 0.18 ? (frac / 0.18) : 1;
-        const pulse = 0.88 + Math.sin(cr.phase) * 0.12;
-        const rad = cr.radius;
-        // Charred dark obsidian-basalt blast crater basin + compact glowing emerald center vent
-        renderer.pushCylinder(cr.x, 0.44, cr.z, 0, 0, 0, rad * 2.12, 0.62, rad * 2.12, 0.11, 0.12, 0.10, 0.94 * fade, 0);
-        renderer.pushCylinder(cr.x, 0.50, cr.z, 0, 0, 0, rad * 1.82, 0.52, rad * 1.82, 0.04, 0.06, 0.04, 0.96 * fade, 0);
-        renderer.pushCylinder(cr.x, 0.54, cr.z, 0, 0, 0, rad * 0.46, 0.44, rad * 0.46, 0.12, 0.58, 0.16, 0.88 * fade, 0.68 * pulse * fade);
-        renderer.pushCylinder(cr.x, 0.57, cr.z, 0, 0, 0, rad * 0.22, 0.42, rad * 0.22, 0.36, 1.0, 0.34, 0.94 * fade, 0.95 * pulse * fade);
-        if (renderer.pushGlowSphere) {
-          renderer.pushGlowSphere(cr.x, 2.2, cr.z, rad * 0.85, 5.5, rad * 0.85, 0.22, 0.95, 0.26, 0.22 * pulse * fade, 1.8);
-        }
+        const off = zi * 4;
+        this._shaderZones[off] = cr.x;
+        this._shaderZones[off + 1] = cr.z;
+        this._shaderZones[off + 2] = cr.radius;
+        this._shaderZones[off + 3] = fade;
+        this._shaderZoneMeta[off] = frac;
+        this._shaderZoneMeta[off + 1] = cr.phase;
+        this._shaderZoneMeta[off + 2] = cr.cracksOnly ? 1 : 0;
+        zi++;
       }
-
-      for (let i = 0; i < MAX_GAMMA_CRACKS; i++) {
-        const gc = this.gammaCracks[i];
-        if (!gc.active) continue;
-        const dx = gc.x - cx, dz = gc.z - cz;
-        if (dx * dx + dz * dz > cullSq) continue;
-        const heat = Math.max(0, Math.min(1, gc.life / gc.maxLife));
-        const fade = heat < 0.18 ? (heat / 0.18) : 1;
-        const em = Math.min(1.0, 0.55 + heat * 0.85);
-        // Deep dark jagged earth fissure under blazing molten gamma green crack
-        renderer.pushBox(gc.x, 0.58, gc.z, gc.width * 1.95, 0.24, gc.len * 1.06, 0.03, 0.05, 0.03, 0.95 * fade, 0, gc.yaw, 0, 0);
-        renderer.pushBox(gc.x, 0.66, gc.z, gc.width * 0.92, 0.24, gc.len, 0.34, 1.0, 0.32, 0.98 * fade, em, gc.yaw, 0, 0);
-        if (renderer.pushGlowSphere) {
-          renderer.pushGlowSphere(gc.x, 0.95, gc.z, gc.width * 1.9, 0.85, gc.len * 0.56, 0.32, 1.0, 0.36, 0.36 * fade * heat, 1.8, gc.yaw, 0, 0);
-        }
+      if (typeof renderer.setGammaZones === 'function') {
+        renderer.setGammaZones(this._shaderZones, this._shaderZoneMeta);
       }
 
       // Colossal Gamma Green Mushroom Cloud Explosion (Minus One scale)
