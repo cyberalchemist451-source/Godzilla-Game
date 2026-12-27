@@ -368,9 +368,10 @@ window.Kaiju3D.HumanRegistry = (function () {
             car.z = this.z + dz * 1.1;
             world.city.throwCar(car, dx * throwSpeed + this.vx * 0.3, Math.max(5.0, dy * throwSpeed), dz * throwSpeed + this.vz * 0.3);
             this.heldCar = null;
+            this.liftTimer = 0;
             world.city.activeHeldCar = null;
-            this.clawTimer = 0.36;
-            this.clawDuration = 0.36;
+            this.clawTimer = 0.44;
+            this.clawDuration = 0.44;
             this.clawKind = 'throw';
             this.cooldowns.grab = 0.24;
             if (world.sfx && typeof world.sfx.playPunch === 'function') world.sfx.playPunch(true);
@@ -805,7 +806,10 @@ window.Kaiju3D.HumanRegistry = (function () {
       for (const key of Object.keys(this.cooldowns)) {
         if (this.cooldowns[key] > 0) this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
       }
-      if (this.clawTimer > 0) this.clawTimer = Math.max(0, this.clawTimer - dt);
+      if (this.clawTimer > 0) {
+        this.clawTimer = Math.max(0, this.clawTimer - dt);
+        if (this.clawTimer === 0) this.clawKind = 'punch';
+      }
       if (this.liftTimer > 0) this.liftTimer = Math.max(0, this.liftTimer - dt);
       if (this.gammaSmashTimer > 0) this.gammaSmashTimer = Math.max(0, this.gammaSmashTimer - dt);
       if (this.roarTimer > 0) this.roarTimer = Math.max(0, this.roarTimer - dt);

@@ -175,25 +175,29 @@ window.Kaiju3D = window.Kaiju3D || {};
       const punch = human.clawTimer > 0
         ? Math.max(0, Math.min(1, 1 - human.clawTimer / (human.clawDuration || 0.52)))
         : 0;
-      const isClap = human.clawKind === 'clap';
-      const isThrow = human.clawKind === 'throw';
+      const isClap = punch > 0 && human.clawKind === 'clap';
+      const isThrow = punch > 0 && human.clawKind === 'throw';
+      const isPunchSwing = punch > 0 && !isClap && !isThrow;
       // 3-stage Avengers 2012 haymaker: deep windup behind him (0..0.38) -> high overhead arc (0.38..0.62) -> crushing smash down + recover (0.62..1.0)
-      const punchWind = punch <= 0 ? 0
+      const punchWind = !isPunchSwing ? 0
         : punch < 0.38 ? Math.sin((punch / 0.38) * Math.PI * 0.5)
           : punch < 0.58 ? Math.cos(((punch - 0.38) / 0.20) * Math.PI * 0.5)
             : 0;
-      const punchArc = punch <= 0.30 ? 0
-        : punch < 0.72 ? Math.sin(((punch - 0.30) / 0.42) * Math.PI * 0.5)
+      const punchArc = !isPunchSwing ? 0
+        : punch < 0.72 ? (punch <= 0.30 ? 0 : Math.sin(((punch - 0.30) / 0.42) * Math.PI * 0.5))
           : Math.cos(((punch - 0.72) / 0.28) * Math.PI * 0.5);
-      const punchEnv = punch <= 0 ? 0
+      const punchEnv = !isPunchSwing ? 0
         : punch < 0.14 ? Math.sin((punch / 0.14) * Math.PI * 0.5)
           : punch < 0.74 ? 1
             : 0.5 + 0.5 * Math.cos(((punch - 0.74) / 0.26) * Math.PI);
-      const punchOverPeak = (punch > 0.26 && punch < 0.66) ? Math.sin(((punch - 0.26) / 0.40) * Math.PI) : 0;
-      const punchStep = punch <= 0 ? 0
+      const punchOverPeak = (isPunchSwing && punch > 0.26 && punch < 0.66) ? Math.sin(((punch - 0.26) / 0.40) * Math.PI) : 0;
+      const punchStep = !isPunchSwing ? 0
         : punch < 0.36 ? (punch / 0.36) * 0.45
           : punch < 0.68 ? 0.45 + Math.sin(((punch - 0.36) / 0.32) * Math.PI * 0.5) * 0.55
             : Math.cos(((punch - 0.68) / 0.32) * Math.PI * 0.5);
+      const throwFwd = isThrow ? Math.sin(Math.min(1, punch / 0.42) * Math.PI * 0.5) : 0;
+      const throwReturnT = isThrow && punch > 0.42 ? (punch - 0.42) / 0.58 : 0;
+      const throwSmoothRet = throwReturnT * throwReturnT * (3 - 2 * throwReturnT);
       const punchSide = human.clawSide || 1;
       const punchHipDrop = punchStep > 0.01 ? -0.18 * punchStep : 0;
       const punchHipZ = 0.12 * punchStep;
@@ -232,7 +236,9 @@ window.Kaiju3D = window.Kaiju3D || {};
         : (roaring > 0.05 || human.heldCar)
           ? -0.16 * roaring
           : (0.24 + walkAmt * 0.10 + sprintLean + jumpCharge * 0.30 + smashSlam * 0.42 + enragedHuff * 0.045);
-      const punchTorsoLean = !pose.landPose && punch > 0 && !isClap ? (-0.16 * punchWind + 0.38 * punchArc) : 0;
+      const punchTorsoLean = !pose.landPose && isPunchSwing
+        ? (-0.16 * punchWind + 0.38 * punchArc)
+        : (!pose.landPose && isThrow ? 0.24 * throwFwd * (1 - throwSmoothRet) : 0);
       const landTorsoPitch = (pose.landPose ? 0.80 * pose.landAmt : squashAmt * 0.18) + punchTorsoLean + hulkHunch;
 
       let torsoTwist = human.visualTorsoTwist || 0;
@@ -460,14 +466,11 @@ window.Kaiju3D = window.Kaiju3D || {};
           armSpread = side * (0.82 - clapAmt * 0.78);
           elbowBend = 0.18;
         } else if (isThrow) {
-          // Sweep from overhead grip (2.6) forward-down to release (~0.58), then lower smoothly to idle sides!
-          const throwFwd = Math.sin(Math.min(1, punch / 0.45) * Math.PI * 0.5);
-          const returnT = punch > 0.45 ? (punch - 0.45) / 0.55 : 0;
-          const smoothRet = returnT * returnT * (3 - 2 * returnT);
-          const releasePitch = 2.6 * (1 - throwFwd) + 0.56 * throwFwd;
-          armPitch = releasePitch * (1 - smoothRet) + walkArmPitch * smoothRet;
-          armSpread = side * (0.28 * (1 - smoothRet)) + armSpread * smoothRet;
-          elbowBend = 0.22 * (1 - smoothRet) + walkElbow * smoothRet;
+          // Sweep both arms symmetrically from overhead grip (2.6) forward-down to release (0.48), then smoothly lower to resting sides
+          const releasePitch = 2.6 * (1 - throwFwd) + 0.48 * throwFwd;
+          armPitch = releasePitch * (1 - throwSmoothRet) + walkArmPitch * throwSmoothRet;
+          armSpread = side * (0.28 * (1 - throwSmoothRet)) + armSpread * throwSmoothRet;
+          elbowBend = 0.22 * (1 - throwSmoothRet) + walkElbow * throwSmoothRet;
         } else if (gammaFrac > 0.02) {
           const vib = Math.sin(time * (24 + gammaTier * 12) + side) * 0.05 * gammaFrac;
           armPitch = 1.45 + gammaFrac * 0.32 + vib;
