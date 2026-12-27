@@ -266,33 +266,33 @@ window.Kaiju3D = window.Kaiju3D || {};
           (11.6 - ft * 1.8) * S, 5.2 * SY, 8.2 * S, 0.34, 0.12, 0.22, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       }
 
-      // 4. SIGNATURE 1994 THICK SINGLE-POINT SHOULDER CRYSTAL MONOLITHS sprouting from dark cradle sockets
+      // 4. SIGNATURE 1994 MOVIE-PROPORTIONED SINGLE-POINT SHOULDER CRYSTALS (~1.5x head height above shoulders)
       const pushGlowCyl = renderer.pushGlowCylinder ? renderer.pushGlowCylinder.bind(renderer) : renderer.pushCylinder.bind(renderer);
       for (const side of [-1, 1]) {
-        const cx = bodyX + uOffX + rightX * (side * 12.8 * S) + sinY * (0.4 * S);
-        const cy = baseY + 40.5 * SY;
-        const cz = bodyZ + uOffZ + rightZ * (side * 12.8 * S) + cosY * (0.4 * S);
-        // Dark organic shoulder base + rocky crystalline socket rim
-        renderer.pushHiSphere(cx, cy + 1.0 * SY, cz, 14.2 * S, 12.6 * SY, 14.6 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw);
-        renderer.pushHiSphere(cx + rightX * (side * 1.4 * S), cy + 5.2 * SY, cz + rightZ * (side * 1.4 * S), 11.4 * S, 6.2 * SY, 11.8 * S, 0.18, 0.28, 0.42, 1, SKIN, bodyYaw, -0.14, -side * 0.42);
-        // Thick iconic single-point faceted crystal monolith sprouting outward & upward
-        const mx = cx + rightX * (side * 1.2 * S);
-        const my = cy + 3.6 * SY;
-        const mz = cz + rightZ * (side * 1.2 * S);
+        const cx = bodyX + uOffX + rightX * (side * 12.4 * S) + sinY * (0.4 * S);
+        const cy = baseY + 40.2 * SY;
+        const cz = bodyZ + uOffZ + rightZ * (side * 12.4 * S) + cosY * (0.4 * S);
+        // Dark organic shoulder base + compact rocky crystalline socket rim
+        renderer.pushHiSphere(cx, cy + 0.8 * SY, cz, 12.2 * S, 10.8 * SY, 12.4 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw);
+        renderer.pushHiSphere(cx + rightX * (side * 1.0 * S), cy + 4.0 * SY, cz + rightZ * (side * 1.0 * S), 8.6 * S, 4.8 * SY, 9.0 * S, 0.18, 0.28, 0.42, 1, SKIN, bodyYaw, -0.12, -side * 0.36);
+        // Single-point faceted shoulder crystal rising moderately above head crown without dwarfing torso
+        const mx = cx + rightX * (side * 1.0 * S);
+        const my = cy + 2.6 * SY;
+        const mz = cz + rightZ * (side * 1.0 * S);
         const mYaw = bodyYaw + side * 0.08;
-        const mPitch = -0.14;
-        const mRoll = -side * 0.44;
+        const mPitch = -0.12;
+        const mRoll = -side * 0.36;
         pushCry(mx, my, mz, mYaw, mPitch, mRoll,
-          17.8 * S, 43.0 * SY, 18.8 * S, 0.80, 0.95, 1.0, 1, crystalGlow);
-        // Jagged basal mineral collar spurs hugging lower root (never eclipsing the main single point)
-        pushCry(mx + sinY * (4.4 * S), my + 0.8 * SY, mz + cosY * (4.4 * S),
-          mYaw + side * 0.35, -0.06, -side * 0.32, 8.2 * S, 14.5 * SY, 8.6 * S, 0.60, 0.88, 1.0, 1, crystalGlow * 0.86);
-        pushCry(mx - sinY * (4.4 * S) + rightX * (side * 2.2 * S), my + 0.4 * SY, mz - cosY * (4.4 * S) + rightZ * (side * 2.2 * S),
-          mYaw - side * 0.40, -0.24, -side * 0.64, 7.8 * S, 13.5 * SY, 8.2 * S, 0.64, 0.90, 1.0, 1, crystalGlow * 0.88);
-        // Internal translucent luminosity shaft inside the monolith
+          10.6 * S, 26.0 * SY, 11.4 * S, 0.80, 0.95, 1.0, 1, crystalGlow);
+        // Compact basal mineral collar spurs hugging lower root
+        pushCry(mx + sinY * (2.8 * S), my + 0.5 * SY, mz + cosY * (2.8 * S),
+          mYaw + side * 0.34, -0.06, -side * 0.26, 5.2 * S, 9.4 * SY, 5.6 * S, 0.60, 0.88, 1.0, 1, crystalGlow * 0.86);
+        pushCry(mx - sinY * (2.8 * S) + rightX * (side * 1.4 * S), my + 0.3 * SY, mz - cosY * (2.8 * S) + rightZ * (side * 1.4 * S),
+          mYaw - side * 0.38, -0.20, -side * 0.52, 4.8 * S, 8.6 * SY, 5.2 * S, 0.64, 0.90, 1.0, 1, crystalGlow * 0.88);
+        // Internal translucent luminosity shaft scaled neatly inside the monolith
         pushGlowCyl(
-          mx + rightX * (-Math.sin(mRoll) * 16.5 * SY), my + Math.cos(mRoll) * 16.5 * SY, mz + rightZ * (-Math.sin(mRoll) * 16.5 * SY),
-          mYaw, mPitch, mRoll, 5.2 * S, 24.0 * SY, 5.2 * S, 0.45, 0.94, 1.0, 0.36 + beamRatio * 0.35, 2.2
+          mx + rightX * (-Math.sin(mRoll) * 10.2 * SY), my + Math.cos(mRoll) * 10.2 * SY, mz + rightZ * (-Math.sin(mRoll) * 10.2 * SY),
+          mYaw, mPitch, mRoll, 3.2 * S, 14.5 * SY, 3.2 * S, 0.45, 0.94, 1.0, 0.36 + beamRatio * 0.35, 2.2
         );
       }
 
