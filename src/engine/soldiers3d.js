@@ -124,6 +124,7 @@ window.Kaiju3D.Soldiers = (function () {
       this.shots = Array.from({ length: MAX_SHOTS }, makeShot);
       this.shotCursor = 0;
       this.held = null;
+      this._holder = null;
       this.posts = [];
       this.crabPosts = [];
       this.aggPosts = [];
@@ -138,6 +139,11 @@ window.Kaiju3D.Soldiers = (function () {
         this.units[i].state = 'idle';
       }
       for (let i = 0; i < this.shots.length; i++) this.shots[i].active = false;
+      if (this._holder) {
+        this._holder.heldEnemy = null;
+        this._holder.grabHandLocal = null;
+        this._holder = null;
+      }
       this.held = null;
       this.posts = [];
       this.crabPosts = [];
@@ -360,7 +366,14 @@ window.Kaiju3D.Soldiers = (function () {
 
     kill(u, world, impulseX = 0, impulseZ = 0) {
       if (!u || !u.active || u.state === 'ragdoll') return;
-      if (this.held === u) this.held = null;
+      if (this.held === u) {
+        this.held = null;
+        if (this._holder) {
+          this._holder.heldEnemy = null;
+          this._holder.grabHandLocal = null;
+          this._holder = null;
+        }
+      }
       u.state = 'ragdoll';
       u.hp = 0;
       u.vx = impulseX;
@@ -569,6 +582,31 @@ window.Kaiju3D.Soldiers = (function () {
       return { unit: best, t: bestT, x: ox + dx * bestT, y: oy + dy * bestT, z: oz + dz * bestT };
     }
 
+    _defaultGrabHandLocal(player) {
+      if (player.id === 'hulk') return { fwd: 0.90, lat: 0.56, up: 2.22 };
+      if (player.id === 'ironmonger') return { fwd: 0.90, lat: 0.52, up: 2.40 };
+      return { fwd: 0.54, lat: 0.30, up: 1.72 };
+    }
+
+    _syncHeldPosition(player, time = 0) {
+      const u = this.held;
+      if (!u || !player) return;
+      const sinY = Math.sin(player.yaw);
+      const cosY = Math.cos(player.yaw);
+      const gh = player.grabHandLocal || this._defaultGrabHandLocal(player);
+      const dangle = Math.sin(time * 8.5) * 0.02;
+      const handX = player.x + sinY * gh.fwd + cosY * gh.lat;
+      const handY = player.y + gh.up + dangle;
+      const handZ = player.z + cosY * gh.fwd - sinY * gh.lat;
+      const gripHeight = u.kind === 'crab' ? 0.45 * (u.scale || 1) : 1.24;
+      u.x = handX + sinY * 0.06;
+      u.y = handY - gripHeight;
+      u.z = handZ + cosY * 0.06;
+      u.yaw = player.yaw + Math.PI * 0.85;
+      u.vx = 0;
+      u.vz = 0;
+    }
+
     tryGrab(player, world) {
       if (!player.canGrab || !player.canGrab()) return false;
       if (this.held) {
@@ -580,6 +618,11 @@ window.Kaiju3D.Soldiers = (function () {
       target.state = 'held';
       target.ragdoll = null;
       this.held = target;
+      this._holder = player;
+      player.heldEnemy = target;
+      player.grabArmSide = 1;
+      player.grabHandLocal = this._defaultGrabHandLocal(player);
+      this._syncHeldPosition(player, (world && world.time) || player.simTime || 0);
       this._alertSquad(target);
       if (world && world.sfx && typeof world.sfx.playPunch === 'function') world.sfx.playPunch(false);
       return true;
@@ -588,16 +631,24 @@ window.Kaiju3D.Soldiers = (function () {
     throwHeld(player, world) {
       const u = this.held;
       if (!u) return;
+      this._syncHeldPosition(player, (world && world.time) || player.simTime || 0);
       const throwSpeed = player.def.stats.throwSpeed ?? 16;
       const yaw = player.yaw;
       u.state = 'thrown';
-      u.x = player.x + Math.sin(yaw) * 0.9;
-      u.y = player.y + 1.15;
-      u.z = player.z + Math.cos(yaw) * 0.9;
+      u.x += Math.sin(yaw) * 0.25;
+      u.y += u.kind === 'crab' ? 0.25 : 0.72;
+      u.z += Math.cos(yaw) * 0.25;
       u.vx = Math.sin(yaw) * throwSpeed + player.vx * 0.4;
-      u.vy = 5.2;
+      u.vy = 5.4;
       u.vz = Math.cos(yaw) * throwSpeed + player.vz * 0.4;
       this.held = null;
+      this._holder = null;
+      player.heldEnemy = null;
+      player.grabHandLocal = null;
+      player.clawTimer = 0.34;
+      player.clawDuration = 0.34;
+      player.clawSide = player.grabArmSide || 1;
+      player.clawKind = 'throwHeld';
       if (world && world.sfx && typeof world.sfx.playPunch === 'function') world.sfx.playPunch(true);
     }
 
@@ -624,13 +675,14 @@ window.Kaiju3D.Soldiers = (function () {
       }
 
       if (this.held) {
-        const u = this.held;
-        u.x = player.x + Math.sin(player.yaw) * 0.72;
-        u.y = player.y + 0.15;
-        u.z = player.z + Math.cos(player.yaw) * 0.72;
-        u.yaw = player.yaw;
-        u.vx = 0;
-        u.vz = 0;
+        if (!this.held.active || this.held.state !== 'held') {
+          this.held = null;
+          if (player) { player.heldEnemy = null; player.grabHandLocal = null; }
+          this._holder = null;
+        } else {
+          this._syncHeldPosition(player, (world && world.time) || player.simTime || 0);
+          this.held.walkPhase += dt * 11;
+        }
       }
 
       for (let i = 0; i < this.units.length; i++) {

@@ -181,7 +181,9 @@ window.Kaiju3D = window.Kaiju3D || {};
         : 0;
       const isClap = punch > 0 && human.clawKind === 'clap';
       const isThrow = punch > 0 && human.clawKind === 'throw';
-      const isPunchSwing = punch > 0 && !isClap && !isThrow;
+      const isThrowHeld = punch > 0 && human.clawKind === 'throwHeld';
+      const isPunchSwing = punch > 0 && !isClap && !isThrow && !isThrowHeld;
+      const holdingEnemy = Boolean(!human.heldCar && human.heldEnemy && human.heldEnemy.active && human.heldEnemy.state === 'held');
       // 3-stage Avengers 2012 haymaker: deep windup behind him (0..0.38) -> high overhead arc (0.38..0.62) -> crushing smash down + recover (0.62..1.0)
       const punchWind = !isPunchSwing ? 0
         : punch < 0.38 ? Math.sin((punch / 0.38) * Math.PI * 0.5)
@@ -463,6 +465,15 @@ window.Kaiju3D = window.Kaiju3D || {};
           armPitch = 2.65;
           armSpread = side * 0.34;
           elbowBend = 0.24;
+        } else if (holdingEnemy && side === (human.grabArmSide || 1)) {
+          armPitch = 2.14 + Math.sin(time * 3.4) * 0.04;
+          armSpread = side * 0.18;
+          elbowBend = 0.06;
+        } else if (isThrowHeld && side === (human.clawSide || 1)) {
+          const ease = Math.sin((punch < 0.45 ? punch / 0.45 : 1 - (punch - 0.45) / 0.55) * Math.PI * 0.5);
+          armPitch = 2.14 * (1 - ease) + 1.00 * ease;
+          armSpread = side * (0.18 * (1 - ease) + 0.08 * ease);
+          elbowBend = 0.06;
         } else if (roaring > 0.04) {
           armPitch = walkArmPitch + (0.65 - walkArmPitch) * roaring;
           armSpread = side * (0.18 + 0.76 * roaring);
@@ -535,6 +546,17 @@ window.Kaiju3D = window.Kaiju3D || {};
         const elW = torsoXf(elbow.x, elbow.y, elbow.z);
         const wrW = torsoXf(wrist.x, wrist.y, wrist.z);
         const fistW = torsoXf(fist.x, fist.y, fist.z);
+        if (holdingEnemy && side === (human.grabArmSide || 1)) {
+          const dxH = fistW.x - human.x;
+          const dyH = fistW.y - human.y;
+          const dzH = fistW.z - human.z;
+          const cyY = Math.cos(yaw), syY = Math.sin(yaw);
+          human.grabHandLocal = {
+            fwd: dxH * syY + dzH * cyY,
+            lat: dxH * cyY - dzH * syY,
+            up: dyH
+          };
+        }
 
         // Multi-lobe colossal shoulder deltoid socket (anterior, lateral, posterior heads eliminate ALL rotation gaps)
         drawHi(renderer, shW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.36, 0.34, 0.36, skin, 1, hulkEm);

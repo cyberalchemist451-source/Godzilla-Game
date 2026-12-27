@@ -69,6 +69,9 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.wasJumpChargeHeld = false;
       this.isChargedJumping = false;
       this.heldCar = null;
+      this.heldEnemy = null;
+      this.grabArmSide = 1;
+      this.grabHandLocal = null;
       this.liftTimer = 0;
       this.liftDuration = 0.38;
       this.liftStart = null;
@@ -548,7 +551,11 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (ability.kind === 'punch' || ability.kind === 'kick') {
         this.clawTimer = ability.animDuration ?? 0.36;
         this.clawDuration = this.clawTimer;
-        this.clawSide *= -1;
+        if (this.heldEnemy && this.heldEnemy.active && this.heldEnemy.state === 'held') {
+          this.clawSide = -(this.grabArmSide || 1);
+        } else {
+          this.clawSide *= -1;
+        }
         this.clawKind = ability.kind;
 
         // Physically throw weight forward with a crisp step-in lunge
@@ -1153,6 +1160,10 @@ window.Kaiju3D.HumanRegistry = (function () {
         }
       }
 
+      if (this.heldEnemy && (!this.heldEnemy.active || this.heldEnemy.state !== 'held')) {
+        this.heldEnemy = null;
+        this.grabHandLocal = null;
+      }
       if (this.heldCar && world.city) {
         const endX = this.x + Math.sin(this.yaw) * 0.22;
         const endY = this.y + (this.height || 2.95) - 0.14;

@@ -766,10 +766,13 @@ window.Kaiju3D = window.Kaiju3D || {};
       // 4. Wrap-Around Mark III Shoulder Pauldrons & Organic Counter-Swinging Arms + Missile Gauntlets
       const aimPitchOffset = (human.aimElev || 0);
       const palms = [];
+      const holdingEnemy = Boolean(human.heldEnemy && human.heldEnemy.active && human.heldEnemy.state === 'held');
       for (let i = 0; i < 2; i++) {
         const side = i === 0 ? -1 : 1;
-        const isPunchArm = human.clawTimer > 0 && (human.clawSide || 1) === side;
-        const isGuardArm = human.clawTimer > 0 && (human.clawSide || 1) !== side;
+        const isThrowHeldArm = human.clawTimer > 0 && human.clawKind === 'throwHeld' && (human.clawSide || 1) === side;
+        const isPunchArm = human.clawTimer > 0 && !isThrowHeldArm && (human.clawSide || 1) === side;
+        const isGuardArm = human.clawTimer > 0 && !isThrowHeldArm && (human.clawSide || 1) !== side;
+        const isGrabHoldArm = holdingEnemy && side === (human.grabArmSide || 1);
         const chargingThis = chargeSide === side && chargeLift > 0.04;
         const blastingThis = (human.beamFiring && chargeSide === side) || (blastSide === side && blastLift > 0.04);
         const firingThis = chargingThis || blastingThis;
@@ -798,6 +801,16 @@ window.Kaiju3D = window.Kaiju3D || {};
           armPitch = 1.14;
           armSpread = side * 0.18;
           elbowBend = 0.12;
+        } else if (isGrabHoldArm) {
+          armPitch = 2.12 + Math.sin(time * 3.2) * 0.03;
+          armSpread = side * 0.16;
+          elbowBend = 0.06;
+        } else if (isThrowHeldArm) {
+          const tp = Math.max(0, Math.min(1, 1 - human.clawTimer / (human.clawDuration || 0.34)));
+          const ease = Math.sin((tp < 0.45 ? tp / 0.45 : 1 - (tp - 0.45) / 0.55) * Math.PI * 0.5);
+          armPitch = 2.12 * (1 - ease) + 1.05 * ease;
+          armSpread = side * (0.16 * (1 - ease) + 0.06 * ease);
+          elbowBend = 0.06;
         } else if (isPunchArm) {
           const coilW = 1 - punchDrive;
           const pArmPitch = 0.22 * coilW + 1.76 * punchDrive;
@@ -888,6 +901,17 @@ window.Kaiju3D = window.Kaiju3D || {};
           renderer.pushGlowSphere(palmW.x, palmW.y, palmW.z, 0.018, 0.14 + chargeLift * 0.16, 0.018, LASER_CORE[0], LASER_CORE[1], LASER_CORE[2], 0.85 * chargeLift, 2.9);
         }
         palms.push({ world: palmW, side, pitch: armPitch, firing: blastingThis, charging: chargingThis });
+        if (isGrabHoldArm) {
+          const dxH = palmW.x - human.x;
+          const dyH = palmW.y - human.y;
+          const dzH = palmW.z - human.z;
+          const cyY = Math.cos(yaw), syY = Math.sin(yaw);
+          human.grabHandLocal = {
+            fwd: dxH * syY + dzH * cyY,
+            lat: dxH * cyY - dzH * syY,
+            up: dyH
+          };
+        }
       }
       human.palmWorld = palms.map((p) => ({ side: p.side, x: p.world.x, y: p.world.y, z: p.world.z }));
 
