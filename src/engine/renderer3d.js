@@ -98,8 +98,10 @@ window.Kaiju3D.Renderer = (function () {
 
     // Apply fixed part-locked bumpy scale normal perturbation & crease darkening on hide (vEmissive < -0.5)
     float burnEmissive = 0.0;
+    float isHulk = 0.0;
     vec3 rimCol = vec3(0.24, 0.30, 0.40);
     if (vEmissive <= -3.8) {
+      isHulk = 1.0;
       // Hulk 2D surface-shaded muscle vasculature: subtle shaded veins at rest -> glowing green on B charge
       float gammaLvl = clamp(-vEmissive - 4.0, 0.0, 1.5);
       vec3 hp = vSkinPos * 14.5;
@@ -120,7 +122,7 @@ window.Kaiju3D.Renderer = (function () {
       baseRgb = mix(baseRgb, veinColor, vein * (0.34 + 0.66 * min(1.0, gammaLvl)));
       burnEmissive = vein * clamp(gammaLvl, 0.0, 1.35);
       rimCol = mix(rimCol, vec3(0.28, 0.95, 0.32), clamp(gammaLvl * 0.8, 0.0, 1.0));
-      rimStr = 0.08 + 0.08 * min(1.0, gammaLvl);
+      rimStr = 0.05 + 0.08 * min(1.0, gammaLvl);
     } else if (vEmissive < -0.5) {
       float eps = 0.28;
       float h0 = keloidScale(vSkinPos);
@@ -167,10 +169,12 @@ window.Kaiju3D.Renderer = (function () {
       }
     }
 
-    // Smooth wrap-around half-Lambert shading blends overlapping organic parts seamlessly
-    float wrapDiff = clamp((dot(N, L) + 0.45) / 1.45, 0.0, 1.0);
+    // Smooth wrap-around half-Lambert shading blends overlapping organic parts seamlessly (extra dermal wrap on Hulk skin)
+    float wrapDiff = isHulk > 0.5
+      ? clamp((dot(N, L) + 0.72) / 1.72, 0.0, 1.0)
+      : clamp((dot(N, L) + 0.45) / 1.45, 0.0, 1.0);
     float hemi = N.y * 0.5 + 0.5;
-    vec3 ambient = mix(uAmbientLow, uAmbientHigh, hemi);
+    vec3 ambient = mix(uAmbientLow, uAmbientHigh, isHulk > 0.5 ? mix(hemi, 0.62, 0.38) : hemi);
     float alpha = vColor.a;
     vec3 shaded;
     if (vEmissive > 1.5) {
@@ -766,7 +770,7 @@ window.Kaiju3D.Renderer = (function () {
   function createCapsuleGeometry(segs = 28, hemiRings = 6, bodyRings = 6) {
     const verts = [];
     const indices = [];
-    const cylHalf = 0.34;
+    const cylHalf = 0.36;
     const capH = 0.5 - cylHalf;
     const profile = [];
 
@@ -776,7 +780,7 @@ window.Kaiju3D.Renderer = (function () {
     }
     for (let i = 1; i < bodyRings; i++) {
       const t = i / bodyRings;
-      const swell = 1.0 + 0.07 * Math.sin(t * Math.PI);
+      const swell = 1.0 + 0.02 * Math.sin(t * Math.PI);
       profile.push({ y: -cylHalf + t * (cylHalf * 2), r: 0.5 * swell, ny: 0.0, nr: 1.0 });
     }
     for (let i = 0; i <= hemiRings; i++) {
