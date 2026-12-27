@@ -212,6 +212,7 @@ window.Kaiju3D.HumanRegistry = (function () {
 
     _launchQuickJump(world) {
       if (this.slamState || this.y > (this.groundY ?? 0) + 0.24) return false;
+      this.jumpBoundSide = (this.jumpBoundSide === 1 ? -1 : 1);
       const tapVy = this.def.stats.jumpSpeed ?? 11.6;
       this.vy = tapVy;
       this.y = (this.groundY ?? 0) + 0.04;
@@ -236,6 +237,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         return false;
       }
       const c = MathUtil.clamp(this.jumpCharge || 0.14, 0.14, 1.0);
+      this.jumpBoundSide = (this.jumpBoundSide === 1 ? -1 : 1);
       const minVy = this.def.stats.minChargeJumpSpeed ?? 15.0;
       const maxVy = this.def.stats.maxChargeJumpSpeed ?? 39.0;
       const sprintBonus = sprint ? (this.def.stats.jumpSprintDistanceMult ?? 1.75) : 1.0;
@@ -556,6 +558,7 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.isFlying = false;
           this.landing = false;
           this.isChargedJumping = false;
+          this.jumpBoundSide = (this.jumpBoundSide === 1 ? -1 : 1);
           this.jumpCharge = 0;
           this.jumpHoldTime = 0;
           this.slamState = 'rise';
@@ -1026,14 +1029,19 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 12));
           this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 12));
         }
-        this.walkIntensity = MathUtil.lerp(this.walkIntensity, moveScale, Math.min(1, dt * 8));
-        const prevStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
-        const stepCadenceMult = (!this.isFlying && usingChestB) ? 0.56 : 1;
-        this.walkPhase += dt * (wantsSprint ? 13.5 : 8) * stepCadenceMult;
-        const nextStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
-        if (!this.isFlying && this.y <= this.groundY + 0.12 && nextStepBucket !== prevStepBucket) {
-          if (this.isPoweredArmor() && world.sfx && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(wantsSprint);
-          else if (this.id === 'hulk' && world.sfx && typeof world.sfx.playFootstep === 'function') world.sfx.playFootstep();
+        const airborneNonFly = !this.isFlying && this.y > (this.groundY ?? 0) + 0.20;
+        if (airborneNonFly) {
+          this.walkIntensity = MathUtil.lerp(this.walkIntensity, 0, Math.min(1, dt * 14));
+        } else {
+          this.walkIntensity = MathUtil.lerp(this.walkIntensity, moveScale, Math.min(1, dt * 8));
+          const prevStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
+          const stepCadenceMult = (!this.isFlying && usingChestB) ? 0.56 : 1;
+          this.walkPhase += dt * (wantsSprint ? 13.5 : 8) * stepCadenceMult;
+          const nextStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
+          if (!this.isFlying && this.y <= this.groundY + 0.12 && nextStepBucket !== prevStepBucket) {
+            if (this.isPoweredArmor() && world.sfx && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(wantsSprint);
+            else if (this.id === 'hulk' && world.sfx && typeof world.sfx.playFootstep === 'function') world.sfx.playFootstep();
+          }
         }
       } else {
         const decel = (this.isChargedJumping && this.y > (this.groundY ?? 0) + 0.18) ? 0.42 : 14;

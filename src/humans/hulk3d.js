@@ -161,13 +161,16 @@ window.Kaiju3D = window.Kaiju3D || {};
       const flash = human.hurtFlash > 0 ? 0.5 : 0;
       const pose = poseOf(human);
       const yaw = human.yaw;
-      const walkAmt = pose.landPose ? 0 : human.walkIntensity;
-      const sprintAmt = pose.sprint;
+      const airborneJump = !pose.landPose && !pose.slamDive && ((human.y - (human.groundY || 0)) > 0.22);
+      const walkAmt = (pose.landPose || airborneJump || pose.slamDive) ? 0 : human.walkIntensity;
+      const sprintAmt = (airborneJump || pose.slamDive) ? 0 : pose.sprint;
+      const boundRise = airborneJump ? Math.max(-1, Math.min(1, (human.vy || 0) / 14)) : 0;
+      const boundClimb = airborneJump ? Math.max(0, Math.min(1, (boundRise + 0.35) / 1.15)) : 0;
+      const boundLead = human.jumpBoundSide || 1;
       const jumpCharge = human.jumpCharge || 0;
       const squashAmt = !pose.landPose && (human.landSquashTimer || 0) > 0
         ? Math.sin(Math.min(1, human.landSquashTimer / 0.22) * Math.PI)
         : 0;
-      const airborneJump = !pose.landPose && !pose.slamDive && ((human.y - (human.groundY || 0)) > 0.22);
 
       // Pure 2D shaded vascular veins baked directly into skin shader (-4.0 at calm rest -> -5.35 max green glow)
       const gammaFrac = human.pendingGammaBlast
@@ -233,7 +236,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const hipRollWalk = -Math.cos(walkCycle) * (0.085 + sprintAmt * 0.075) * walkAmt * (1 - punchStep * 0.75) * (gammaFrac > 0.05 ? 0.40 : 1);
       const sprintLean = sprintAmt * 0.40 * walkAmt;
       const chargeSquat = jumpCharge * 0.48;
-      const bodyPitch = pose.pitch + squashAmt * 0.18 + (gammaFrac > 0 ? Math.sin(time * 42) * 0.012 * gammaFrac : 0);
+      const bodyPitch = pose.pitch + squashAmt * 0.18 + (airborneJump ? (0.14 * boundClimb - 0.08 * (1 - boundClimb)) : 0) + (gammaFrac > 0 ? Math.sin(time * 42) * 0.012 * gammaFrac : 0);
       const bodyRoll = pose.roll + hipRollWalk + (punch > 0 && !isClap ? punchSide * (0.08 * punchWind - 0.12 * punchArc) : 0);
 
       // Lower pelvis height (0.98m) creates Avengers 2012 shorter crouched gorilla build
@@ -247,14 +250,16 @@ window.Kaiju3D = window.Kaiju3D || {};
         ? (0.68 * liftDown - 0.14 * liftHoist)
         : (roaring > 0.05 || human.heldCar)
           ? -0.16 * roaring
-          : (0.24 + walkAmt * 0.10 + sprintLean + jumpCharge * 0.30 + smashSlam * 0.42 + enragedHuff * 0.045);
+          : airborneJump
+            ? (0.34 - 0.12 * boundClimb)
+            : (0.24 + walkAmt * 0.10 + sprintLean + jumpCharge * 0.30 + smashSlam * 0.42 + enragedHuff * 0.045);
       const punchTorsoLean = !pose.landPose && isPunchSwing
         ? (-0.16 * punchWind + 0.38 * punchArc)
         : (!pose.landPose && isThrow ? 0.24 * throwFwd * (1 - throwSmoothRet) : 0);
       const landTorsoPitch = (pose.landPose ? 0.80 * pose.landAmt : squashAmt * 0.18) + punchTorsoLean + hulkHunch;
 
       let torsoTwist = human.visualTorsoTwist || 0;
-      if (isClap || roaring > 0.05 || human.heldCar) torsoTwist *= 0.15;
+      if (isClap || roaring > 0.05 || human.heldCar || airborneJump || pose.slamDive) torsoTwist *= 0.15;
 
       const xf = makeXform(human, bodyPitch, bodyRoll);
       const clp = Math.cos(landTorsoPitch), slp = Math.sin(landTorsoPitch);
@@ -358,10 +363,14 @@ window.Kaiju3D = window.Kaiju3D || {};
           kneeFlex = isRisingSlam ? 1.24 : 0.92;
           legSpread = side * (isRisingSlam ? 0.18 : 0.20);
         } else if (airborneJump) {
-          const climb = (human.vy || 0) > 2;
-          thighPitch = climb ? (side > 0 ? 0.68 : 0.24) : (side > 0 ? 0.56 : -0.10);
-          kneeFlex = climb ? (side > 0 ? 1.18 : 0.62) : (side > 0 ? 0.96 : 0.52);
-          legSpread = side * 0.16;
+          const isLead = side === boundLead;
+          const climbThigh = isLead ? 1.14 : -0.58;
+          const climbKnee = isLead ? 1.48 : 0.44;
+          const dropThigh = isLead ? 0.74 : 0.44;
+          const dropKnee = isLead ? 1.06 : 0.90;
+          thighPitch = climbThigh * boundClimb + dropThigh * (1 - boundClimb);
+          kneeFlex = climbKnee * boundClimb + dropKnee * (1 - boundClimb);
+          legSpread = side * (0.18 + (isLead ? 0.04 : 0.02));
         } else if (gammaFrac > 0.05) {
           const braceBlend = Math.max(0, 1 - walkAmt * 2.5);
           const braceThigh = side > 0 ? 0.42 : 0.12;
@@ -530,9 +539,11 @@ window.Kaiju3D = window.Kaiju3D || {};
           elbowBend = walkElbow + (targetElbow - walkElbow) * punchEnv;
         } else if (airborneJump) {
           const superAir = Boolean(human.isChargedJumping);
-          armPitch = (human.vy || 0) > 0 ? (superAir ? 2.15 : 1.05) : (superAir ? 1.05 : 0.62);
-          armSpread = side * (superAir ? 0.44 : 0.24);
-          elbowBend = superAir ? 0.35 : 0.48;
+          const climbPitch = superAir ? 2.24 : 1.72;
+          const dropPitch = superAir ? 1.08 : 0.84;
+          armPitch = climbPitch * boundClimb + dropPitch * (1 - boundClimb);
+          armSpread = side * ((superAir ? 0.54 : 0.40) * boundClimb + 0.28 * (1 - boundClimb));
+          elbowBend = 0.50 * boundClimb + 0.42 * (1 - boundClimb);
         }
 
         const shLocal = { x: side * 0.425, y: torsoY + 0.15 + shHuffY, z: 0.02 + enragedHuff * 0.015 };
