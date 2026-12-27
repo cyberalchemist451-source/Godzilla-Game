@@ -194,9 +194,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       const punchHipZ = 0.09 * punchStep;
 
       const walkCycle = human.walkPhase;
-      const walkBob = -Math.abs(Math.sin(walkCycle)) * 0.058 * walkAmt * (1 + sprintAmt * 0.45);
+      const walkBob = (-Math.abs(Math.cos(walkCycle)) * 0.052 * (1 + sprintAmt * 0.30) + (1 - Math.abs(Math.cos(walkCycle))) * 0.050 * sprintAmt) * walkAmt;
       const idleBreath = Math.sin(time * 2.0) * 0.012 * (1 - walkAmt) * (pose.flying ? 0.3 : 1);
-      const hipRollWalk = -Math.cos(walkCycle) * 0.062 * walkAmt * (1 - punchStep * 0.75) * (human.activeChest ? 0.45 : 1);
+      const hipRollWalk = -Math.cos(walkCycle) * (0.062 + sprintAmt * 0.032) * walkAmt * (1 - punchStep * 0.75) * (human.activeChest ? 0.45 : 1);
       const bodyPitch = pose.pitch + squashAmt * 0.18;
       const bodyRoll = pose.roll + hipRollWalk + (punch > 0 ? punchSide * (0.05 * punchChamber - 0.09 * punchDrive) : 0);
       const hoverBob = pose.flying ? Math.sin(time * 3.8) * (0.028 * pose.hoverBlend + 0.012) : 0;
@@ -206,7 +206,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const pelvisY = 1.24 + hipDrop + hoverBob;
       const torsoY = pelvisY + 0.50 + idleBreath * 0.6;
       const punchTorsoLean = !pose.landPose && punch > 0 ? (-0.09 * punchChamber + 0.30 * punchDrive) : 0;
-      const gorillaIdleHunch = (pose.flying || pose.landPose) ? 0 : (0.09 + walkAmt * 0.06);
+      const gorillaIdleHunch = (pose.flying || pose.landPose) ? 0 : (0.09 + walkAmt * (0.06 + sprintAmt * 0.15));
       const landTorsoPitch = (pose.landPose ? 0.88 * pose.landAmt : squashAmt * 0.18) + punchTorsoLean + gorillaIdleHunch;
 
       let torsoTwist = human.visualTorsoTwist || 0;
@@ -288,11 +288,17 @@ window.Kaiju3D = window.Kaiju3D || {};
 
         const idleThigh = side > 0 ? 0.10 : -0.06;
         const idleFlex = side > 0 ? 0.20 : 0.14;
-        const amp = 0.38 + sprintAmt * 0.20;
-        const walkThigh = (legSin * amp + 0.04 * Math.sin(2 * legPhase)) * walkAmt + idleThigh * (1 - walkAmt);
-        const swingFlex = Math.max(0, legCos) * (0.72 + sprintAmt * 0.30);
-        const stanceFlex = (0.20 + sprintAmt * 0.08) + squashAmt * 0.42;
-        const walkFlex = Math.max(0.08, (swingFlex + stanceFlex * (1 - Math.max(0, legCos))) * walkAmt + idleFlex * (1 - walkAmt) + squashAmt * 0.42);
+        const swingDrive = Math.max(0, legSin);
+        const rawSprintThigh = legSin * 0.68 + swingDrive * 0.52 - Math.max(0, -legSin) * 0.04 + 0.07 * Math.sin(2 * legPhase);
+        const rawWalkThigh = legSin * 0.38 + 0.04 * Math.sin(2 * legPhase);
+        const walkThigh = (rawWalkThigh * (1 - sprintAmt) + rawSprintThigh * sprintAmt) * walkAmt + idleThigh * (1 - walkAmt);
+        const kneeLiftPhase = Math.max(0, legSin);
+        const heelKick = Math.max(0, legCos) * (0.72 + sprintAmt * 0.58);
+        const kneeTuck = kneeLiftPhase * (1.10 * sprintAmt);
+        const swingFlex = Math.max(heelKick, kneeTuck);
+        const swingBlend = Math.min(1, Math.max(Math.max(0, legCos), kneeLiftPhase * sprintAmt));
+        const stanceFlex = (0.20 + sprintAmt * 0.06 * Math.max(0, -legCos)) + squashAmt * 0.42;
+        const walkFlex = Math.max(0.08, (swingFlex + stanceFlex * (1 - swingBlend)) * walkAmt + idleFlex * (1 - walkAmt) + squashAmt * 0.42);
 
         let thighPitch = walkThigh;
         let kneeFlex = walkFlex;
@@ -466,8 +472,8 @@ window.Kaiju3D = window.Kaiju3D || {};
 
         // Gorilla knuckle-dragger ready stance: arms swing wide and curl slightly inward when idle
         const armSin = Math.sin(walkCycle + (side > 0 ? Math.PI : 0));
-        const walkArmPitch = (0.24 + idleBreath * 1.4) * (1 - walkAmt) + (armSin * (0.44 + sprintAmt * 0.24) + 0.18) * walkAmt;
-        const walkElbow = (0.42 + (1 - armSin) * 0.12 * walkAmt) + Math.max(0, armSin) * (0.26 + sprintAmt * 0.24) * walkAmt;
+        const walkArmPitch = (0.24 + idleBreath * 1.4) * (1 - walkAmt) + (armSin * (0.44 + sprintAmt * 0.44) + 0.18 + sprintAmt * 0.22) * walkAmt;
+        const walkElbow = (0.42 + (1 - armSin) * 0.12 * walkAmt) + (Math.max(0, armSin) * (0.26 + sprintAmt * 0.52) + sprintAmt * 0.44) * walkAmt;
 
         let armPitch = walkArmPitch;
         let armSpread = side * (0.16 + sprintAmt * 0.05);

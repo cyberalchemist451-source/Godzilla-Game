@@ -940,7 +940,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.walkIntensity = MathUtil.lerp(this.walkIntensity, moveScale, Math.min(1, dt * 8));
         const prevStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
         const stepCadenceMult = (!this.isFlying && usingChestB) ? 0.56 : 1;
-        this.walkPhase += dt * (wantsSprint ? 12 : 8) * stepCadenceMult;
+        this.walkPhase += dt * (wantsSprint ? 13.5 : 8) * stepCadenceMult;
         const nextStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
         if (!this.isFlying && this.y <= this.groundY + 0.12 && nextStepBucket !== prevStepBucket) {
           if (this.isPoweredArmor() && world.sfx && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(wantsSprint);

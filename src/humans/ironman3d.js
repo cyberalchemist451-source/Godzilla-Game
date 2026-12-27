@@ -494,9 +494,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       const punchHipZ = 0.06 * punchStep;
 
       const walkCycle = human.walkPhase;
-      const walkBob = -Math.abs(Math.sin(walkCycle)) * 0.045 * walkAmt * (1 + sprintAmt * 0.55);
+      const walkBob = (-Math.abs(Math.cos(walkCycle)) * 0.042 * (1 + sprintAmt * 0.35) + (1 - Math.abs(Math.cos(walkCycle))) * 0.045 * sprintAmt) * walkAmt;
       const idleBreath = Math.sin(time * 2.2) * 0.009 * (1 - walkAmt) * (pose.flying ? 0.35 : 1);
-      const hipRollWalk = -Math.cos(walkCycle) * 0.048 * walkAmt * (1 - punchStep * 0.75) * (human.activeChest ? 0.45 : 1);
+      const hipRollWalk = -Math.cos(walkCycle) * (0.048 + sprintAmt * 0.025) * walkAmt * (1 - punchStep * 0.75) * (human.activeChest ? 0.45 : 1);
       const bodyPitch = pose.pitch + squashAmt * 0.16;
       const bodyRoll = pose.roll + hipRollWalk + (punch > 0 ? punchSide * (0.04 * punchChamber - 0.08 * punchDrive) : 0);
       const hoverBob = pose.flying ? Math.sin(time * 4.4) * (0.026 * pose.hoverBlend + 0.010) : 0;
@@ -506,7 +506,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const torsoY = 1.30 + hipDrop + hoverBob + idleBreath * 0.6;
       const pelvisY = 0.98 + hipDrop + hoverBob;
       const punchTorsoLean = !pose.landPose && punch > 0 ? (-0.09 * punchChamber + 0.30 * punchDrive) : 0;
-      const landTorsoPitch = (pose.landPose ? 0.92 * pose.landAmt : squashAmt * 0.18) + punchTorsoLean;
+      const sprintTorsoLean = (!pose.landPose && !pose.flying && !human.activeChest && !human.activeBeam) ? sprintAmt * 0.16 * walkAmt : 0;
+      const landTorsoPitch = (pose.landPose ? 0.92 * pose.landAmt : squashAmt * 0.18) + punchTorsoLean + sprintTorsoLean;
 
       let torsoTwist = human.visualTorsoTwist || 0;
       if (!torsoTwist && human.activeChest && human.chestAimYaw != null) {
@@ -586,14 +587,20 @@ window.Kaiju3D = window.Kaiju3D || {};
         const legSin = Math.sin(legPhase);
         const legCos = Math.cos(legPhase);
 
-        // Staggered organic ready stance when idle -> full biomechanical swing+stance cycle when walking/running
+        // Staggered organic ready stance -> walking stride -> high-knee athletic sprint drive
         const idleThigh = side > 0 ? 0.08 : -0.06;
         const idleFlex = side > 0 ? 0.14 : 0.10;
-        const amp = 0.42 + sprintAmt * 0.22;
-        const walkThigh = (legSin * amp + 0.05 * Math.sin(2 * legPhase)) * walkAmt + idleThigh * (1 - walkAmt);
-        const swingFlex = Math.max(0, legCos) * (0.76 + sprintAmt * 0.34);
-        const stanceFlex = (0.18 + sprintAmt * 0.08) + squashAmt * 0.42;
-        const walkFlex = Math.max(0.08, (swingFlex + stanceFlex * (1 - Math.max(0, legCos))) * walkAmt + idleFlex * (1 - walkAmt) + squashAmt * 0.42);
+        const swingDrive = Math.max(0, legSin);
+        const rawSprintThigh = legSin * 0.72 + swingDrive * 0.56 - Math.max(0, -legSin) * 0.04 + 0.08 * Math.sin(2 * legPhase);
+        const rawWalkThigh = legSin * 0.42 + 0.05 * Math.sin(2 * legPhase);
+        const walkThigh = (rawWalkThigh * (1 - sprintAmt) + rawSprintThigh * sprintAmt) * walkAmt + idleThigh * (1 - walkAmt);
+        const kneeLiftPhase = Math.max(0, legSin);
+        const heelKick = Math.max(0, legCos) * (0.76 + sprintAmt * 0.62);
+        const kneeTuck = kneeLiftPhase * (1.14 * sprintAmt);
+        const swingFlex = Math.max(heelKick, kneeTuck);
+        const swingBlend = Math.min(1, Math.max(Math.max(0, legCos), kneeLiftPhase * sprintAmt));
+        const stanceFlex = (0.18 + sprintAmt * 0.06 * Math.max(0, -legCos)) + squashAmt * 0.42;
+        const walkFlex = Math.max(0.08, (swingFlex + stanceFlex * (1 - swingBlend)) * walkAmt + idleFlex * (1 - walkAmt) + squashAmt * 0.42);
 
         let thighPitch = walkThigh;
         let kneeFlex = walkFlex;
@@ -779,10 +786,10 @@ window.Kaiju3D = window.Kaiju3D || {};
         const fireLift = blastingThis ? Math.max(chargeLift, blastLift) : chargeLift;
         const smoothRecover = !firingThis && chargeSide === side ? recoverFrac : 0;
 
-        // Organic opposed walk arm swing + natural resting elbow poise
+        // Organic opposed walk arm swing -> driving sprinter arm pump matching high knee lift
         const armSin = Math.sin(walkCycle + (side > 0 ? Math.PI : 0));
-        const walkArmPitch = (0.06 + idleBreath * 1.4) * (1 - walkAmt) + (armSin * (0.46 + sprintAmt * 0.28) + 0.08) * walkAmt;
-        const walkElbow = (0.24 + (1 - armSin) * 0.12 * walkAmt) + Math.max(0, armSin) * (0.28 + sprintAmt * 0.26) * walkAmt;
+        const walkArmPitch = (0.06 + idleBreath * 1.4) * (1 - walkAmt) + (armSin * (0.46 + sprintAmt * 0.48) + 0.08 + sprintAmt * 0.22) * walkAmt;
+        const walkElbow = (0.24 + (1 - armSin) * 0.12 * walkAmt) + (Math.max(0, armSin) * (0.28 + sprintAmt * 0.56) + sprintAmt * 0.52) * walkAmt;
 
         let armPitch = walkArmPitch;
         let armSpread = side * (0.085 + sprintAmt * 0.04);

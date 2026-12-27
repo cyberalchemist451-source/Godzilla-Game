@@ -221,8 +221,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const walkCycle = human.walkPhase;
       const huffCycle = 0.5 + 0.5 * Math.sin(time * 3.4);
       const enragedHuff = Math.pow(huffCycle, 1.45) * (1 - walkAmt) * (pose.landPose ? 0 : 1);
-      const runBound = -Math.cos(walkCycle * 2) * (0.045 + sprintAmt * 0.09) * walkAmt;
-      const walkBob = -Math.abs(Math.sin(walkCycle)) * (0.055 + sprintAmt * 0.075) * walkAmt + runBound;
+      const runBound = (1 - Math.abs(Math.cos(walkCycle))) * (0.095 * sprintAmt) * walkAmt;
+      const walkBob = -Math.abs(Math.cos(walkCycle)) * (0.042 + sprintAmt * 0.018) * walkAmt + runBound;
       const idleBreath = enragedHuff * 0.026;
       const hipRollWalk = -Math.cos(walkCycle) * (0.085 + sprintAmt * 0.075) * walkAmt * (1 - punchStep * 0.75) * (gammaFrac > 0.05 ? 0.40 : 1);
       const sprintLean = sprintAmt * 0.40 * walkAmt;
@@ -310,14 +310,20 @@ window.Kaiju3D = window.Kaiju3D || {};
         const legSin = Math.sin(legPhase);
         const legCos = Math.cos(legPhase);
 
-        // Deep crouched gorilla/ape ready leg flex
+        // Deep crouched gorilla/ape ready leg flex -> powerful high-knee bounding sprint drive
         const idleThigh = side > 0 ? 0.28 : 0.14;
         const idleFlex = side > 0 ? 0.48 : 0.42;
-        const amp = 0.52 + sprintAmt * 0.44;
-        const walkThigh = (legSin * amp + 0.18 + 0.08 * Math.sin(2 * legPhase)) * walkAmt + idleThigh * (1 - walkAmt);
-        const swingFlex = Math.max(0, legCos) * (0.82 + sprintAmt * 0.44);
-        const stanceFlex = (0.36 + sprintAmt * 0.14) + squashAmt * 0.42;
-        const walkFlex = Math.max(0.18, (swingFlex + stanceFlex * (1 - Math.max(0, legCos))) * walkAmt + idleFlex * (1 - walkAmt) + squashAmt * 0.42);
+        const swingDrive = Math.max(0, legSin);
+        const rawWalkThigh = legSin * 0.52 + 0.18 + 0.08 * Math.sin(2 * legPhase);
+        const rawSprintThigh = legSin * 0.88 + swingDrive * 0.42 + 0.16 + 0.09 * Math.sin(2 * legPhase);
+        const walkThigh = (rawWalkThigh * (1 - sprintAmt) + rawSprintThigh * sprintAmt) * walkAmt + idleThigh * (1 - walkAmt);
+        const kneeLiftPhase = Math.max(0, legSin);
+        const heelKick = Math.max(0, legCos) * (0.82 + sprintAmt * 0.64);
+        const kneeTuck = kneeLiftPhase * (1.24 * sprintAmt);
+        const swingFlex = Math.max(heelKick, kneeTuck);
+        const swingBlend = Math.min(1, Math.max(Math.max(0, legCos), kneeLiftPhase * sprintAmt));
+        const stanceFlex = (0.36 + sprintAmt * 0.08 * Math.max(0, -legCos)) + squashAmt * 0.42;
+        const walkFlex = Math.max(0.18, (swingFlex + stanceFlex * (1 - swingBlend)) * walkAmt + idleFlex * (1 - walkAmt) + squashAmt * 0.42);
 
         let thighPitch = walkThigh;
         let kneeFlex = walkFlex;
@@ -449,9 +455,9 @@ window.Kaiju3D = window.Kaiju3D || {};
         // Natural enraged resting pose: arms hanging down by sides with elbows flexed & fists ready
         const idlePitch = 0.14 + enragedHuff * 0.07;
         const idleElbow = 0.64 + enragedHuff * 0.11;
-        const swingAmp = 0.74 + sprintAmt * 0.56;
-        const walkArmPitch = idlePitch * (1 - walkAmt) + (armSin * swingAmp + 0.20 + sprintAmt * 0.16) * walkAmt;
-        const walkElbow = idleElbow * (1 - walkAmt) + (0.38 + Math.max(0, armSin) * 0.52 + sprintAmt * 0.24) * walkAmt;
+        const swingAmp = 0.74 + sprintAmt * 0.70;
+        const walkArmPitch = idlePitch * (1 - walkAmt) + (armSin * swingAmp + 0.20 + sprintAmt * 0.26) * walkAmt;
+        const walkElbow = idleElbow * (1 - walkAmt) + (0.38 + Math.max(0, armSin) * (0.52 + sprintAmt * 0.42) + sprintAmt * 0.30) * walkAmt;
 
         let armPitch = walkArmPitch;
         let armSpread = side * (0.08 + enragedHuff * 0.022 + walkAmt * (0.06 + sprintAmt * 0.05));
