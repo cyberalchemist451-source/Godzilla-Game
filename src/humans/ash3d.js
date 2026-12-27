@@ -288,75 +288,117 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       const sprint = Math.min(1, Math.max(0, human.sprintIntensity || (speed > 8 ? 1 : 0)));
       const moveNorm = Math.min(1, speed / 7.5);
-      const pitch = human.visualPitch !== undefined ? human.visualPitch : (sprint * 0.14);
-      const roll = human.visualRoll || 0;
+      const airborne = (human.y - (human.groundY || 0)) > 0.18;
+      const walkCycle = human.walkPhase || 0;
+      const walkAmt = airborne ? 0 : Math.max(moveNorm, Math.min(1, human.walkIntensity || 0));
+      const sprintAmt = airborne ? 0 : sprint;
+
+      // Living chest/shoulder breathing cycle & athletic stride bob / weight shift / torso counter-twist
+      const breathPhase = 0.5 + 0.5 * Math.sin(time * 2.5);
+      const breathAmp = 1 - walkAmt * 0.55;
+      const breathLift = breathPhase * 0.025 * breathAmp;
+      const breathOut = breathPhase * 0.015 * breathAmp;
+      const walkBob = -Math.abs(Math.cos(walkCycle)) * (0.044 + sprintAmt * 0.026) * walkAmt;
+      const hipRoll = -Math.cos(walkCycle) * (0.075 + sprintAmt * 0.065) * walkAmt;
+      const torsoTwist = -Math.sin(walkCycle) * (0.12 + sprintAmt * 0.09) * walkAmt * (isChainsaw && slashT > 0 ? 0.35 : 1);
+      const headScanYaw = Math.sin(time * 0.85) * 0.036 * (1 - walkAmt) - torsoTwist * 0.72;
+
+      const basePitch = human.visualPitch !== undefined ? human.visualPitch : (sprintAmt * 0.18 * walkAmt);
+      const pitch = basePitch + breathPhase * 0.016 * breathAmp;
+      const roll = (human.visualRoll || 0) + hipRoll;
       const xform = Rig.makeXform(human, pitch, roll);
       const dirX = (lx, ly, lz) => Rig.localDir(human, pitch, roll, lx, ly, lz);
 
-      const walk = Math.sin(human.walkPhase || 0) * moveNorm;
-      const breath = Math.sin(time * 2.8) * 0.011;
-      const airborne = (human.y - (human.groundY || 0)) > 0.18;
-      const yawWalk = human.yaw + walk * 0.05;
+      // Torso local space (adds walk bob + counter-twist around vertical spine axis so upper body never looks stiff!)
+      const ct = Math.cos(torsoTwist);
+      const st = Math.sin(torsoTwist);
+      const tx = (lx, ly, lz) => xform(lx * ct + lz * st, ly + walkBob, -lx * st + lz * ct);
+      const torsoYaw = human.yaw + torsoTwist;
 
-      const pelvisP = xform(0, 0.93, 0);
-      const waistP = xform(0, 1.07 + breath * 0.3, 0.005);
-      const chestP = xform(0, 1.29 + breath, 0.015);
-      const upperChestP = xform(0, 1.41 + breath, 0.018);
-      const neckBotP = xform(0, 1.46 + breath, 0.01);
-      const headP = xform(0, 1.665 + breath, 0.032);
-      const shL = xform(-0.215, 1.405 + breath, 0.005);
-      const shR = xform(0.215, 1.405 + breath, 0.005);
+      const pelvisP = xform(0, 0.93 + walkBob * 0.85, 0);
+      const waistP = tx(0, 1.07 + breathLift * 0.35, 0.005);
+      const chestP = tx(0, 1.29 + breathLift, 0.015 + breathOut * 0.4);
+      const upperChestP = tx(0, 1.41 + breathLift * 1.08, 0.018 + breathOut * 0.3);
+      const neckBotP = tx(0, 1.46 + breathLift * 0.9, 0.01);
+      const headY = 1.668 + breathLift * 0.55;
+      const headP = tx(0, headY, 0.032);
+      const hx = (lx, ly, lz) => {
+        const hYaw = torsoTwist + headScanYaw;
+        const ch = Math.cos(hYaw);
+        const sh = Math.sin(hYaw);
+        return xform(lx * ch + lz * sh, ly + walkBob + breathLift * 0.55, -lx * sh + lz * ch);
+      };
+      const headYaw = human.yaw + torsoTwist + headScanYaw;
+      const shL = tx(-0.215, 1.405 + breathLift * 1.15, 0.005);
+      const shR = tx(0.215, 1.405 + breathLift * 1.15, 0.005);
 
       // 1. Sculpted Organic Pelvis, Waist & Athletic Chest in Blue Work Shirt (zero boxy seams!)
       Rig.drawHi(renderer, pelvisP, human.yaw, pitch, roll, 0.34, 0.22, 0.23, PANTS);
-      Rig.drawHi(renderer, xform(0, 1.005, 0.004), human.yaw, pitch, roll, 0.348, 0.068, 0.238, HARNESS);
-      Rig.drawHi(renderer, xform(0, 1.005, 0.118), human.yaw, pitch, roll, 0.072, 0.060, 0.032, BRASS);
-      Rig.drawHi(renderer, waistP, yawWalk, pitch, roll, 0.335, 0.25, 0.22, SHIRT_DARK);
-      Rig.drawHi(renderer, chestP, yawWalk, pitch, roll, 0.425, 0.34, 0.255, SHIRT);
-      Rig.drawHi(renderer, upperChestP, yawWalk, pitch, roll, 0.405, 0.22, 0.23, SHIRT);
+      Rig.drawHi(renderer, xform(0, 1.005 + walkBob * 0.8, 0.004), human.yaw, pitch, roll, 0.348, 0.068, 0.238, HARNESS);
+      Rig.drawHi(renderer, xform(0, 1.005 + walkBob * 0.8, 0.118), human.yaw, pitch, roll, 0.072, 0.060, 0.032, BRASS);
+      Rig.drawHi(renderer, waistP, torsoYaw, pitch, roll, 0.335, 0.25, 0.22, SHIRT_DARK);
+      Rig.drawHi(renderer, chestP, torsoYaw, pitch, roll, 0.425 + breathOut * 0.5, 0.34, 0.255 + breathOut * 0.8, SHIRT);
+      Rig.drawHi(renderer, upperChestP, torsoYaw, pitch, roll, 0.405, 0.22, 0.23 + breathOut * 0.5, SHIRT);
       // Sculpted pectoral & upper back lat fullness + open unbuttoned shirt collar & skin V
-      Rig.drawHi(renderer, xform(-0.095, 1.325 + breath, 0.068), yawWalk, pitch + 0.08, roll, 0.19, 0.17, 0.16, SHIRT_TORN);
-      Rig.drawHi(renderer, xform(0.095, 1.325 + breath, 0.068), yawWalk, pitch + 0.08, roll, 0.19, 0.17, 0.16, SHIRT_TORN);
-      Rig.drawHi(renderer, xform(0, 1.425 + breath, 0.088), yawWalk, pitch - 0.12, roll, 0.12, 0.14, 0.10, SKIN);
-      Rig.drawCapSeg(renderer, xform(-0.055, 1.47 + breath, 0.075), xform(0, 1.33 + breath, 0.125), 0.044, 0.040, SHIRT_DARK, 1, 0, 1.18);
-      Rig.drawCapSeg(renderer, xform(0.055, 1.47 + breath, 0.075), xform(0, 1.33 + breath, 0.125), 0.044, 0.040, SHIRT_DARK, 1, 0, 1.18);
+      Rig.drawHi(renderer, tx(-0.095, 1.325 + breathLift * 1.05, 0.068 + breathOut * 0.7), torsoYaw, pitch + 0.08, roll, 0.19, 0.17, 0.16, SHIRT_TORN);
+      Rig.drawHi(renderer, tx(0.095, 1.325 + breathLift * 1.05, 0.068 + breathOut * 0.7), torsoYaw, pitch + 0.08, roll, 0.19, 0.17, 0.16, SHIRT_TORN);
+      Rig.drawHi(renderer, tx(0, 1.425 + breathLift, 0.088), torsoYaw, pitch - 0.12, roll, 0.12, 0.14, 0.10, SKIN);
+      Rig.drawCapSeg(renderer, tx(-0.055, 1.47 + breathLift, 0.075), tx(0, 1.33 + breathLift, 0.125 + breathOut * 0.5), 0.044, 0.040, SHIRT_DARK, 1, 0, 1.18);
+      Rig.drawCapSeg(renderer, tx(0.055, 1.47 + breathLift, 0.075), tx(0, 1.33 + breathLift, 0.125 + breathOut * 0.5), 0.044, 0.040, SHIRT_DARK, 1, 0, 1.18);
       // Wraparound leather harness strap hugging both front & back organically
-      Rig.drawCapSeg(renderer, xform(-0.12, 1.44 + breath, 0.095), xform(0.14, 1.05, 0.108), 0.048, 0.036, HARNESS, 1, 0, 1.18);
-      Rig.drawCapSeg(renderer, xform(-0.12, 1.44 + breath, -0.095), xform(0.14, 1.05, -0.105), 0.048, 0.036, HARNESS, 1, 0, 1.18);
+      Rig.drawCapSeg(renderer, tx(-0.12, 1.44 + breathLift, 0.095 + breathOut * 0.5), tx(0.14, 1.05, 0.108), 0.048, 0.036, HARNESS, 1, 0, 1.18);
+      Rig.drawCapSeg(renderer, tx(-0.12, 1.44 + breathLift, -0.095), tx(0.14, 1.05, -0.105), 0.048, 0.036, HARNESS, 1, 0, 1.18);
 
       // Shoulders + trapezius muscle slopes joining neck & arms seamlessly
-      Rig.drawHi(renderer, shL, human.yaw, pitch, roll, 0.175, 0.175, 0.175, SHIRT_TORN);
-      Rig.drawHi(renderer, shR, human.yaw, pitch, roll, 0.175, 0.175, 0.175, SHIRT_TORN);
+      Rig.drawHi(renderer, shL, torsoYaw, pitch, roll, 0.175, 0.175, 0.175, SHIRT_TORN);
+      Rig.drawHi(renderer, shR, torsoYaw, pitch, roll, 0.175, 0.175, 0.175, SHIRT_TORN);
       Rig.drawCapSeg(renderer, neckBotP, shL, 0.108, 0.096, SHIRT, 1, 0, 1.24);
       Rig.drawCapSeg(renderer, neckBotP, shR, 0.108, 0.096, SHIRT, 1, 0, 1.24);
 
       // 2. Seamless Neck & Sculpted Bruce Campbell Face, Defined Jaw/Chin & Coiffed Hair
       Rig.drawCapSeg(renderer, neckBotP, headP, 0.112, 0.112, SKIN, 1, 0, 1.26);
-      Rig.drawHi(renderer, headP, human.yaw, pitch + 0.03, roll, 0.215, 0.245, 0.228, SKIN);
+      Rig.drawHi(renderer, headP, headYaw, pitch + 0.03, roll, 0.215, 0.245, 0.228, SKIN);
       // Rounded hero cheekbone jaw + prominent cleft chin integrated smoothly onto lower face
-      Rig.drawHi(renderer, xform(0, 1.595 + breath, 0.052), human.yaw, pitch + 0.05, roll, 0.176, 0.128, 0.168, SKIN_LIT);
-      Rig.drawHi(renderer, xform(0, 1.568 + breath, 0.092), human.yaw, pitch + 0.05, roll, 0.112, 0.078, 0.102, SKIN_LIT);
+      Rig.drawHi(renderer, hx(0, 1.595, 0.052), headYaw, pitch + 0.05, roll, 0.176, 0.128, 0.168, SKIN_LIT);
+      Rig.drawHi(renderer, hx(0, 1.568, 0.092), headYaw, pitch + 0.05, roll, 0.112, 0.078, 0.102, SKIN_LIT);
       // Nose bridge + sculpted brow + determined eyes & grime cut
-      Rig.drawHi(renderer, xform(0, 1.662 + breath, 0.125), human.yaw, pitch, roll, 0.034, 0.048, 0.048, SKIN_LIT);
-      Rig.drawHi(renderer, xform(0, 1.712 + breath, 0.110), human.yaw, pitch, roll, 0.158, 0.036, 0.056, SKIN_BRUISE);
-      Rig.drawSph(renderer, xform(-0.045, 1.685 + breath, 0.124), human.yaw, pitch, roll, 0.028, 0.022, 0.022, [0.95, 0.95, 0.95]);
-      Rig.drawSph(renderer, xform(0.045, 1.685 + breath, 0.124), human.yaw, pitch, roll, 0.028, 0.022, 0.022, [0.95, 0.95, 0.95]);
-      Rig.drawSph(renderer, xform(-0.045, 1.685 + breath, 0.132), human.yaw, pitch, roll, 0.015, 0.015, 0.015, HAIR);
-      Rig.drawSph(renderer, xform(0.045, 1.685 + breath, 0.132), human.yaw, pitch, roll, 0.015, 0.015, 0.015, HAIR);
-      Rig.drawHi(renderer, xform(-0.068, 1.636 + breath, 0.108), human.yaw, pitch, roll + 0.2, 0.042, 0.016, 0.022, BLOOD);
-      Rig.drawHi(renderer, xform(0.008, 1.612 + breath, 0.126), human.yaw, pitch, roll - 0.06, 0.058, 0.016, 0.022, [0.42, 0.20, 0.18]);
+      Rig.drawHi(renderer, hx(0, 1.662, 0.125), headYaw, pitch, roll, 0.034, 0.048, 0.048, SKIN_LIT);
+      Rig.drawHi(renderer, hx(0, 1.712, 0.110), headYaw, pitch, roll, 0.158, 0.036, 0.056, SKIN_BRUISE);
+      Rig.drawSph(renderer, hx(-0.045, 1.685, 0.124), headYaw, pitch, roll, 0.028, 0.022, 0.022, [0.95, 0.95, 0.95]);
+      Rig.drawSph(renderer, hx(0.045, 1.685, 0.124), headYaw, pitch, roll, 0.028, 0.022, 0.022, [0.95, 0.95, 0.95]);
+      Rig.drawSph(renderer, hx(-0.045, 1.685, 0.132), headYaw, pitch, roll, 0.015, 0.015, 0.015, HAIR);
+      Rig.drawSph(renderer, hx(0.045, 1.685, 0.132), headYaw, pitch, roll, 0.015, 0.015, 0.015, HAIR);
+      Rig.drawHi(renderer, hx(-0.068, 1.636, 0.108), headYaw, pitch, roll + 0.2, 0.042, 0.016, 0.022, BLOOD);
+      Rig.drawHi(renderer, hx(0.008, 1.612, 0.126), headYaw, pitch, roll - 0.06, 0.058, 0.016, 0.022, [0.42, 0.20, 0.18]);
       // Organic sculpted hair cap, crown wave & temple sideburns tucked cleanly onto head contour
-      Rig.drawHi(renderer, xform(0, 1.748 + breath, 0.012), human.yaw, pitch - 0.08, roll, 0.228, 0.138, 0.236, HAIR);
-      Rig.drawHi(renderer, xform(0, 1.785 + breath, 0.068), human.yaw, pitch - 0.18, roll, 0.175, 0.078, 0.135, HAIR_LIT);
-      Rig.drawCapSeg(renderer, xform(-0.088, 1.74 + breath, 0.02), xform(-0.084, 1.635 + breath, 0.032), 0.044, 0.062, HAIR, 1, 0, 1.24);
-      Rig.drawCapSeg(renderer, xform(0.088, 1.74 + breath, 0.02), xform(0.084, 1.635 + breath, 0.032), 0.044, 0.062, HAIR, 1, 0, 1.24);
+      Rig.drawHi(renderer, hx(0, 1.748, 0.012), headYaw, pitch - 0.08, roll, 0.228, 0.138, 0.236, HAIR);
+      Rig.drawHi(renderer, hx(0, 1.785, 0.068), headYaw, pitch - 0.18, roll, 0.175, 0.078, 0.135, HAIR_LIT);
+      Rig.drawCapSeg(renderer, hx(-0.088, 1.74, 0.02), hx(-0.084, 1.635, 0.032), 0.044, 0.062, HAIR, 1, 0, 1.24);
+      Rig.drawCapSeg(renderer, hx(0.088, 1.74, 0.02), hx(0.084, 1.635, 0.032), 0.044, 0.062, HAIR, 1, 0, 1.24);
+      void headY;
 
-      // 3. Organic Muscular Trousers, Knee & Ankle Ball Bridges + Work Boots (transformed properly in body frame!)
+      // 3. Pronounced Athletic Knee-Lift Gait & Relaxed Stance Trousers + Knee/Ankle Ball Bridges + Boots
       for (let side = -1; side <= 1; side += 2) {
-        const sTag = side === -1 ? walk : -walk;
-        const legSwing = airborne ? (side < 0 ? 0.42 : -0.25) : sTag * (0.48 + sprint * 0.28);
-        const kneeBend = airborne ? (side < 0 ? 0.72 : 0.36) : Math.max(0.08, -sTag * 0.45 + Math.abs(moveNorm) * 0.32);
-        const hipL = { x: side * 0.105, y: 0.90, z: 0 };
+        const legPhase = walkCycle + (side > 0 ? 0 : Math.PI);
+        const legSin = Math.sin(legPhase);
+        const legCos = Math.cos(legPhase);
+        const kneeLiftPhase = Math.max(0, legSin);
+        const idleThigh = side > 0 ? 0.11 : -0.09;
+        const idleFlex = side > 0 ? 0.18 : 0.14;
+        const rawWalkThigh = legSin * 0.56 + kneeLiftPhase * 0.36 + 0.06 * Math.sin(2 * legPhase);
+        const rawSprintThigh = legSin * 0.78 + kneeLiftPhase * 0.54 + 0.08 * Math.sin(2 * legPhase);
+        const walkThigh = (rawWalkThigh * (1 - sprintAmt) + rawSprintThigh * sprintAmt) * walkAmt + idleThigh * (1 - walkAmt);
+
+        const heelKick = Math.max(0, legCos) * (0.86 + sprintAmt * 0.58);
+        const kneeTuck = kneeLiftPhase * (0.94 + sprintAmt * 0.52);
+        const swingFlex = Math.max(heelKick, kneeTuck);
+        const swingBlend = Math.min(1, Math.max(Math.max(0, legCos), kneeLiftPhase));
+        const stanceFlex = 0.16 + sprintAmt * 0.08 * Math.max(0, -legCos);
+        const walkFlex = Math.max(0.10, (swingFlex + stanceFlex * (1 - swingBlend)) * walkAmt + idleFlex * (1 - walkAmt));
+
+        const legSwing = airborne ? (side < 0 ? 0.52 : -0.22) : walkThigh;
+        const kneeBend = airborne ? (side < 0 ? 0.88 : 0.42) : walkFlex;
+        const hipL = { x: side * 0.106, y: 0.90 + walkBob * 0.85, z: 0 };
         const kneeL = {
           x: hipL.x,
           y: hipL.y - Math.cos(legSwing) * 0.42,
@@ -382,33 +424,34 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // 4. Arms, Rolled Sleeves + Active Weapon / Necronomicon / Flush Back-Holstered Inactive Weapon
-      const fw = dirX(0, 0, 1);
+      const walkSwingSin = Math.sin(walkCycle);
+      const fw = Rig.localDir(human, pitch, roll, -st, 0, ct);
       const up = dirX(0, 1, 0);
-      const rt = dirX(1, 0, 0);
+      const rt = Rig.localDir(human, pitch, roll, ct, 0, st);
 
       if (necroAmt > 0.08) {
-        const elL = xform(-0.26, 1.22, 0.12);
-        const elR = xform(0.26, 1.22, 0.12);
-        const handL = xform(-0.14, 1.32 + necroAmt * 0.06, 0.34);
-        const handR = xform(0.14, 1.32 + necroAmt * 0.06, 0.34);
+        const elL = tx(-0.26, 1.22 + breathLift * 0.5, 0.12);
+        const elR = tx(0.26, 1.22 + breathLift * 0.5, 0.12);
+        const handL = tx(-0.14, 1.32 + necroAmt * 0.06 + breathLift * 0.4, 0.34);
+        const handR = tx(0.14, 1.32 + necroAmt * 0.06 + breathLift * 0.4, 0.34);
         Rig.drawCapSeg(renderer, shL, elL, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
-        Rig.drawSph(renderer, elL, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN);
+        Rig.drawSph(renderer, elL, torsoYaw, 0, 0, 0.108, 0.108, 0.108, SKIN);
         Rig.drawCapSeg(renderer, elL, handL, 0.094, 0.092, SKIN, 1, 0, 1.24);
         Rig.drawCapSeg(renderer, shR, elR, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
-        Rig.drawSph(renderer, elR, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN_BRUISE);
+        Rig.drawSph(renderer, elR, torsoYaw, 0, 0, 0.108, 0.108, 0.108, SKIN_BRUISE);
         Rig.drawCapSeg(renderer, elR, handR, 0.094, 0.092, SKIN_BRUISE, 1, 0, 1.24);
-        Rig.drawHi(renderer, handL, human.yaw, 0, 0, 0.086, 0.078, 0.094, SKIN);
-        Rig.drawHi(renderer, handR, human.yaw, 0, 0, 0.092, 0.084, 0.098, STEEL);
-        const bookPos = xform(0, 1.35 + necroAmt * 0.08, 0.42);
-        drawNecronomiconProp(renderer, bookPos, human.yaw, -0.45, (time * 3.8) % 1);
+        Rig.drawHi(renderer, handL, torsoYaw, 0, 0, 0.086, 0.078, 0.094, SKIN);
+        Rig.drawHi(renderer, handR, torsoYaw, 0, 0, 0.092, 0.084, 0.098, STEEL);
+        const bookPos = tx(0, 1.35 + necroAmt * 0.08, 0.42);
+        drawNecronomiconProp(renderer, bookPos, torsoYaw, -0.45, (time * 3.8) % 1);
       } else if (isChainsaw) {
         const slashSweep = slashT > 0 ? Math.sin(slashT * Math.PI) * 1.45 * slashSide : 0;
         const rPitch = (slashT > 0 ? 1.15 : (isAiming ? 1.20 : 0.72)) + swapAmt * 0.8 + cockAmt * 0.65;
-        const rSpread = slashSweep - walk * 0.18;
-        const rElbow = xform(0.255 + Math.sin(rSpread) * 0.12, 1.21 + cockAmt * 0.16, 0.12 + Math.sin(rPitch) * 0.11);
-        const rWrist = xform(0.215 + Math.sin(slashSweep) * 0.34, 1.16 + (slashT > 0 ? 0.18 : 0) + cockAmt * 0.24, 0.38 + Math.cos(slashSweep) * 0.18);
+        const rSpread = slashSweep - walkSwingSin * 0.18 * walkAmt;
+        const rElbow = tx(0.255 + Math.sin(rSpread) * 0.12, 1.20 + breathLift * 0.6 + cockAmt * 0.16, 0.10 + Math.sin(rPitch) * 0.11);
+        const rWrist = tx(0.22 + Math.sin(slashSweep) * 0.34, 1.14 + breathLift * 0.4 + (slashT > 0 ? 0.18 : 0) + cockAmt * 0.24, 0.36 + Math.cos(slashSweep) * 0.18);
         Rig.drawCapSeg(renderer, shR, rElbow, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
-        Rig.drawSph(renderer, rElbow, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN_BRUISE);
+        Rig.drawSph(renderer, rElbow, torsoYaw, 0, 0, 0.108, 0.108, 0.108, SKIN_BRUISE);
         Rig.drawCapSeg(renderer, rElbow, rWrist, 0.094, 0.092, SKIN_BRUISE, 1, 0, 1.24);
         const sawRawDir = {
           x: rWrist.x - rElbow.x,
@@ -419,59 +462,76 @@ window.Kaiju3D = window.Kaiju3D || {};
         const sawDir = { x: sawRawDir.x / sLen, y: sawRawDir.y / sLen, z: sawRawDir.z / sLen };
         drawChainsawProp(renderer, rWrist, sawDir, up, { x: sawDir.y * up.z - sawDir.z * up.y, y: sawDir.z * up.x - sawDir.x * up.z, z: sawDir.x * up.y - sawDir.y * up.x }, sawBuzzing ? 1 : 0.22, false, time);
 
-        const lPitch = (slashT > 0 ? 0.5 : -walk * 0.35);
-        const lEl = xform(-0.245, 1.19 - Math.abs(walk) * 0.04, -walk * 0.10);
+        // Counter-swinging left arm with athletic elbow bend on stride + subtle breath float on idle
+        const armSinL = Math.sin(walkCycle + Math.PI);
+        const armSwingL = (armSinL * (0.44 + sprintAmt * 0.42)) * walkAmt;
+        const armElLiftL = (Math.max(0, armSinL) * 0.28 + sprintAmt * 0.26) * walkAmt;
+        const lEl = tx(-0.255, 1.18 + breathLift * 0.5 + armElLiftL * 0.12, -armSwingL * 0.26);
         const lWrist = cockAmt > 0.1
-          ? xform(0.06, 1.30, 0.36 - Math.sin(time * 26) * 0.08)
-          : xform(-0.265, 0.99 + lPitch * 0.15, 0.08 - walk * 0.22);
+          ? tx(0.06, 1.28, 0.36 - Math.sin(time * 26) * 0.08)
+          : tx(-0.265, 0.98 + breathLift * 0.35 + armElLiftL * 0.38, 0.10 + armSwingL * 0.44);
         Rig.drawCapSeg(renderer, shL, lEl, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
-        Rig.drawSph(renderer, lEl, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN);
+        Rig.drawSph(renderer, lEl, torsoYaw, 0, 0, 0.108, 0.108, 0.108, SKIN);
         Rig.drawCapSeg(renderer, lEl, lWrist, 0.094, 0.092, SKIN, 1, 0, 1.24);
-        Rig.drawHi(renderer, lWrist, human.yaw, 0, 0, 0.084, 0.076, 0.092, SKIN);
+        Rig.drawHi(renderer, lWrist, torsoYaw, 0, 0, 0.084, 0.076, 0.092, SKIN);
 
         // Inactive SHOTGUN snugly strapped flush diagonally on back (barrel aimed DOWN in leather holster)
-        const holsterCenter = xform(-0.02, 1.28, -0.132);
-        Rig.drawHi(renderer, holsterCenter, human.yaw, pitch, roll + 0.55, 0.096, 0.40, 0.074, HARNESS);
-        const gunBackDir = dirX(0.46, -0.88, -0.06);
-        const gunBackSide = dirX(0.88, 0.46, 0);
-        const gunBackUp = dirX(0, 0.06, -0.99);
-        drawShotgunProp(renderer, xform(-0.11, 1.44, -0.145), gunBackDir, gunBackUp, gunBackSide, 0);
+        const holsterCenter = tx(-0.02, 1.28 + breathLift * 0.8, -0.132);
+        Rig.drawHi(renderer, holsterCenter, torsoYaw, pitch, roll + 0.55, 0.096, 0.40, 0.074, HARNESS);
+        const gunBackDir = dirX(0.46 * ct - 0.06 * st, -0.88, -0.46 * st - 0.06 * ct);
+        const gunBackSide = dirX(0.88 * ct, 0.46, -0.88 * st);
+        const gunBackUp = dirX(-0.99 * st, 0.06, -0.99 * ct);
+        drawShotgunProp(renderer, tx(-0.11, 1.44 + breathLift * 0.8, -0.145), gunBackDir, gunBackUp, gunBackSide, 0);
       } else {
-        // SHOTGUN WIELDED: Left flesh hand pumps/cradles barrel; Right METAL HAND grips stock seamlessly
+        // SHOTGUN IN RIGHT-HIP HIPFIRE POSITION: leaves chest & harness exposed; left arm counter-swings cleanly!
         const recoil = human.beamRecoil ? Math.min(1, human.beamRecoil) : 0;
         const aimRaise = isAiming || recoil > 0.05 ? 1 : 0;
-        const lEl = xform(-0.22, 1.20, 0.14);
-        const rEl = xform(0.23, 1.19 + cockAmt * 0.12, 0.07 - recoil * 0.06);
-        const handR = xform(0.11, 1.27 - recoil * 0.03 + swapAmt * 0.14, 0.24 - recoil * 0.08);
-        const handL = xform(0.02, 1.31 + aimRaise * 0.06 - recoil * 0.02, 0.48 - recoil * 0.08);
+        const armSinL = Math.sin(walkCycle + Math.PI);
+        const armSwingL = (armSinL * (0.42 + sprintAmt * 0.40)) * walkAmt;
+        const armElLiftL = (Math.max(0, armSinL) * 0.24 + sprintAmt * 0.24) * walkAmt;
+
+        // Right arm holds sawed-off shotgun right alongside the right hip (y ~ 1.03..1.06, z ~ 0.16), riding naturally with walk/breath!
+        const rGunBob = walkSwingSin * 0.04 * walkAmt;
+        const rEl = tx(0.255, 1.15 + breathLift * 0.6 + cockAmt * 0.10, -0.05 - recoil * 0.06 - rGunBob * 0.4);
+        const handR = tx(0.215, 1.045 + breathLift * 0.35 - recoil * 0.03 + swapAmt * 0.12 + cockAmt * 0.08, 0.165 - recoil * 0.09 + rGunBob * 0.5);
+
+        // Left arm swings naturally beside left hip when idle/running, or flicks slightly toward cock/aim without blocking chest
+        const lEl = cockAmt > 0.1
+          ? tx(-0.18, 1.12, 0.16)
+          : tx(-0.255, 1.18 + breathLift * 0.55 + armElLiftL * 0.12, -armSwingL * 0.24);
+        const handL = cockAmt > 0.1
+          ? tx(0.14, 1.08, 0.42)
+          : tx(-0.265, 0.98 + breathLift * 0.35 + armElLiftL * 0.36, 0.11 + armSwingL * 0.42);
 
         Rig.drawCapSeg(renderer, shL, lEl, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
-        Rig.drawSph(renderer, lEl, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN);
+        Rig.drawSph(renderer, lEl, torsoYaw, 0, 0, 0.108, 0.108, 0.108, SKIN);
         Rig.drawCapSeg(renderer, lEl, handL, 0.094, 0.092, SKIN, 1, 0, 1.24);
         Rig.drawCapSeg(renderer, shR, rEl, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
-        Rig.drawSph(renderer, rEl, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN_BRUISE);
+        Rig.drawSph(renderer, rEl, torsoYaw, 0, 0, 0.108, 0.108, 0.108, SKIN_BRUISE);
         Rig.drawCapSeg(renderer, rEl, handR, 0.094, 0.092, SKIN_BRUISE, 1, 0, 1.24);
 
-        // Articulated Army of Darkness silver steel prosthetic right hand + cuff
-        Rig.drawCyl(renderer, xform(0.125, 1.26 - recoil * 0.03 + swapAmt * 0.14, 0.205 - recoil * 0.08), human.yaw, pitch + Math.PI * 0.46, roll, 0.094, 0.065, 0.094, STEEL_DARK);
-        Rig.drawHi(renderer, handR, human.yaw, pitch, roll, 0.092, 0.086, 0.102, STEEL);
-        Rig.drawBox(renderer, { x: handR.x + fw.x * 0.04, y: handR.y + 0.02, z: handR.z + fw.z * 0.04 }, human.yaw, pitch, roll, 0.076, 0.026, 0.048, STEEL_DARK);
-        Rig.drawHi(renderer, handL, human.yaw, 0, 0, 0.084, 0.076, 0.092, SKIN);
+        // Articulated Army of Darkness silver steel prosthetic right hand + cuff gripping hip-slung Boomstick
+        Rig.drawCyl(renderer, tx(0.222, 1.055 + breathLift * 0.35 - recoil * 0.03 + swapAmt * 0.12, 0.132 - recoil * 0.09), torsoYaw, pitch + Math.PI * 0.46, roll, 0.094, 0.065, 0.094, STEEL_DARK);
+        Rig.drawHi(renderer, handR, torsoYaw, pitch, roll, 0.092, 0.086, 0.102, STEEL);
+        Rig.drawBox(renderer, { x: handR.x + fw.x * 0.04, y: handR.y + 0.02, z: handR.z + fw.z * 0.04 }, torsoYaw, pitch, roll, 0.076, 0.026, 0.048, STEEL_DARK);
+        Rig.drawHi(renderer, handL, torsoYaw, 0, 0, 0.084, 0.076, 0.092, SKIN);
 
-        const gunRaw = {
-          x: (handL.x - handR.x) + fw.x * 0.14,
-          y: (handL.y - handR.y) + cockAmt * 0.22 + recoil * 0.09,
-          z: (handL.z - handR.z) + fw.z * 0.14
+        // Barrels project cleanly forward at right hip height (+ slight cock/recoil pitch lift)
+        const pitchUp = 0.04 + cockAmt * 0.32 + recoil * 0.14 + aimRaise * 0.04;
+        const rawDir = {
+          x: fw.x - rt.x * 0.03,
+          y: fw.y + pitchUp,
+          z: fw.z - rt.z * 0.03
         };
-        const gLen = Math.hypot(gunRaw.x, gunRaw.y, gunRaw.z) || 1;
-        const gunDir = { x: gunRaw.x / gLen, y: gunRaw.y / gLen, z: gunRaw.z / gLen };
+        const gLen = Math.hypot(rawDir.x, rawDir.y, rawDir.z) || 1;
+        const gunDir = { x: rawDir.x / gLen, y: rawDir.y / gLen, z: rawDir.z / gLen };
         drawShotgunProp(renderer, handR, gunDir, up, rt, cockAmt);
 
         // Inactive CHAINSAW strapped flush across back (blade pointing DOWN inside blade cover)
-        const sawBackPos = xform(0.105, 1.42, -0.148);
-        const sawBackDir = dirX(-0.48, -0.87, -0.05);
-        const sawBackSide = dirX(-0.87, 0.48, 0);
-        const sawBackUp = dirX(0, 0.05, -0.99);
+        const sawBackPos = tx(0.105, 1.42 + breathLift * 0.8, -0.148);
+        const sawBackDir = dirX(-0.48 * ct - 0.05 * st, -0.87, 0.48 * st - 0.05 * ct);
+        const sawBackSide = dirX(-0.87 * ct, 0.48, 0.87 * st);
+        const sawBackUp = dirX(-0.99 * st, 0.05, -0.99 * ct);
         drawChainsawProp(renderer, sawBackPos, sawBackDir, sawBackUp, sawBackSide, 0, true, time);
       }
     }
