@@ -166,7 +166,24 @@ window.Kaiju3D = window.Kaiju3D || {};
       const lateralSway = -stride * 4.2 * S;
       const walkRoll = stride * 0.048 + kaiju.roll;
       const walkPitch = 0.02 * walkInt + sprintInt * 0.14 - flyBlend * 0.06;
-      const bodyYaw = kaiju.yaw - stride * 0.06;
+      let clawProg = 0;
+      let swatTorsoYaw = 0;
+      if (kaiju.clawTimer > 0) {
+        clawProg = Math.max(0, Math.min(1, 1 - kaiju.clawTimer / (kaiju.clawDuration || 0.44)));
+        const activeSide = kaiju.clawSide || 1;
+        if (clawProg < 0.34) {
+          const k = Math.sin((clawProg / 0.34) * Math.PI * 0.5);
+          swatTorsoYaw = activeSide * 0.14 * k;
+        } else if (clawProg < 0.66) {
+          const k = Math.sin(((clawProg - 0.34) / 0.32) * Math.PI * 0.5);
+          swatTorsoYaw = activeSide * (0.14 - 0.34 * k);
+        } else {
+          const k = (clawProg - 0.66) / 0.34;
+          const ease = k * k * (3 - 2 * k);
+          swatTorsoYaw = activeSide * -0.20 * (1 - ease);
+        }
+      }
+      const bodyYaw = kaiju.yaw - stride * 0.06 + swatTorsoYaw;
 
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
       const rightX = cosY, rightZ = -sinY;
@@ -310,29 +327,82 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
-      // 6. Muscular clawed arms rooted firmly inside pectoral chest
+      // 6. Rigid-bone articulated clawed arms (sweeping shoulder-to-elbow clawing swat across body)
+      const upperLen = 9.2 * S;
+      const foreLen = 10.6 * S;
+      const dirVec = (dYaw, elev) => {
+        const ce = Math.cos(elev);
+        return {
+          x: Math.sin(dYaw) * ce,
+          y: Math.sin(elev),
+          z: Math.cos(dYaw) * ce
+        };
+      };
       for (const side of [-1, 1]) {
-        let armExt = -side * stride * 0.22 * walkInt;
+        const swing = -side * stride * 0.18 * walkInt;
+        let upYaw = bodyYaw + side * 0.36;
+        let upElev = -0.68 + swing * 0.35 + roarAmt * 0.24;
+        let foYaw = bodyYaw + side * 0.16;
+        let foElev = 0.06 + swing * 0.28 + roarAmt * 0.20;
+        let clawSpread = 0.14;
+
         if (kaiju.clawTimer > 0 && kaiju.clawSide === side) {
-          const p = Math.max(0, Math.min(1, 1 - kaiju.clawTimer / (kaiju.clawDuration || 0.44)));
-          armExt = p < 0.35 ? -0.75 * (p / 0.35) : 1.55 * Math.sin(((p - 0.35) / 0.65) * Math.PI);
+          if (clawProg < 0.34) {
+            const k = Math.sin((clawProg / 0.34) * Math.PI * 0.5);
+            upYaw = bodyYaw + side * (0.36 + 0.52 * k);
+            upElev = -0.68 + 0.94 * k;
+            foYaw = bodyYaw + side * (0.16 + 0.44 * k);
+            foElev = 0.06 + 0.38 * k;
+            clawSpread = 0.14 + 0.06 * k;
+          } else if (clawProg < 0.66) {
+            const k = Math.sin(((clawProg - 0.34) / 0.32) * Math.PI * 0.5);
+            upYaw = bodyYaw + side * (0.88 - 1.38 * k);
+            upElev = 0.26 - 0.72 * k;
+            foYaw = bodyYaw + side * (0.60 - 1.24 * k);
+            foElev = 0.44 - 0.66 * k;
+            clawSpread = 0.20;
+          } else {
+            const t = (clawProg - 0.66) / 0.34;
+            const k = t * t * (3 - 2 * t);
+            upYaw = bodyYaw + side * (-0.50 + 0.86 * k);
+            upElev = -0.46 - 0.22 * k;
+            foYaw = bodyYaw + side * (-0.64 + 0.80 * k);
+            foElev = -0.22 + 0.28 * k;
+            clawSpread = 0.20 - 0.06 * k;
+          }
+        } else if (kaiju.clawTimer > 0 && kaiju.clawSide !== side) {
+          const brace = Math.sin(clawProg * Math.PI);
+          upYaw += side * 0.18 * brace;
+          upElev -= 0.14 * brace;
         }
+
+        const uDir = dirVec(upYaw, upElev);
+        const fDir = dirVec(foYaw, foElev);
         const sx = bodyX + uOffX + rightX * (side * 11.2 * S) + sinY * (4.0 * S);
         const sy = baseY + 37.5 * SY;
         const sz = bodyZ + uOffZ + rightZ * (side * 11.2 * S) + cosY * (4.0 * S);
-        renderer.pushSphere(sx, sy, sz, 8.8 * S, 8.8 * SY, 9.2 * S, 0.12, 0.19, 0.28, 1, SKIN, bodyYaw);
-        const ex = sx + rightX * (side * 3.8 * S) + sinY * ((4.8 + armExt * 5.2) * S);
-        const ey = sy - 5.2 * SY;
-        const ez = sz + rightZ * (side * 3.8 * S) + cosY * ((4.8 + armExt * 5.2) * S);
+        renderer.pushHiSphere(sx, sy, sz, 9.0 * S, 9.0 * SY, 9.4 * S, 0.12, 0.19, 0.28, 1, SKIN, bodyYaw);
+
+        const ex = sx + uDir.x * upperLen;
+        const ey = sy + uDir.y * upperLen * V * 0.78;
+        const ez = sz + uDir.z * upperLen;
         Wings.drawBone(renderer, sx, sy, sz, ex, ey, ez, 3.8 * S, 0.12, 0.19, 0.28, SKIN);
-        const hx = ex + sinY * ((8.2 + armExt * 9.5) * S);
-        const hy = ey + 0.5 * SY;
-        const hz = ez + cosY * ((8.2 + armExt * 9.5) * S);
+        renderer.pushSphere(ex, ey, ez, 7.6 * S, 7.4 * SY, 7.6 * S, 0.12, 0.19, 0.28, 1, SKIN, foYaw);
+
+        const hx = ex + fDir.x * foreLen;
+        const hy = ey + fDir.y * foreLen * V * 0.78;
+        const hz = ez + fDir.z * foreLen;
         Wings.drawBone(renderer, ex, ey, ez, hx, hy, hz, 3.4 * S, 0.12, 0.19, 0.28, SKIN);
-        renderer.pushSphere(hx, hy, hz, 5.4 * S, 5.0 * SY, 5.8 * S, 0.12, 0.19, 0.28, 1, SKIN, bodyYaw);
+        renderer.pushSphere(hx, hy, hz, 5.4 * S, 5.0 * SY, 5.8 * S, 0.12, 0.19, 0.28, 1, SKIN, foYaw);
         for (let c = -1; c <= 1; c++) {
-          renderer.pushClaw(hx + rightX * (c * 1.6 * S) + sinY * (2.5 * S), hy, hz + rightZ * (c * 1.6 * S) + cosY * (2.5 * S),
-            bodyYaw + c * 0.14, 1.48, 0, 1.2 * S, 4.2 * S, 1.2 * S, 0.88, 0.92, 0.96, 1, 0);
+          const cYaw = foYaw + c * clawSpread;
+          renderer.pushClaw(
+            hx + Math.sin(cYaw) * (2.2 * S) + Math.cos(foYaw) * (c * 1.4 * S),
+            hy,
+            hz + Math.cos(cYaw) * (2.2 * S) - Math.sin(foYaw) * (c * 1.4 * S),
+            cYaw, 1.48 - foElev * 0.55, 0,
+            1.2 * S, 4.4 * S, 1.2 * S, 0.88, 0.92, 0.96, 1, 0
+          );
         }
       }
 
