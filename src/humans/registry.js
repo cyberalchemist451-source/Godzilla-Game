@@ -84,6 +84,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.palmBeam = null;
       this.slamState = null;
       this.slamImpact = false;
+      this.slamTarget = null;
       this.landPoseTimer = 0;
       this.isFlying = false;
       this.landing = false;
@@ -514,6 +515,87 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.clawKind = 'slam';
         this.clawTimer = 0.2;
         this.clawDuration = 0.2;
+        if (ability.cursorJump && !this.isFlying) {
+          const minR = ability.minJumpRange ?? 3.5;
+          const maxR = ability.maxJumpRange ?? 64;
+          const aim = world && world.aim;
+          let dirX = Math.sin(this.yaw);
+          let dirZ = Math.cos(this.yaw);
+          let horizDist = minR * 2;
+          let targetY = this.groundY ?? 0;
+          if (aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)) {
+            const dx = aim.x - this.x;
+            const dz = aim.z - this.z;
+            const rawD = Math.hypot(dx, dz);
+            if (rawD > 0.25) {
+              dirX = dx / rawD;
+              dirZ = dz / rawD;
+              this.yaw = Math.atan2(dirX, dirZ);
+              horizDist = MathUtil.clamp(rawD, minR, maxR);
+            } else {
+              horizDist = minR;
+            }
+            if (Number.isFinite(aim.y)) {
+              targetY = Math.min(this.y + 22, Math.max(0, aim.y));
+            }
+          }
+          const g = ability.gravity ?? 34;
+          const startY = this.y;
+          const apexH = Math.max(4.5, Math.min(ability.jumpHeight ?? 15.0, 4.0 + horizDist * 0.24));
+          const peakY = Math.max(startY + (horizDist > 6 ? 3.8 : 2.6), targetY + apexH);
+          const vy0 = Math.sqrt(2 * g * Math.max(0.5, peakY - startY));
+          const tUp = vy0 / g;
+          const tDown = Math.sqrt(2 * Math.max(0.5, peakY - targetY) / g);
+          const tFlight = Math.max(0.28, tUp + tDown);
+          const vx0 = dirX * (horizDist / tFlight);
+          const vz0 = dirZ * (horizDist / tFlight);
+          this.vx = vx0;
+          this.vz = vz0;
+          this.vy = vy0;
+          this.y = Math.max(this.y, (this.groundY ?? 0) + 0.06);
+          this.isFlying = false;
+          this.landing = false;
+          this.isChargedJumping = false;
+          this.jumpCharge = 0;
+          this.jumpHoldTime = 0;
+          this.slamState = 'rise';
+          this.slamImpact = true;
+          this.slamTarget = {
+            x: this.x + dirX * horizDist,
+            z: this.z + dirZ * horizDist,
+            y: targetY,
+            vx: vx0,
+            vz: vz0,
+            gravity: g
+          };
+          if (world && world.vfx) {
+            world.vfx.addShake(0.45, 0.14);
+            if (typeof world.vfx.spawnShockwave === 'function') {
+              world.vfx.spawnShockwave(this.x, this.y + 0.06, this.z, 2.2, 0.42, 0.96, 0.38, 0.24);
+            }
+            if (typeof world.vfx.spawnParticle === 'function') {
+              for (let k = 0; k < 8; k++) {
+                const a = (k / 8) * Math.PI * 2;
+                world.vfx.spawnParticle({
+                  x: this.x + Math.cos(a) * 0.36,
+                  y: this.y + 0.10,
+                  z: this.z + Math.sin(a) * 0.36,
+                  vx: Math.cos(a) * 2.8,
+                  vy: 1.0 + Math.random() * 0.8,
+                  vz: Math.sin(a) * 2.8,
+                  size: 0.14, endSize: 0.34,
+                  r: 0.56, g: 0.54, b: 0.48, a: 0.72,
+                  life: 0.28
+                });
+              }
+            }
+          }
+          if (world && world.sfx && typeof world.sfx.playHulkJump === 'function') {
+            world.sfx.playHulkJump(0.48, true);
+          }
+          return true;
+        }
+        this.slamTarget = null;
         if (this.isFlying || this.y > (this.groundY ?? 0) + 0.35) {
           this.isFlying = false;
           this.landing = true;
@@ -671,6 +753,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.landing = false;
         this.slamState = null;
         this.slamImpact = false;
+        this.slamTarget = null;
         this.landPoseTimer = 0;
         this.activeChest = null;
         this.fireArmTimer = 0;
@@ -912,7 +995,11 @@ window.Kaiju3D.HumanRegistry = (function () {
         }
       }
 
-      if (moving) {
+      if (this.slamTarget && this.slamState) {
+        this.vx = this.slamTarget.vx;
+        this.vz = this.slamTarget.vz;
+        this.walkIntensity = MathUtil.lerp(this.walkIntensity, 0, Math.min(1, dt * 10));
+      } else if (moving) {
         const moveScale = Math.min(1, rawMag);
         forward /= rawMag;
         strafe /= rawMag;
@@ -1083,9 +1170,9 @@ window.Kaiju3D.HumanRegistry = (function () {
 
       const prevY = this.y;
       const maxAlt = this.def.stats.maxAltitude ?? 240;
-      if (this.slamState === 'rise' && this.vy <= 0.4) {
+      if (this.slamState === 'rise' && this.vy <= (this.slamTarget ? 0 : 0.4)) {
         this.slamState = 'dive';
-        this.vy = Math.min(this.vy, -24);
+        if (!this.slamTarget) this.vy = Math.min(this.vy, -24);
       }
       if (this.isFlying && !this.slamState) {
         const climbSpeed = this.def.stats.flyAscendSpeed ?? 10.5;
@@ -1096,8 +1183,11 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.vy = MathUtil.lerp(this.vy, targetVy, Math.min(1, dt * 8));
         this.landing = Boolean(input.descend && !input.ascend);
       } else {
-        this.vy -= (this.def.stats.gravity ?? 20) * dt;
-        if (this.slamState === 'dive') this.vy = Math.min(this.vy, -22);
+        const activeGravity = (this.slamTarget && this.slamState)
+          ? this.slamTarget.gravity
+          : (this.def.stats.gravity ?? 20);
+        this.vy -= activeGravity * dt;
+        if (this.slamState === 'dive' && !this.slamTarget) this.vy = Math.min(this.vy, -22);
       }
       this.x += this.vx * dt;
       this.y += this.vy * dt;
@@ -1542,32 +1632,48 @@ window.Kaiju3D.HumanRegistry = (function () {
     _resolveGroundSlam(world) {
       this.slamImpact = false;
       this.slamState = null;
+      this.slamTarget = null;
       this.landPoseTimer = 0.95;
       const ability = this.def.abilities.sweep || {};
       const radius = ability.radius ?? 4.4;
+      const isCursorJump = Boolean(ability.cursorJump);
       if (world.soldiers && typeof world.soldiers.damageInRadius === 'function') {
         world.soldiers.damageInRadius(this.x, this.y + 0.4, this.z, radius, ability.damage ?? 30, world, ability.knock ?? 11);
+        if (isCursorJump) {
+          world.soldiers.damageInRadius(this.x, this.y + 0.4, this.z, Math.min(3.8, radius * 0.45), 45, world, 10);
+        }
       }
       if (world.city && world.city.cars) {
+        const carRad = radius + (isCursorJump ? 2.4 : 2.0);
+        const carDmg = isCursorJump ? 38 : 16;
         for (let i = 0; i < world.city.cars.length; i++) {
           const car = world.city.cars[i];
           if (!car.alive) continue;
-          if (Math.hypot(car.x - this.x, car.z - this.z) <= radius + 2.0) {
-            world.city.damageCar(car, 16, world.vfx);
+          if (Math.hypot(car.x - this.x, car.z - this.z) <= carRad) {
+            world.city.damageCar(car, carDmg, world.vfx);
           }
         }
       }
+      if (world.city && isCursorJump && this.canDamageBuildings() && (ability.buildingDamage ?? 0) > 0 && typeof world.city.damageInCone3D === 'function') {
+        world.city.damageInCone3D(this.x, this.y + 1.2, this.z, this.yaw, radius + 1.5, Math.PI * 2, ability.buildingDamage, world.vfx);
+      }
       if (world.vfx) {
-        world.vfx.addShake(2.4, 0.22);
+        world.vfx.addShake(isCursorJump ? 3.4 : 2.4, isCursorJump ? 0.30 : 0.22);
         if (typeof world.vfx.spawnShockwave === 'function') {
-          world.vfx.spawnShockwave(this.x, this.y + 0.08, this.z, radius * 1.15, 0.72, 0.78, 0.86, 0.38);
+          if (isCursorJump) {
+            world.vfx.spawnShockwave(this.x, this.y + 0.10, this.z, radius * 1.25, 0.45, 0.96, 0.38, 0.42);
+            world.vfx.spawnShockwave(this.x, this.y + 0.08, this.z, radius * 0.85, 0.84, 0.88, 0.82, 0.30);
+          } else {
+            world.vfx.spawnShockwave(this.x, this.y + 0.08, this.z, radius * 1.15, 0.72, 0.78, 0.86, 0.38);
+          }
         }
         if (typeof world.vfx.spawnScorch === 'function') {
-          world.vfx.spawnScorch(this.x, this.z, radius * 0.42, 0.12, 0.11, 0.10);
+          world.vfx.spawnScorch(this.x, this.z, radius * 0.46, 0.12, 0.11, 0.10);
         }
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * Math.PI * 2;
-          const dist = 0.55 + (i % 3) * 0.55;
+        const crackCount = isCursorJump ? 14 : 10;
+        for (let i = 0; i < crackCount; i++) {
+          const a = (i / crackCount) * Math.PI * 2;
+          const dist = 0.65 + (i % 4) * (isCursorJump ? 0.78 : 0.55);
           if (typeof world.vfx.spawnSurfaceMark === 'function') {
             world.vfx.spawnSurfaceMark({
               kind: 'crack',
@@ -1579,15 +1685,15 @@ window.Kaiju3D.HumanRegistry = (function () {
             });
           }
           world.vfx.spawnParticle({
-            x: this.x + Math.sin(a) * 0.4,
-            y: this.y + 0.1,
-            z: this.z + Math.cos(a) * 0.4,
-            vx: Math.sin(a) * 2.4,
-            vy: 1.6 + Math.random(),
-            vz: Math.cos(a) * 2.4,
-            size: 0.10, endSize: 0.22,
-            r: 0.42, g: 0.40, b: 0.36, a: 0.8,
-            life: 0.28
+            x: this.x + Math.sin(a) * (isCursorJump ? 0.65 : 0.4),
+            y: this.y + 0.12,
+            z: this.z + Math.cos(a) * (isCursorJump ? 0.65 : 0.4),
+            vx: Math.sin(a) * (isCursorJump ? 4.2 : 2.4),
+            vy: (isCursorJump ? 2.8 : 1.6) + Math.random() * (isCursorJump ? 2.2 : 1.0),
+            vz: Math.cos(a) * (isCursorJump ? 4.2 : 2.4),
+            size: isCursorJump ? 0.18 : 0.10, endSize: isCursorJump ? 0.42 : 0.22,
+            r: 0.44, g: 0.42, b: 0.36, a: 0.85,
+            life: isCursorJump ? 0.38 : 0.28
           });
         }
       }

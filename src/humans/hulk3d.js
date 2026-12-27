@@ -98,14 +98,19 @@ window.Kaiju3D = window.Kaiju3D || {};
         key: 'T',
         id: 'seismic-slam',
         name: 'Seismic Slam',
-        description: 'Leap and smash the street with devastating brute force.',
+        description: 'Leap toward the cursor and smash the ground where you land, crushing nearby enemies.',
         cooldown: 1.4,
         energyCost: 8,
         animDuration: 0.9,
-        radius: 6.8,
-        damage: 110,
-        knock: 20,
-        buildingDamage: 46
+        cursorJump: true,
+        minJumpRange: 3.5,
+        maxJumpRange: 64,
+        jumpHeight: 15.0,
+        gravity: 34,
+        radius: 8.8,
+        damage: 145,
+        knock: 24,
+        buildingDamage: 62
       },
       melee: {
         kind: 'punch',
@@ -348,8 +353,10 @@ window.Kaiju3D = window.Kaiju3D || {};
           kneeFlex = 1.24 * pose.landAmt;
           legSpread = side * 0.18;
         } else if (pose.slamDive) {
-          thighPitch = 0.42;
-          kneeFlex = 0.78;
+          const isRisingSlam = human.slamState === 'rise';
+          thighPitch = isRisingSlam ? 0.84 : 0.56;
+          kneeFlex = isRisingSlam ? 1.24 : 0.92;
+          legSpread = side * (isRisingSlam ? 0.18 : 0.20);
         } else if (airborneJump) {
           const climb = (human.vy || 0) > 2;
           thighPitch = climb ? (side > 0 ? 0.68 : 0.24) : (side > 0 ? 0.56 : -0.10);
@@ -498,9 +505,10 @@ window.Kaiju3D = window.Kaiju3D || {};
           armSpread = side * (side > 0 ? 0.22 : 0.44);
           elbowBend = 0.16;
         } else if (pose.slamDive) {
-          armPitch = 1.28;
-          armSpread = side * 0.22;
-          elbowBend = 0.10;
+          const isRisingSlam = human.slamState === 'rise';
+          armPitch = isRisingSlam ? 2.48 : 1.72;
+          armSpread = side * (isRisingSlam ? 0.28 : 0.24);
+          elbowBend = isRisingSlam ? 0.24 : 0.14;
         } else if (isPunchArm) {
           // Huge behind-the-back windup (-0.82) -> whipping overhead haymaker arc (2.82 -> 1.15 smash!)
           const windPitch = -0.82 * punchWind;
