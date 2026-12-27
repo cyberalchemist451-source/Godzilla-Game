@@ -196,7 +196,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const walkCycle = human.walkPhase;
       const walkBob = -Math.abs(Math.sin(walkCycle)) * 0.058 * walkAmt * (1 + sprintAmt * 0.45);
       const idleBreath = Math.sin(time * 2.0) * 0.012 * (1 - walkAmt) * (pose.flying ? 0.3 : 1);
-      const hipRollWalk = -Math.cos(walkCycle) * 0.062 * walkAmt * (1 - punchStep * 0.75);
+      const hipRollWalk = -Math.cos(walkCycle) * 0.062 * walkAmt * (1 - punchStep * 0.75) * (human.activeChest ? 0.45 : 1);
       const bodyPitch = pose.pitch + squashAmt * 0.18;
       const bodyRoll = pose.roll + hipRollWalk + (punch > 0 ? punchSide * (0.05 * punchChamber - 0.09 * punchDrive) : 0);
       const hoverBob = pose.flying ? Math.sin(time * 3.8) * (0.028 * pose.hoverBlend + 0.012) : 0;
@@ -314,9 +314,12 @@ window.Kaiju3D = window.Kaiju3D || {};
           kneeFlex = side > 0 ? 1.00 : 0.40;
           legSpread = side * 0.09;
         } else if (human.activeChest) {
-          thighPitch = side > 0 ? 0.22 : -0.14;
-          kneeFlex = 0.30;
-          legSpread = side * 0.22;
+          const braceBlend = Math.max(0, 1 - walkAmt * 2.5);
+          const braceThigh = side > 0 ? 0.22 : -0.14;
+          const braceFlex = 0.30;
+          thighPitch = walkThigh + (braceThigh - walkThigh) * braceBlend;
+          kneeFlex = walkFlex + (braceFlex - walkFlex) * braceBlend;
+          legSpread = side * (0.065 + 0.155 * braceBlend);
         } else if (pose.flying) {
           const hb = pose.hoverBlend;
           thighPitch = -0.04 + hb * (side > 0 ? 0.18 : -0.06);

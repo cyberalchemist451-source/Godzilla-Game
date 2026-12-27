@@ -496,7 +496,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const walkCycle = human.walkPhase;
       const walkBob = -Math.abs(Math.sin(walkCycle)) * 0.045 * walkAmt * (1 + sprintAmt * 0.55);
       const idleBreath = Math.sin(time * 2.2) * 0.009 * (1 - walkAmt) * (pose.flying ? 0.35 : 1);
-      const hipRollWalk = -Math.cos(walkCycle) * 0.048 * walkAmt * (1 - punchStep * 0.75);
+      const hipRollWalk = -Math.cos(walkCycle) * 0.048 * walkAmt * (1 - punchStep * 0.75) * (human.activeChest ? 0.45 : 1);
       const bodyPitch = pose.pitch + squashAmt * 0.16;
       const bodyRoll = pose.roll + hipRollWalk + (punch > 0 ? punchSide * (0.04 * punchChamber - 0.08 * punchDrive) : 0);
       const hoverBob = pose.flying ? Math.sin(time * 4.4) * (0.026 * pose.hoverBlend + 0.010) : 0;
@@ -616,10 +616,13 @@ window.Kaiju3D = window.Kaiju3D || {};
           kneeFlex = side > 0 ? 1.05 : 0.42;
           legSpread = side * 0.05;
         } else if (human.activeChest) {
-          // Grounded wide bracing stance for Unibeam cannon
-          thighPitch = side > 0 ? 0.20 : -0.14;
-          kneeFlex = 0.26;
-          legSpread = side * 0.16;
+          // Stationary: wide Unibeam bracing stance; walking: full alternating leg stride
+          const braceBlend = Math.max(0, 1 - walkAmt * 2.5);
+          const braceThigh = side > 0 ? 0.20 : -0.14;
+          const braceFlex = 0.26;
+          thighPitch = walkThigh + (braceThigh - walkThigh) * braceBlend;
+          kneeFlex = walkFlex + (braceFlex - walkFlex) * braceBlend;
+          legSpread = side * (0.03 + 0.13 * braceBlend);
         } else if (pose.flying) {
           const hb = pose.hoverBlend;
           thighPitch = -0.04 + hb * (side > 0 ? 0.18 : -0.06);

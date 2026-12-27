@@ -222,7 +222,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const runBound = -Math.cos(walkCycle * 2) * (0.045 + sprintAmt * 0.09) * walkAmt;
       const walkBob = -Math.abs(Math.sin(walkCycle)) * (0.055 + sprintAmt * 0.075) * walkAmt + runBound;
       const idleBreath = enragedHuff * 0.026;
-      const hipRollWalk = -Math.cos(walkCycle) * (0.085 + sprintAmt * 0.075) * walkAmt * (1 - punchStep * 0.75);
+      const hipRollWalk = -Math.cos(walkCycle) * (0.085 + sprintAmt * 0.075) * walkAmt * (1 - punchStep * 0.75) * (gammaFrac > 0.05 ? 0.40 : 1);
       const sprintLean = sprintAmt * 0.40 * walkAmt;
       const chargeSquat = jumpCharge * 0.48;
       const bodyPitch = pose.pitch + squashAmt * 0.18 + (gammaFrac > 0 ? Math.sin(time * 42) * 0.012 * gammaFrac : 0);
@@ -347,9 +347,12 @@ window.Kaiju3D = window.Kaiju3D || {};
           kneeFlex = climb ? (side > 0 ? 1.18 : 0.62) : (side > 0 ? 0.96 : 0.52);
           legSpread = side * 0.16;
         } else if (gammaFrac > 0.05) {
-          thighPitch = side > 0 ? 0.42 : 0.12;
-          kneeFlex = 0.64 + gammaFrac * 0.24;
-          legSpread = side * (0.24 + gammaFrac * 0.08);
+          const braceBlend = Math.max(0, 1 - walkAmt * 2.5);
+          const braceThigh = side > 0 ? 0.42 : 0.12;
+          const braceFlex = 0.64 + gammaFrac * 0.24;
+          thighPitch = walkThigh + (braceThigh - walkThigh) * braceBlend;
+          kneeFlex = walkFlex + (braceFlex - walkFlex) * braceBlend;
+          legSpread = side * (0.09 + (0.15 + gammaFrac * 0.08) * braceBlend);
         }
 
         if (punchStep > 0.01 && !pose.landPose && !pose.slamDive && jumpCharge <= 0.04) {

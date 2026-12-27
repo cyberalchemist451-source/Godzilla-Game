@@ -911,7 +911,8 @@ window.Kaiju3D.HumanRegistry = (function () {
         const cosY = Math.cos(this.yaw);
         const mx = sinY * forward - cosY * strafe;
         const mz = cosY * forward + sinY * strafe;
-        const gunMult = this.activeBeam ? 0.72 : (this.jumpCharge > 0 ? 0.55 : 1);
+        const usingChestB = !!(this.activeChest || this.pendingGammaBlast);
+        const gunMult = (!this.isFlying && usingChestB) ? 0.5 : (this.activeBeam ? 0.72 : (this.jumpCharge > 0 ? 0.55 : 1));
         const walkSpeed = this.def.stats.speed ?? 6.2;
         const sprintMult = this.def.stats.sprintSpeedMultiplier ?? 1.7;
         let speed;
@@ -931,7 +932,8 @@ window.Kaiju3D.HumanRegistry = (function () {
         }
         this.walkIntensity = MathUtil.lerp(this.walkIntensity, moveScale, Math.min(1, dt * 8));
         const prevStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
-        this.walkPhase += dt * (wantsSprint ? 12 : 8);
+        const stepCadenceMult = (!this.isFlying && usingChestB) ? 0.56 : 1;
+        this.walkPhase += dt * (wantsSprint ? 12 : 8) * stepCadenceMult;
         const nextStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
         if (!this.isFlying && this.y <= this.groundY + 0.12 && nextStepBucket !== prevStepBucket) {
           if (this.isPoweredArmor() && world.sfx && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(wantsSprint);
