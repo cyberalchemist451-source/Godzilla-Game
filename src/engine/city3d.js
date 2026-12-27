@@ -169,6 +169,7 @@ window.Kaiju3D.City = (function () {
       this.cars = [];
       this.thrownCars = [];
       this.activeHeldCar = null;
+      this.spawnedCrystals = [];
       this.carLanes = [];
       this.carMemory = {};
       this.parkedSlots = [];
@@ -190,6 +191,7 @@ window.Kaiju3D.City = (function () {
       this.cars = [];
       this.thrownCars = [];
       this.activeHeldCar = null;
+      this.spawnedCrystals = [];
       this.carLanes = [];
       this.carMemory = {};
       this.parkedSlots = [];
@@ -2305,6 +2307,7 @@ window.Kaiju3D.City = (function () {
 
       if (streetDetail) this._renderStreetProps3D(renderer, focusX, focusZ, cullRadius);
       this._renderCars3D(renderer, focusX, focusZ, cullRadius, streetDetail);
+      this._renderSpawnedCrystals3D(renderer, time, focusX, focusZ, Math.max(cullRadius, silRadius));
 
       // Bay water + seawall
       if (focusZ + cullRadius >= landDepth - 30) {
@@ -2441,6 +2444,190 @@ window.Kaiju3D.City = (function () {
           const tc = this.thrownCars[i];
           this._renderCar3D(renderer, tc, carColors[(tc.hue || 0) % carColors.length], true, true);
         }
+      }
+    }
+
+    clearSpawnedCrystals(vfx = null) {
+      if (!this.spawnedCrystals || this.spawnedCrystals.length === 0) return;
+      if (vfx) {
+        for (let i = 0; i < this.spawnedCrystals.length; i++) {
+          const c = this.spawnedCrystals[i];
+          vfx.spawnShockwave(c.x, 12, c.z, c.curRadius * 1.4, 0.45, 0.92, 1.0, 0.40);
+          for (let p = 0; p < 5; p++) {
+            const ang = (p / 5) * Math.PI * 2 + Math.random() * 0.4;
+            vfx.spawnParticle({
+              x: c.x + Math.cos(ang) * 14, y: 24 + Math.random() * 48, z: c.z + Math.sin(ang) * 14,
+              vx: Math.cos(ang) * 120, vy: 110 + Math.random() * 110, vz: Math.sin(ang) * 120,
+              gravity: 300, size: 9, endSize: 2, r: 0.68, g: 0.95, b: 1.0, a: 0.92, emissive: 0.9,
+              life: 0.55, shape: 'box'
+            });
+          }
+        }
+      }
+      this.spawnedCrystals.length = 0;
+    }
+
+    damageSpawnedCrystal(crystal, amount, vfx = null) {
+      if (!crystal || crystal.hp <= 0) return false;
+      crystal.hp = Math.max(0, crystal.hp - amount);
+      crystal.hitFlash = 0.22;
+      if (vfx) {
+        for (let p = 0; p < 3; p++) {
+          const ang = Math.random() * Math.PI * 2;
+          vfx.spawnParticle({
+            x: crystal.x + Math.cos(ang) * (crystal.curRadius * 0.55),
+            y: 16 + Math.random() * Math.min(60, crystal.curHeight * 0.45),
+            z: crystal.z + Math.sin(ang) * (crystal.curRadius * 0.55),
+            vx: Math.cos(ang) * (65 + Math.random() * 75),
+            vy: 60 + Math.random() * 90,
+            vz: Math.sin(ang) * (65 + Math.random() * 75),
+            gravity: 320,
+            size: 6.5, endSize: 1.5,
+            r: 0.72, g: 0.96, b: 1.0, a: 0.92, emissive: 0.95, life: 0.42, shape: 'box'
+          });
+        }
+      }
+      if (crystal.hp <= 0) {
+        if (vfx) {
+          vfx.spawnShockwave(crystal.x, 12, crystal.z, Math.max(70, crystal.curRadius * 1.9), 0.48, 0.94, 1.0, 0.44);
+          vfx.spawnRubbleBurst(crystal.x, 16, crystal.z, 10, 0.48, 0.88, 1.0);
+          vfx.addShake(4.5, 0.22);
+        }
+        const idx = this.spawnedCrystals.indexOf(crystal);
+        if (idx >= 0) this.spawnedCrystals.splice(idx, 1);
+        return true;
+      }
+      return false;
+    }
+
+    updateSpawnedCrystals(dt, world) {
+      if (!this.spawnedCrystals || this.spawnedCrystals.length === 0) return;
+      const vfx = world ? world.vfx : null;
+      if (this.totalBuildings > 0 && this.destroyedBuildings >= this.totalBuildings) {
+        this.clearSpawnedCrystals(vfx);
+        return;
+      }
+      for (let i = this.spawnedCrystals.length - 1; i >= 0; i--) {
+        const c = this.spawnedCrystals[i];
+        if (c.hp <= 0) {
+          this.spawnedCrystals.splice(i, 1);
+          continue;
+        }
+        if (c.hitFlash > 0) c.hitFlash = Math.max(0, c.hitFlash - dt);
+        c.age += dt;
+        const eruptT = Math.min(1, c.age / Math.max(0.05, c.eruptDuration || 0.28));
+        const eruptEase = 1 - Math.pow(1 - eruptT, 3);
+        const growSpan = Math.max(1, (c.growthDuration || 60) - (c.eruptDuration || 0.28));
+        const growT = c.age <= (c.eruptDuration || 0.28)
+          ? 0
+          : Math.min(1, (c.age - (c.eruptDuration || 0.28)) / growSpan);
+        const prevScale = c.curScale || 0.1;
+        c.curScale = eruptEase * (1.0 + growT * ((c.maxScale || 1.5) - 1.0));
+        c.curHeight = c.baseHeight * c.curScale;
+        c.curWidth = c.baseWidth * c.curScale;
+        c.curRadius = c.baseRadius * c.curScale;
+
+        // While growing over the 1-minute span, expanding crystal crushes anything it grows into or against
+        const growing = c.age >= (c.eruptDuration || 0.28) && growT < 1.0;
+        if (growing) {
+          c.growTick = (c.growTick || 0) - dt;
+          if (c.growTick <= 0) {
+            c.growTick = 0.35;
+            const sinY = Math.sin(c.yaw), cosY = Math.cos(c.yaw);
+            const slantDist = Math.sin(c.tilt) * c.curHeight * 0.42;
+            const sx = c.x + sinY * slantDist;
+            const sz = c.z + cosY * slantDist;
+            const growDmg = 34 + (c.curScale - 1.0) * 44;
+            let hits = this.damageInCone3D(c.x, 0, c.z, 0, Math.PI, c.curRadius + 14, c.curHeight + 16, growDmg, vfx);
+            if (slantDist > 6) {
+              hits += this.damageInCone3D(sx, 0, sz, 0, Math.PI, c.curRadius * 0.82 + 12, c.curHeight + 16, growDmg * 0.85, vfx);
+            }
+            this.crushTreesCircle(c.x, 0, c.z, c.curRadius + 12, vfx);
+            this.damageCarsInArc(c.x, c.z, 0, c.curRadius + 14, Math.PI * 2, 28, vfx);
+            if (world && world.military && typeof world.military.destroyInRadius3D === 'function') {
+              world.military.destroyInRadius3D(c.x, 34, c.z, c.curRadius + 24, c.curHeight + 16, world);
+            }
+            if (world && world.junior && world.junior.active && world.junior.state !== 'fleeing') {
+              const jd = Math.hypot(world.junior.x - c.x, world.junior.z - c.z);
+              if (jd < c.curRadius + world.junior.radius * 0.65 && (c.curScale - prevScale) > 0) {
+                const jdx = (world.junior.x - c.x) / (jd || 1);
+                const jdz = (world.junior.z - c.z) / (jd || 1);
+                world.junior.takeHit(10, jdx * 165, jdz * 165, 24, 0.25, world);
+              }
+            }
+            if (hits > 0 && vfx) {
+              vfx.spawnRubbleBurst(c.x, 12, c.z, 4, 0.56, 0.86, 0.98);
+            }
+          }
+          if (vfx) {
+            c.moteTick = (c.moteTick || 0) - dt;
+            if (c.moteTick <= 0) {
+              c.moteTick = 0.26;
+              const ang = Math.random() * Math.PI * 2;
+              const mr = c.curRadius * (0.4 + Math.random() * 0.6);
+              vfx.spawnParticle({
+                x: c.x + Math.cos(ang) * mr,
+                y: 8 + Math.random() * (c.curHeight * 0.55),
+                z: c.z + Math.sin(ang) * mr,
+                vx: (Math.random() - 0.5) * 14,
+                vy: 28 + Math.random() * 24,
+                vz: (Math.random() - 0.5) * 14,
+                size: 5.5, endSize: 1.5,
+                r: 0.64, g: 0.96, b: 1.0, a: 0.85, emissive: 0.9, life: 0.62
+              });
+            }
+          }
+        }
+      }
+    }
+
+    _renderSpawnedCrystals3D(renderer, time, focusX, focusZ, cullRadius) {
+      if (!this.spawnedCrystals || this.spawnedCrystals.length === 0) return;
+      const pushCry = renderer.pushCrystal ? renderer.pushCrystal.bind(renderer) : renderer.pushWedge.bind(renderer);
+      const pushGlowCyl = renderer.pushGlowCylinder ? renderer.pushGlowCylinder.bind(renderer) : renderer.pushCylinder.bind(renderer);
+      const pushGlowSph = renderer.pushGlowSphere ? renderer.pushGlowSphere.bind(renderer) : renderer.pushSphere.bind(renderer);
+      const cullSq = (cullRadius + 240) * (cullRadius + 240);
+      for (let i = 0; i < this.spawnedCrystals.length; i++) {
+        const c = this.spawnedCrystals[i];
+        if (c.hp <= 0) continue;
+        const dx = c.x - focusX, dz = c.z - focusZ;
+        if (dx * dx + dz * dz > cullSq) continue;
+        const h = Math.max(4, c.curHeight);
+        const w = Math.max(3, c.curWidth);
+        const flash = c.hitFlash > 0 ? Math.min(1, c.hitFlash / 0.22) : 0;
+        const growFrac = Math.min(1, Math.max(0, (c.age - (c.eruptDuration || 0.28)) / 59.7));
+        const dmgRatio = 1 - Math.max(0, c.hp) / Math.max(1, c.maxHp);
+        const pulse = 0.72 + Math.sin(time * 2.8 + c.x * 0.05) * 0.14 + (growFrac < 1 ? 0.12 : 0);
+        const em = Math.min(1.15, pulse + flash * 0.45);
+        const cr = Math.min(1, 0.74 + flash * 0.26 - dmgRatio * 0.10);
+        const cg = Math.max(0.28, 0.94 - dmgRatio * 0.34 - flash * 0.22);
+        const cb = Math.min(1.0, 1.0 - dmgRatio * 0.06);
+
+        // Dark volcanic crystal socket collar rooted flush into the street
+        renderer.pushSphere(c.x, 1.8, c.z, w * 1.18, 8.5 * c.curScale, w * 1.18, 0.12, 0.17, 0.25, 1, 0, c.yaw);
+        // Primary towering slanted crystal spire akin to SpaceGodzilla's shoulder monoliths
+        pushCry(c.x, 0, c.z, c.yaw, c.tilt, c.roll || 0, w, h, w * 1.04, cr, cg, cb, 1, em);
+        // Fractured mineral collar & flanking side crystals around the base
+        if (c.shards) {
+          for (let s = 0; s < c.shards.length; s++) {
+            const sh = c.shards[s];
+            const ox = c.x + Math.cos(sh.ang) * (w * sh.distFrac);
+            const oz = c.z + Math.sin(sh.ang) * (w * sh.distFrac);
+            pushCry(ox, 0, oz, sh.ang + 1.57, sh.pitch, sh.roll,
+              w * sh.wFrac, h * sh.hFrac, w * sh.wFrac * 1.05,
+              cr * sh.shade, cg * 0.94, cb, 1, em * 0.88);
+          }
+        }
+        // Internal translucent crystal core & icy ground radiance
+        const sinY = Math.sin(c.yaw), cosY = Math.cos(c.yaw);
+        const coreOff = Math.sin(c.tilt) * h * 0.42;
+        pushGlowCyl(
+          c.x + sinY * coreOff, Math.cos(c.tilt) * h * 0.42, c.z + cosY * coreOff,
+          c.yaw, c.tilt, c.roll || 0,
+          w * 0.26, h * 0.68, w * 0.26,
+          0.42 + flash * 0.5, 0.92 - flash * 0.3, 1.0, 0.34, 2.2
+        );
+        pushGlowSph(c.x, h * 0.18, c.z, w * 1.15, h * 0.24, w * 1.15, 0.34, 0.86, 1.0, 0.30, 2.0);
       }
     }
 

@@ -90,6 +90,25 @@ window.Kaiju3D = window.Kaiju3D || {};
         shake: 11.5,
         glowRgb: [0.46, 0.90, 1.0]
       },
+      special: {
+        kind: 'crystalMonolith',
+        key: 'F',
+        id: 'crystal-monolith-seed',
+        name: 'Crystal Monolith',
+        description: 'Jut a towering crystal monolith from the earth at the cursor, growing 1.5x over 60 seconds while crushing obstacles.',
+        cooldown: 2.2,
+        energyCost: 18,
+        range: 780,
+        spawnRadius: 72,
+        spawnDamage: 240,
+        growthDuration: 60.0,
+        maxScale: 1.5,
+        baseHeight: 155,
+        baseWidth: 52,
+        baseRadius: 32,
+        maxHp: 380,
+        shake: 9.5
+      },
       melee: {
         kind: 'melee',
         key: 'Left Click',
@@ -131,7 +150,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const crystalBurstAmt = kaiju.activeCrystalEruption
         ? Math.sin(Math.min(1, kaiju.activeCrystalEruption.elapsed / 0.65) * Math.PI)
         : 0;
-      const crystalGlow = Math.min(1, 0.34 + beamRatio * 0.65 + roarAmt * 0.5 + crystalBurstAmt * 0.65 + (kaiju.isAirborne() ? 0.22 : 0));
+      const crystalGlow = Math.min(1, 0.38 + beamRatio * 0.62 + roarAmt * 0.48 + crystalBurstAmt * 0.60 + (kaiju.isAirborne() ? 0.22 : 0));
+      const pushCry = renderer.pushCrystal ? renderer.pushCrystal.bind(renderer) : renderer.pushWedge.bind(renderer);
 
       const flyBlend = Math.min(1, kaiju.y / 38);
       const grounded = 1 - flyBlend;
@@ -164,8 +184,8 @@ window.Kaiju3D = window.Kaiju3D || {};
         pushGlowCyl(bodyX, baseY - 8 * S, bodyZ, 0, 0, 0, 28 * S * pulse, 2.0, 28 * S * pulse, 0.82, 0.32, 1.0, 0.40 * flyBlend, 2.0);
         for (let orb = 0; orb < 4; orb++) {
           const oa = time * 2.4 + (orb * Math.PI) * 0.5;
-          renderer.pushWedge(bodyX + Math.cos(oa) * (42 * S), baseY + Math.sin(time * 3 + orb) * 6 * S, bodyZ + Math.sin(oa) * (42 * S),
-            oa, 0, 0, 4.5 * S, 11.0 * S, 4.5 * S, 0.52, 0.94, 1.0, flyBlend * 0.9, 1.0);
+          pushCry(bodyX + Math.cos(oa) * (42 * S), baseY + Math.sin(time * 3 + orb) * 6 * S, bodyZ + Math.sin(oa) * (42 * S),
+            oa, 0.14, 0, 5.2 * S, 13.5 * S, 5.2 * S, 0.58, 0.94, 1.0, flyBlend * 0.95, 0.95);
         }
       }
 
@@ -182,14 +202,14 @@ window.Kaiju3D = window.Kaiju3D || {};
         emissive: SKIN,
         onSegment: (nx, ny, nz, sYaw, rad, i, t, len) => {
           if (i % 2 === 1 && i < len - 2) {
-            const h = (10.5 - t * 4.5) * S;
-            renderer.pushWedge(nx, ny + rad * 0.55, nz, sYaw, -0.42, 0, 2.6 * S, h, 4.2 * S,
-              0.84, 0.94, 1.0, 1, crystalGlow * 0.85);
+            const h = (11.5 - t * 4.5) * S;
+            pushCry(nx, ny + rad * 0.45, nz, sYaw, -0.48, 0, 3.2 * S, h, 4.4 * S,
+              0.80, 0.94, 1.0, 1, crystalGlow * 0.85);
           }
           if (i === len - 1) {
             for (const cSide of [-1, 0, 1]) {
-              renderer.pushWedge(nx, ny + 1.2 * S, nz, sYaw + Math.PI + cSide * 0.35, -0.82, cSide * 0.28,
-                (cSide === 0 ? 4.8 : 3.4) * S, (cSide === 0 ? 15.5 : 11.0) * S, 4.8 * S, 0.86, 0.95, 1.0, 1, crystalGlow);
+              pushCry(nx, ny + 1.0 * S, nz, sYaw + Math.PI + cSide * 0.34, -0.84, cSide * 0.26,
+                (cSide === 0 ? 5.6 : 3.8) * S, (cSide === 0 ? 17.0 : 12.0) * S, 5.4 * S, 0.84, 0.95, 1.0, 1, crystalGlow);
             }
           }
         }
@@ -229,31 +249,46 @@ window.Kaiju3D = window.Kaiju3D || {};
           (11.6 - ft * 1.8) * S, 5.2 * SY, 8.2 * S, 0.34, 0.12, 0.22, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       }
 
-      // 4. SIGNATURE 1994 TWIN SHOULDER CRYSTAL MONOLITHS angled cleanly outward from broad sloped shoulders
+      // 4. SIGNATURE 1994 THICK SINGLE-POINT SHOULDER CRYSTAL MONOLITHS sprouting from dark cradle sockets
+      const pushGlowCyl = renderer.pushGlowCylinder ? renderer.pushGlowCylinder.bind(renderer) : renderer.pushCylinder.bind(renderer);
       for (const side of [-1, 1]) {
-        const cx = bodyX + uOffX + rightX * (side * 12.2 * S) + sinY * (0.4 * S);
+        const cx = bodyX + uOffX + rightX * (side * 12.8 * S) + sinY * (0.4 * S);
         const cy = baseY + 40.5 * SY;
-        const cz = bodyZ + uOffZ + rightZ * (side * 12.2 * S) + cosY * (0.4 * S);
-        renderer.pushSphere(cx, cy + 1.2 * SY, cz, 13.4 * S, 11.8 * SY, 13.8 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw);
-        renderer.pushSphere(cx, cy + 4.8 * SY, cz, 9.4 * S, 5.8 * SY, 9.8 * S, 0.20, 0.30, 0.44, 1, SKIN, bodyYaw);
-        renderer.pushWedge(cx + rightX * (side * 1.4 * S), cy + 3.8 * SY, cz + rightZ * (side * 1.4 * S),
-          bodyYaw, -0.14, -side * 0.36, 10.2 * S, 35.5 * SY, 11.0 * S, 0.86, 0.96, 1.0, 1, crystalGlow);
-        renderer.pushWedge(cx - rightX * (side * 1.4 * S) + sinY * (1.8 * S), cy + 2.8 * SY, cz - rightZ * (side * 1.4 * S) + cosY * (1.8 * S),
-          bodyYaw, -0.10, -side * 0.20, 7.2 * S, 23.0 * SY, 7.8 * S, 0.72, 0.92, 1.0, 1, crystalGlow * 0.92);
-        renderer.pushWedge(cx + rightX * (side * 3.8 * S) - sinY * (1.5 * S), cy + 2.0 * SY, cz + rightZ * (side * 3.8 * S) - cosY * (1.5 * S),
-          bodyYaw, -0.20, -side * 0.56, 7.6 * S, 24.5 * SY, 8.4 * S, 0.78, 0.94, 1.0, 1, crystalGlow * 0.95);
+        const cz = bodyZ + uOffZ + rightZ * (side * 12.8 * S) + cosY * (0.4 * S);
+        // Dark organic shoulder base + rocky crystalline socket rim
+        renderer.pushHiSphere(cx, cy + 1.0 * SY, cz, 14.2 * S, 12.6 * SY, 14.6 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw);
+        renderer.pushHiSphere(cx + rightX * (side * 1.4 * S), cy + 5.2 * SY, cz + rightZ * (side * 1.4 * S), 11.4 * S, 6.2 * SY, 11.8 * S, 0.18, 0.28, 0.42, 1, SKIN, bodyYaw, -0.14, -side * 0.42);
+        // Thick iconic single-point faceted crystal monolith sprouting outward & upward
+        const mx = cx + rightX * (side * 1.2 * S);
+        const my = cy + 3.6 * SY;
+        const mz = cz + rightZ * (side * 1.2 * S);
+        const mYaw = bodyYaw + side * 0.08;
+        const mPitch = -0.14;
+        const mRoll = -side * 0.44;
+        pushCry(mx, my, mz, mYaw, mPitch, mRoll,
+          17.8 * S, 43.0 * SY, 18.8 * S, 0.80, 0.95, 1.0, 1, crystalGlow);
+        // Jagged basal mineral collar spurs hugging lower root (never eclipsing the main single point)
+        pushCry(mx + sinY * (4.4 * S), my + 0.8 * SY, mz + cosY * (4.4 * S),
+          mYaw + side * 0.35, -0.06, -side * 0.32, 8.2 * S, 14.5 * SY, 8.6 * S, 0.60, 0.88, 1.0, 1, crystalGlow * 0.86);
+        pushCry(mx - sinY * (4.4 * S) + rightX * (side * 2.2 * S), my + 0.4 * SY, mz - cosY * (4.4 * S) + rightZ * (side * 2.2 * S),
+          mYaw - side * 0.40, -0.24, -side * 0.64, 7.8 * S, 13.5 * SY, 8.2 * S, 0.64, 0.90, 1.0, 1, crystalGlow * 0.88);
+        // Internal translucent luminosity shaft inside the monolith
+        pushGlowCyl(
+          mx + rightX * (-Math.sin(mRoll) * 16.5 * SY), my + Math.cos(mRoll) * 16.5 * SY, mz + rightZ * (-Math.sin(mRoll) * 16.5 * SY),
+          mYaw, mPitch, mRoll, 5.2 * S, 24.0 * SY, 5.2 * S, 0.45, 0.94, 1.0, 0.36 + beamRatio * 0.35, 2.2
+        );
       }
 
-      // 5. CURVED 1994 CRYSTALLINE DORSAL RIDGE hugging spine curve (lower pelvis -> arched back -> neck, zero vertical stack!)
+      // 5. CURVED 1994 CRYSTALLINE DORSAL RIDGE hugging spine curve with crisp glassy facets
       const sgSpine = [
-        { backZ: -14.2, yOff: 22.0, h: 12.5, w: 4.8, pitch: -0.72, sideScale: 0.55 },
-        { backZ: -11.6, yOff: 27.5, h: 16.5, w: 5.4, pitch: -0.66, sideScale: 0.62 },
-        { backZ: -8.8,  yOff: 33.2, h: 20.5, w: 6.0, pitch: -0.60, sideScale: 0.64 },
-        { backZ: -5.8,  yOff: 39.0, h: 22.0, w: 6.2, pitch: -0.56, sideScale: 0.62 },
-        { backZ: -2.6,  yOff: 44.2, h: 17.5, w: 5.2, pitch: -0.54, sideScale: 0.56 },
-        { backZ: 0.6,   yOff: 48.6, h: 13.0, w: 4.4, pitch: -0.56, sideScale: 0.48 },
-        { backZ: 3.4,   yOff: 52.8, h: 9.2,  w: 3.6, pitch: -0.62, sideScale: 0 },
-        { backZ: 5.8,   yOff: 56.5, h: 6.6,  w: 3.0, pitch: -0.68, sideScale: 0 }
+        { backZ: -14.2, yOff: 22.0, h: 12.8, w: 5.4, pitch: -0.74, sideScale: 0.56 },
+        { backZ: -11.6, yOff: 27.5, h: 17.0, w: 6.0, pitch: -0.68, sideScale: 0.62 },
+        { backZ: -8.8,  yOff: 33.2, h: 21.0, w: 6.6, pitch: -0.62, sideScale: 0.64 },
+        { backZ: -5.8,  yOff: 39.0, h: 22.5, w: 6.8, pitch: -0.58, sideScale: 0.62 },
+        { backZ: -2.6,  yOff: 44.2, h: 18.0, w: 5.8, pitch: -0.56, sideScale: 0.56 },
+        { backZ: 0.6,   yOff: 48.6, h: 13.5, w: 4.8, pitch: -0.58, sideScale: 0.48 },
+        { backZ: 3.4,   yOff: 52.8, h: 9.6,  w: 4.0, pitch: -0.64, sideScale: 0 },
+        { backZ: 5.8,   yOff: 56.5, h: 7.0,  w: 3.2, pitch: -0.70, sideScale: 0 }
       ];
       for (let d = 0; d < sgSpine.length; d++) {
         const sp = sgSpine[d];
@@ -261,15 +296,15 @@ window.Kaiju3D = window.Kaiju3D || {};
         const bx = bodyX + uOffX * dt + sinY * (sp.backZ * S);
         const by = baseY + sp.yOff * SY;
         const bz = bodyZ + uOffZ * dt + cosY * (sp.backZ * S);
-        renderer.pushWedge(bx, by, bz, bodyYaw, sp.pitch + walkPitch, walkRoll * 0.6,
-          sp.w * S, sp.h * SY, sp.w * 1.45 * S, 0.88, 0.96, 1.0, 1, crystalGlow * 0.96);
+        pushCry(bx, by, bz, bodyYaw, sp.pitch + walkPitch, walkRoll * 0.6,
+          sp.w * S, sp.h * SY, sp.w * 1.48 * S, 0.82, 0.95, 1.0, 1, crystalGlow * 0.94);
         if (sp.sideScale > 0) {
           for (const side of [-1, 1]) {
-            renderer.pushWedge(
+            pushCry(
               bx + rightX * (side * 4.4 * S) + sinY * (1.2 * S), by - 1.5 * SY, bz + rightZ * (side * 4.4 * S) + cosY * (1.2 * S),
-              bodyYaw + side * 0.10, sp.pitch + 0.06 + walkPitch, -side * 0.36,
-              sp.w * 0.72 * S, sp.h * sp.sideScale * SY, sp.w * 1.05 * S,
-              0.68, 0.90, 1.0, 1, crystalGlow * 0.85
+              bodyYaw + side * 0.14, sp.pitch + 0.08 + walkPitch, -side * 0.42,
+              sp.w * 0.78 * S, sp.h * sp.sideScale * SY, sp.w * 1.10 * S,
+              0.58, 0.88, 1.0, 1, crystalGlow * 0.84
             );
           }
         }

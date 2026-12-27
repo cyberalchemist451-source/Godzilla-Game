@@ -378,7 +378,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
 
     ui.controlsAbilityList.innerHTML = '';
-    const slotOrder = ['beam', 'chest', 'sweep', 'melee', 'roar', 'grab'];
+    const slotOrder = ['beam', 'chest', 'sweep', 'special', 'melee', 'roar', 'grab'];
     for (const slotKey of slotOrder) {
       const ability = def.abilities[slotKey];
       if (!ability) continue;
@@ -472,7 +472,11 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.touchBtnFly.classList.remove('active-toggle');
     }
     if (ui.touchBtnChest) ui.touchBtnChest.classList.add('hidden');
-    if (ui.touchBtnGrab) ui.touchBtnGrab.classList.add('hidden');
+    if (ui.touchBtnGrab) {
+      const hasSpecial = Boolean(def.abilities && def.abilities.special);
+      ui.touchBtnGrab.classList.toggle('hidden', !hasSpecial);
+      if (hasSpecial) ui.touchBtnGrab.textContent = 'CRYSTAL';
+    }
     if (ui.touchStrafeRow) ui.touchStrafeRow.classList.add('hidden');
     if (ui.touchBtnRoar) ui.touchBtnRoar.textContent = 'ROAR';
 
@@ -1012,9 +1016,13 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
     }
 
+    if (ui.touchBtnGrab && !isHumanMode() && kaiju.def.abilities && kaiju.def.abilities.special) {
+      ui.touchBtnGrab.classList.toggle('on-cooldown', (kaiju.cooldowns.special || 0) > 0 || kaiju.energy < (kaiju.def.abilities.special.energyCost || 0));
+    }
     const won = city.totalBuildings > 0 && city.destroyedBuildings >= city.totalBuildings;
     if (won && !hudCache.victory) {
       hudCache.victory = true;
+      if (typeof city.clearSpawnedCrystals === 'function') city.clearSpawnedCrystals(vfx);
       ui.victoryBanner.classList.remove('hidden');
       ui.victoryScore.textContent = `Total Score: ${city.score.toLocaleString()}`;
     }
@@ -1144,6 +1152,24 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
 
     ctx2d.drawImage(minimapCache.canvas, x0, y0);
+    if (city.spawnedCrystals && city.spawnedCrystals.length > 0) {
+      ctx2d.fillStyle = '#38bdf8';
+      ctx2d.strokeStyle = '#e0f2fe';
+      ctx2d.lineWidth = 1;
+      for (let i = 0; i < city.spawnedCrystals.length; i++) {
+        const sc = city.spawnedCrystals[i];
+        const mx = x0 + sc.x * sx;
+        const mz = y0 + sc.z * sz;
+        ctx2d.beginPath();
+        ctx2d.moveTo(mx, mz - 3.5);
+        ctx2d.lineTo(mx + 3, mz);
+        ctx2d.lineTo(mx, mz + 3.5);
+        ctx2d.lineTo(mx - 3, mz);
+        ctx2d.closePath();
+        ctx2d.fill();
+        ctx2d.stroke();
+      }
+    }
     if (junior && !isHumanMode()) junior.renderMinimap2D(ctx2d, x0, y0, sx, sz);
     ctx2d.fillStyle = kaiju.def.theme?.accentColor || '#38d9ff';
     ctx2d.beginPath();
@@ -1191,10 +1217,16 @@ window.Kaiju3D = window.Kaiju3D || {};
         updateAim3D();
         if (isHumanMode() && kaiju && kaiju.def.abilities.chest) kaiju.triggerAbility('chest', frameWorld);
         else kaiju.triggerAbility('beam', frameWorld);
-      } else if (code === 'KeyF' && isHumanMode()) {
-        e.preventDefault();
-        updateAim3D();
-        kaiju.triggerAbility('melee', frameWorld);
+      } else if (code === 'KeyF') {
+        if (isHumanMode()) {
+          e.preventDefault();
+          updateAim3D();
+          kaiju.triggerAbility('melee', frameWorld);
+        } else if (kaiju && kaiju.def.abilities && kaiju.def.abilities.special) {
+          e.preventDefault();
+          updateAim3D();
+          kaiju.triggerAbility('special', frameWorld);
+        }
       } else if (code === 'KeyT') {
         e.preventDefault();
         updateAim3D();
@@ -1449,8 +1481,12 @@ window.Kaiju3D = window.Kaiju3D || {};
       e.stopPropagation();
       sfx.unlock();
       updateAim3D();
-      kaiju.triggerAbility('grab', frameWorld);
-      ui.touchBtnGrab.textContent = soldiers.held ? 'THROW' : 'GRAB';
+      if (isHumanMode()) {
+        kaiju.triggerAbility('grab', frameWorld);
+        ui.touchBtnGrab.textContent = soldiers.held ? 'THROW' : 'GRAB';
+      } else if (kaiju && kaiju.def.abilities && kaiju.def.abilities.special) {
+        kaiju.triggerAbility('special', frameWorld);
+      }
     });
   }
 
@@ -1689,9 +1725,10 @@ window.Kaiju3D = window.Kaiju3D || {};
     frameInput.ascend = isHumanMode()
       ? Boolean(kaiju && kaiju.isFlying && (pressedCodes.has('Space') || touchState.ascendHeld))
       : false;
+    const hasFSpecial = Boolean(!isHumanMode() && kaiju && kaiju.def.abilities && kaiju.def.abilities.special);
     frameInput.descend = isHumanMode()
       ? Boolean(kaiju && kaiju.isFlying && (pressedCodes.has('KeyX') || touchState.descendHeld))
-      : (pressedCodes.has('ControlLeft') || pressedCodes.has('ControlRight') || pressedCodes.has('KeyF') || touchState.descendHeld);
+      : (pressedCodes.has('ControlLeft') || pressedCodes.has('ControlRight') || (!hasFSpecial && pressedCodes.has('KeyF')) || touchState.descendHeld);
     frameInput.beam = isHumanMode()
       ? Boolean(hudBeamHeld || touchState.beamHeld || mouseShootHeld)
       : (pressedCodes.has('KeyB') || hudBeamHeld || touchState.beamHeld);
@@ -1781,6 +1818,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       if (typeof soldiers.updateAggregatesOnly === 'function') soldiers.updateAggregatesOnly(dt, kaiju, frameWorld);
     }
     city.update(dt, vfx, kaiju.x, kaiju.z, (isHumanMode() ? 280 : 760) * getEffectiveZoom());
+    if (typeof city.updateSpawnedCrystals === 'function') city.updateSpawnedCrystals(dt, frameWorld);
     if (typeof city.updateThrownCars === 'function') city.updateThrownCars(dt, frameWorld);
     vfx.update(dt);
     sky.update(dt);

@@ -141,7 +141,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.targetAltitude = 0;
       this.wingPhase = 0;
       this.wingFlapIntensity = 0;
-      this.cooldowns = { beam: 0, sweep: 0, melee: 0, roar: 0 };
+      this.cooldowns = { beam: 0, sweep: 0, melee: 0, roar: 0, special: 0 };
 
       const segCount = def.stats.tailSegments ?? 14;
       const tailBaseY = def.stats.tailBaseY ?? 17;

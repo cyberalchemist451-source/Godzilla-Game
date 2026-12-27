@@ -1019,7 +1019,8 @@ window.Kaiju3D.Abilities = (function () {
     const pushSolidCyl = renderer.pushCylinder ? renderer.pushCylinder.bind(renderer) : pushGlowCyl;
     const pushSolidSph = renderer.pushSphere ? renderer.pushSphere.bind(renderer) : pushGlowSph;
     const pushSolidWedge = renderer.pushWedge ? renderer.pushWedge.bind(renderer) : null;
-    const helpers = { pushGlowSph, pushGlowCyl, pushSolidCyl, pushSolidSph, pushSolidWedge };
+    const pushSolidCrystal = renderer.pushCrystal ? renderer.pushCrystal.bind(renderer) : pushSolidWedge;
+    const helpers = { pushGlowSph, pushGlowCyl, pushSolidCyl, pushSolidSph, pushSolidWedge, pushSolidCrystal };
 
     for (let i = 0; i < specialRenderers.length; i++) {
       specialRenderers[i](renderer, kaiju, time, helpers);

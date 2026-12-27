@@ -73,6 +73,7 @@ window.Kaiju3D.Renderer = (function () {
   uniform vec3 uAmbientLow;
   uniform vec3 uAmbientHigh;
   uniform float uLightStrength;
+  uniform float uCrystalPass;
 
   out vec4 fragColor;
 
@@ -187,6 +188,30 @@ window.Kaiju3D.Renderer = (function () {
       vec3 fireTint = mix(baseRgb, vec3(0.96, 0.995, 1.0), hotCore * 0.62);
       shaded = fireTint * (1.28 + hotCore * 1.15);
       alpha = vColor.a * radial;
+    } else if (uCrystalPass > 0.5) {
+      // Faceted translucent glass/mineral crystal shader (sharp specular glints, Fresnel rim & internal refraction)
+      float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+      float fresnel = pow(1.0 - ndotv, 2.2);
+      vec3 H = normalize(L + V);
+      vec3 H2 = normalize(normalize(vec3(-L.x, abs(L.y) + 0.55, -L.z)) + V);
+      float spec = pow(max(dot(N, H), 0.0), 46.0) * 1.25 + pow(max(dot(N, H2), 0.0), 20.0) * 0.45;
+      float emFactor = clamp(vEmissive, 0.0, 1.2);
+      float shimmer = 0.5 + 0.5 * sin(vSkinPos.x * 0.35 + vSkinPos.y * 0.22 - vSkinPos.z * 0.31);
+      vec3 deepCore = mix(vec3(0.08, 0.46, 0.78), baseRgb, 0.52);
+      vec3 glassBody = mix(deepCore, baseRgb * vec3(0.88, 1.02, 1.12), fresnel * 0.65 + wrapDiff * 0.35);
+      vec3 glowCore = mix(vec3(0.32, 0.88, 1.0), vec3(0.92, 0.99, 1.0), shimmer * 0.45 + fresnel * 0.40);
+      if (uCrystalPass > 1.5) {
+        // Additive outer glass shell: only Fresnel edges + crisp facet specular glints shimmer over sky/city
+        float sheen = clamp(fresnel * 0.85 + spec * 0.90, 0.0, 1.4);
+        shaded = mix(glowCore, vec3(0.96, 0.99, 1.0), clamp(spec, 0.0, 1.0)) * (0.55 + emFactor * 0.85);
+        alpha = vColor.a * sheen;
+      } else {
+        vec3 litCrystal = glassBody * (ambient * 0.85 + wrapDiff * (uLightStrength * 1.05))
+          + glowCore * (emFactor * (0.48 + 0.38 * ndotv + 0.32 * fresnel))
+          + vec3(0.70, 0.96, 1.0) * (fresnel * (0.45 + emFactor * 0.35))
+          + vec3(0.96, 0.995, 1.0) * spec;
+        shaded = litCrystal;
+      }
     } else {
       float rim = pow(1.0 - max(dot(N, V), 0.0), 4.0) * rimStr;
       float emFactor = max(clamp(vEmissive, 0.0, 1.0), burnEmissive);
@@ -660,6 +685,53 @@ window.Kaiju3D.Renderer = (function () {
     return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
   }
 
+  // Faceted hexagonal quartz crystal prism (base y=0..shoulder y=0.68..sharp off-center crystal point y=1.0)
+  function createCrystalGeometry() {
+    const verts = [];
+    const indices = [];
+    function pushTri(a, b, c) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy;
+      let ny = uz * vx - ux * vz;
+      let nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+      const base = verts.length / 6;
+      verts.push(a[0], a[1], a[2], nx, ny, nz);
+      verts.push(b[0], b[1], b[2], nx, ny, nz);
+      verts.push(c[0], c[1], c[2], nx, ny, nz);
+      indices.push(base, base + 1, base + 2);
+    }
+
+    const SIDES = 6;
+    const radScale = [1.0, 0.94, 1.04, 0.92, 1.02, 0.96];
+    const shYScale = [0.66, 0.72, 0.64, 0.71, 0.65, 0.70];
+    const baseRing = [];
+    const shRing = [];
+    for (let i = 0; i < SIDES; i++) {
+      const ang = (i / SIDES) * Math.PI * 2 + 0.18;
+      const rb = 0.50 * radScale[i];
+      const rs = 0.36 * radScale[i];
+      baseRing.push([Math.sin(ang) * rb, 0, Math.cos(ang) * rb]);
+      shRing.push([Math.sin(ang) * rs, shYScale[i], Math.cos(ang) * rs]);
+    }
+    const apex = [0.025, 1.0, -0.02];
+    const baseCenter = [0, 0, 0];
+
+    for (let i = 0; i < SIDES; i++) {
+      const n = (i + 1) % SIDES;
+      // Hexagonal shaft side quad (2 flat-shaded triangles, CCW outward)
+      pushTri(baseRing[i], baseRing[n], shRing[n]);
+      pushTri(baseRing[i], shRing[n], shRing[i]);
+      // Pyramidal termination crystal facet
+      pushTri(shRing[i], shRing[n], apex);
+      // Base cap
+      pushTri(baseCenter, baseRing[n], baseRing[i]);
+    }
+    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
   // Smooth 18-sided cylinder centered on Y (-0.5..0.5, radius 0.5)
   function createCylinderGeometry(sides = 18) {
     const verts = [];
@@ -1000,6 +1072,7 @@ window.Kaiju3D.Renderer = (function () {
       this.uAmbientLow = gl.getUniformLocation(this.program, 'uAmbientLow');
       this.uAmbientHigh = gl.getUniformLocation(this.program, 'uAmbientHigh');
       this.uLightStrength = gl.getUniformLocation(this.program, 'uLightStrength');
+      this.uCrystalPass = gl.getUniformLocation(this.program, 'uCrystalPass');
 
       this.skyProgram = this._createProgram(SKY_VERT, SKY_FRAG);
       this.uSkyInvViewProj = gl.getUniformLocation(this.skyProgram, 'uInvViewProj');
@@ -1038,6 +1111,7 @@ window.Kaiju3D.Renderer = (function () {
       this.batches = {
         box: new InstancedBatch(gl, createBoxGeometry(), 12288),
         wedge: new InstancedBatch(gl, createWedgeGeometry(), 1280),
+        crystal: new InstancedBatch(gl, createCrystalGeometry(), 1024),
         cylinder: new InstancedBatch(gl, createCylinderGeometry(18), 1792),
         capsule: new InstancedBatch(gl, createCapsuleGeometry(28, 6, 6), 384),
         sphere: new InstancedBatch(gl, createSphereGeometry(10, 16), 2048),
@@ -1049,7 +1123,8 @@ window.Kaiju3D.Renderer = (function () {
         claw: new InstancedBatch(gl, createClawGeometry(6, 8), 512),
         wingTri: new InstancedBatch(gl, createWingTriGeometry(4), 256),
         glowCylinder: new InstancedBatch(gl, createCylinderGeometry(24), 256),
-        glowSphere: new InstancedBatch(gl, createSphereGeometry(16, 24), 512)
+        glowSphere: new InstancedBatch(gl, createSphereGeometry(16, 24), 512),
+        glowCrystal: new InstancedBatch(gl, createCrystalGeometry(), 512)
       };
 
       this.scratchMat = Mat4.create();
@@ -1105,6 +1180,7 @@ window.Kaiju3D.Renderer = (function () {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       this.batches.box.reset();
       this.batches.wedge.reset();
+      this.batches.crystal.reset();
       this.batches.cylinder.reset();
       this.batches.capsule.reset();
       this.batches.sphere.reset();
@@ -1117,6 +1193,7 @@ window.Kaiju3D.Renderer = (function () {
       this.batches.wingTri.reset();
       this.batches.glowCylinder.reset();
       this.batches.glowSphere.reset();
+      this.batches.glowCrystal.reset();
     }
 
     pushShape(kind, tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
@@ -1130,6 +1207,13 @@ window.Kaiju3D.Renderer = (function () {
 
     pushWedge(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
       this.pushShape('wedge', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushCrystal(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0.5) {
+      this.pushShape('crystal', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+      if (emissive > 0.12 && this.batches.glowCrystal) {
+        this.pushShape('glowCrystal', tx, ty, tz, yaw, pitch, roll, sx * 1.05, sy * 1.03, sz * 1.05, r, g, b, 0.34, emissive);
+      }
     }
 
     pushTohoFin(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
@@ -1239,6 +1323,7 @@ window.Kaiju3D.Renderer = (function () {
       gl.uniform3f(this.uAmbientLow, ambLo[0], ambLo[1], ambLo[2]);
       gl.uniform3f(this.uAmbientHigh, ambHi[0], ambHi[1], ambHi[2]);
       gl.uniform1f(this.uLightStrength, this.atmosphere.lightStrength);
+      gl.uniform1f(this.uCrystalPass, 0.0);
 
       // Opaque world + Kaiju pass
       gl.depthMask(true);
@@ -1255,12 +1340,22 @@ window.Kaiju3D.Renderer = (function () {
       this.batches.elytronStripes.flush();
       this.batches.claw.flush();
       this.batches.wingTri.flush();
+      if (this.batches.crystal && this.batches.crystal.count > 0) {
+        gl.uniform1f(this.uCrystalPass, 1.0);
+        this.batches.crystal.flush();
+        gl.uniform1f(this.uCrystalPass, 0.0);
+      }
 
-      // Additive translucent glow pass (fiery Atomic Breath & plasma plumes)
+      // Additive translucent glow pass (fiery Atomic Breath, plasma plumes & glassy crystal facets)
       gl.depthMask(false);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       this.batches.glowCylinder.flush();
       this.batches.glowSphere.flush();
+      if (this.batches.glowCrystal && this.batches.glowCrystal.count > 0) {
+        gl.uniform1f(this.uCrystalPass, 2.0);
+        this.batches.glowCrystal.flush();
+        gl.uniform1f(this.uCrystalPass, 0.0);
+      }
       gl.depthMask(true);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 

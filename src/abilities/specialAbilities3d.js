@@ -983,11 +983,12 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
 
     },
-    render3D(renderer, kaiju, time, { pushGlowSph, pushGlowCyl, pushSolidCyl, pushSolidSph, pushSolidWedge }) {
+    render3D(renderer, kaiju, time, { pushGlowSph, pushGlowCyl, pushSolidCyl, pushSolidSph, pushSolidWedge, pushSolidCrystal }) {
     if (kaiju.activeCrystalEruption) {
       const ce = kaiju.activeCrystalEruption;
       const retractStart = ce.duration - 0.45;
       const fade = ce.elapsed > retractStart ? Math.max(0, 1 - (ce.elapsed - retractStart) / 0.45) : 1;
+      const pushCry = pushSolidCrystal || pushSolidWedge;
       for (let i = 0; i < ce.crystals.length; i++) {
         const c = ce.crystals[i];
         const age = ce.elapsed - c.delay;
@@ -997,26 +998,130 @@ window.Kaiju3D = window.Kaiju3D || {};
         if (rise <= 0.02) continue;
         const curH = c.h * rise;
         const curW = c.w * (0.65 + 0.35 * rise);
-        // Cracked ground collar around spire base
-        pushSolidSph(c.x, 1.5, c.z, curW * 0.95, 5.5, curW * 0.95, 0.18, 0.22, 0.28, 1, 0);
-        if (pushSolidWedge) {
-          // Main jutting translucent white-cyan crystal monolith leaning outward radially
-          pushSolidWedge(c.x, 0, c.z, c.az, c.tilt, 0, curW, curH, curW * 1.08, 0.86, 0.96, 1.0, 1, 0.82);
-          // Secondary flanking crystal shards at base
-          pushSolidWedge(
-            c.x + Math.cos(c.az) * (curW * 0.35), 0, c.z - Math.sin(c.az) * (curW * 0.35),
-            c.az + 0.55, c.tilt + 0.16, 0.22,
-            curW * 0.62, curH * 0.64, curW * 0.68, 0.62, 0.90, 1.0, 1, 0.72
+        // Dark fractured earth & crystalline root collar around spire base
+        pushSolidSph(c.x, 1.5, c.z, curW * 1.15, 6.0, curW * 1.15, 0.14, 0.18, 0.26, 1, 0);
+        if (pushCry) {
+          // Main jutting glassy hexagonal crystal monolith leaning outward radially
+          pushCry(c.x, 0, c.z, c.az, c.tilt, 0, curW, curH, curW * 1.06, 0.78, 0.95, 1.0, 1, 0.86);
+          // Secondary flanking faceted crystal shards at base
+          pushCry(
+            c.x + Math.cos(c.az) * (curW * 0.38), 0, c.z - Math.sin(c.az) * (curW * 0.38),
+            c.az + 0.65, c.tilt + 0.18, 0.24,
+            curW * 0.58, curH * 0.62, curW * 0.62, 0.56, 0.88, 1.0, 1, 0.76
           );
-          pushSolidWedge(
-            c.x - Math.cos(c.az) * (curW * 0.32), 0, c.z + Math.sin(c.az) * (curW * 0.32),
-            c.az - 0.55, c.tilt + 0.12, -0.24,
-            curW * 0.54, curH * 0.52, curW * 0.58, 0.74, 0.94, 1.0, 1, 0.75
+          pushCry(
+            c.x - Math.cos(c.az) * (curW * 0.34), 0, c.z + Math.sin(c.az) * (curW * 0.34),
+            c.az - 0.65, c.tilt + 0.14, -0.26,
+            curW * 0.50, curH * 0.50, curW * 0.54, 0.68, 0.92, 1.0, 1, 0.78
           );
         }
-        pushGlowSph(c.x, curH * 0.32, c.z, curW * 0.85, curH * 0.45, curW * 0.85, 0.40, 0.90, 1.0, 0.46 * fade, 2.0);
+        pushGlowSph(c.x, curH * 0.34, c.z, curW * 0.88, curH * 0.45, curW * 0.88, 0.40, 0.90, 1.0, 0.44 * fade, 2.0);
       }
     }
+    }
+  });
+
+  // SpaceGodzilla F: Permanent Growing Crystal Monolith planted at cursor
+  Abilities.registerKind('crystalMonolith', {
+    trigger(kaiju, slotKey, ability, world) {
+      const { city, vfx } = world;
+      const landDepth = (city.depth || 2400) - (city.bayDepth || 0);
+      const pad = 54;
+      const adx = (world.aim ? world.aim.x : kaiju.x + Math.sin(kaiju.yaw) * 240) - kaiju.x;
+      const adz = (world.aim ? world.aim.z : kaiju.z + Math.cos(kaiju.yaw) * 240) - kaiju.z;
+      const aDist = Math.hypot(adx, adz) || 1;
+      const clampDist = MathUtil.clamp(aDist, 64, ability.range ?? 780);
+      const aimYaw = Math.atan2(adx, adz);
+      kaiju.yaw = MathUtil.turnTowards(kaiju.yaw, aimYaw, 2.0, 14, 0.14);
+      const tx = MathUtil.clamp(kaiju.x + (adx / aDist) * clampDist, pad, (city.width || 2400) - pad);
+      const tz = MathUtil.clamp(kaiju.z + (adz / aDist) * clampDist, pad, landDepth - pad);
+
+      const baseHeight = ability.baseHeight ?? 155;
+      const baseWidth = ability.baseWidth ?? 52;
+      const baseRadius = ability.baseRadius ?? 32;
+      const spawnRadius = ability.spawnRadius ?? 68;
+      const spawnDamage = ability.spawnDamage ?? 240;
+
+      const shards = [];
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+        shards.push({
+          ang,
+          distFrac: 0.30 + (i % 2) * 0.12,
+          pitch: 0.28 + Math.random() * 0.20,
+          roll: (i % 2 === 0 ? 1 : -1) * (0.14 + Math.random() * 0.12),
+          hFrac: 0.34 + Math.random() * 0.20,
+          wFrac: 0.36 + Math.random() * 0.14,
+          shade: i % 2 === 0 ? 0.84 : 0.96
+        });
+      }
+
+      const crystal = {
+        x: tx,
+        z: tz,
+        yaw: aimYaw + (Math.random() - 0.5) * 0.65,
+        tilt: 0.18 + Math.random() * 0.08, // slight natural crystal cant (~10-15 deg)
+        roll: (Math.random() - 0.5) * 0.10,
+        baseHeight,
+        baseWidth,
+        baseRadius,
+        curScale: 0.18,
+        curHeight: baseHeight * 0.18,
+        curWidth: baseWidth * 0.18,
+        curRadius: baseRadius * 0.18,
+        age: 0,
+        eruptDuration: 0.28,
+        growthDuration: ability.growthDuration ?? 60.0,
+        maxScale: ability.maxScale ?? 1.5,
+        hp: ability.maxHp ?? 380,
+        maxHp: ability.maxHp ?? 380,
+        hitFlash: 0,
+        growTick: 0.25,
+        moteTick: 0.20,
+        shards
+      };
+
+      if (!Array.isArray(city.spawnedCrystals)) city.spawnedCrystals = [];
+      if (city.spawnedCrystals.length >= 32) {
+        const oldest = city.spawnedCrystals.shift();
+        if (oldest && vfx) vfx.spawnShockwave(oldest.x, 12, oldest.z, 64, 0.45, 0.92, 1.0, 0.32);
+      }
+      city.spawnedCrystals.push(crystal);
+
+      // Eruption damage & seismic burst where crystal juts out of the earth
+      kaiju.roarTimer = Math.max(kaiju.roarTimer || 0, 0.42);
+      kaiju.roarDuration = Math.max(kaiju.roarDuration || 1.0, 0.65);
+      vfx.spawnScorch(tx, tz, baseWidth * 1.1, 0.08, 0.16, 0.26);
+      vfx.spawnShockwave(tx, 10, tz, spawnRadius * 1.25, 0.44, 0.94, 1.0, 0.44);
+      vfx.spawnShockwave(tx, 26, tz, spawnRadius * 0.85, 0.82, 0.98, 1.0, 0.34);
+      vfx.addShake(ability.shake ?? 9.5, 0.34);
+      for (let p = 0; p < 10; p++) {
+        const ang = (p / 10) * Math.PI * 2 + Math.random() * 0.25;
+        vfx.spawnParticle({
+          x: tx + Math.cos(ang) * 16, y: 8, z: tz + Math.sin(ang) * 16,
+          vx: Math.cos(ang) * (95 + Math.random() * 90),
+          vy: 110 + Math.random() * 140,
+          vz: Math.sin(ang) * (95 + Math.random() * 90),
+          gravity: 320,
+          size: p % 2 === 0 ? 9.5 : 7.0, endSize: 2.0,
+          r: p % 2 === 0 ? 0.78 : 0.42, g: p % 2 === 0 ? 0.96 : 0.88, b: 1.0,
+          a: 0.94, emissive: 0.88, life: 0.56, shape: 'box'
+        });
+      }
+      city.damageInCone3D(tx, 0, tz, 0, Math.PI, spawnRadius, baseHeight + 45, spawnDamage, vfx);
+      city.crushTreesCircle(tx, 0, tz, spawnRadius * 0.9, vfx);
+      city.damageCarsInArc(tx, tz, 0, spawnRadius, Math.PI * 2, 85, vfx);
+      if (world.junior) {
+        world.junior.applyConeAttack(tx, 0, tz, 0, Math.PI, spawnRadius + 12, baseHeight + 45, spawnDamage * 0.48, 480, 175, 0.85, world);
+      }
+      if (world.military) {
+        world.military.destroyInRadius3D(tx, 42, tz, spawnRadius + 24, baseHeight + 45, world);
+      }
+      if (world.sfx && typeof world.sfx.playCrystalEruption === 'function') {
+        world.sfx.playCrystalEruption();
+      } else if (world.sfx) {
+        world.sfx.playTailSwipe();
+      }
     }
   });
 
