@@ -460,10 +460,14 @@ window.Kaiju3D = window.Kaiju3D || {};
           armSpread = side * (0.82 - clapAmt * 0.78);
           elbowBend = 0.18;
         } else if (isThrow) {
-          const thr = Math.sin(punch * Math.PI);
-          armPitch = 2.6 - thr * 1.4;
-          armSpread = side * 0.26;
-          elbowBend = 0.20;
+          // Sweep from overhead grip (2.6) forward-down to release (~0.58), then lower smoothly to idle sides!
+          const throwFwd = Math.sin(Math.min(1, punch / 0.45) * Math.PI * 0.5);
+          const returnT = punch > 0.45 ? (punch - 0.45) / 0.55 : 0;
+          const smoothRet = returnT * returnT * (3 - 2 * returnT);
+          const releasePitch = 2.6 * (1 - throwFwd) + 0.56 * throwFwd;
+          armPitch = releasePitch * (1 - smoothRet) + walkArmPitch * smoothRet;
+          armSpread = side * (0.28 * (1 - smoothRet)) + armSpread * smoothRet;
+          elbowBend = 0.22 * (1 - smoothRet) + walkElbow * smoothRet;
         } else if (gammaFrac > 0.02) {
           const vib = Math.sin(time * (24 + gammaTier * 12) + side) * 0.05 * gammaFrac;
           armPitch = 1.45 + gammaFrac * 0.32 + vib;

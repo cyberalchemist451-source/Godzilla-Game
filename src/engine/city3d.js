@@ -1835,9 +1835,9 @@ window.Kaiju3D.City = (function () {
       car.vx = vx;
       car.vy = vy;
       car.vz = vz;
-      car.vPitch = (Math.random() - 0.5) * 7.5 + 4.2;
-      car.vRoll = (Math.random() - 0.5) * 6.5;
-      car.vYaw = (Math.random() - 0.5) * 4.0;
+      car.vPitch = 8.2 + Math.random() * 2.6;
+      car.vRoll = (Math.random() < 0.5 ? -1 : 1) * (4.6 + Math.random() * 2.4);
+      car.vYaw = (Math.random() - 0.5) * 2.8;
       car.alive = true;
       this.thrownCars.push(car);
     }
@@ -2453,11 +2453,54 @@ window.Kaiju3D.City = (function () {
       };
     }
 
+    _carLocal3D(car, ox, oy, oz, yBase) {
+      const dy = oy - 0.65;
+      const sinR = Math.sin(car.roll || 0), cosR = Math.cos(car.roll || 0);
+      const x1 = ox * cosR - dy * sinR;
+      const y1 = ox * sinR + dy * cosR;
+      const sinP = Math.sin(car.pitch || 0), cosP = Math.cos(car.pitch || 0);
+      const y2 = y1 * cosP - oz * sinP;
+      const z2 = y1 * sinP + oz * cosP;
+      const sinY = Math.sin(car.yaw || 0), cosY = Math.cos(car.yaw || 0);
+      return {
+        x: car.x + cosY * x1 + sinY * z2,
+        y: (yBase ?? 0.4) + 0.65 + y2,
+        z: car.z - sinY * x1 + cosY * z2
+      };
+    }
+
     _pushCarWheel(renderer, car, ox, oz, yaw, y, dmg) {
-      const p = this._carLocal(car, ox, oz);
+      const pitch = car.pitch || 0;
+      const roll = car.roll || 0;
+      const p = (!pitch && !roll) ? (() => {
+        const l = this._carLocal(car, ox, oz);
+        return { x: l.x, y: y + 0.30, z: l.z };
+      })() : this._carLocal3D(car, ox, 0.30, oz, y);
       const tire = dmg > 0.7 ? 0.04 : 0.07;
-      renderer.pushCylinder(p.x, y + 0.30, p.z, yaw, 0, Math.PI * 0.5, 0.30, 0.22, 0.30, tire, tire, tire, 1, 0);
-      renderer.pushCylinder(p.x, y + 0.30, p.z, yaw, 0, Math.PI * 0.5, 0.13, 0.24, 0.13, 0.58, 0.58, 0.60, 1, 0);
+      let wy = yaw, wp = 0, wr = Math.PI * 0.5;
+      if (pitch || roll) {
+        const rotCar = (vx, vy, vz) => {
+          const sinR = Math.sin(roll), cosR = Math.cos(roll);
+          const x1 = vx * cosR - vy * sinR, y1 = vx * sinR + vy * cosR;
+          const sinP = Math.sin(pitch), cosP = Math.cos(pitch);
+          const y2 = y1 * cosP - vz * sinP, z2 = y1 * sinP + vz * cosP;
+          const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
+          return { x: x1 * cosY + z2 * sinY, y: y2, z: -x1 * sinY + z2 * cosY };
+        };
+        const uW = rotCar(1, 0, 0);
+        const fW = rotCar(0, 0, 1);
+        const sW = rotCar(0, -1, 0);
+        wp = Math.asin(Math.max(-1, Math.min(1, -fW.y)));
+        if (Math.abs(fW.y) < 0.998) {
+          wy = Math.atan2(fW.x, fW.z);
+          wr = Math.atan2(sW.y, uW.y);
+        } else {
+          wy = Math.atan2(sW.x, sW.z);
+          wr = fW.y > 0 ? Math.atan2(-uW.x, -uW.z) : Math.atan2(-uW.x, uW.z);
+        }
+      }
+      renderer.pushCylinder(p.x, p.y, p.z, wy, wp, wr, 0.30, 0.22, 0.30, tire, tire, tire, 1, 0);
+      renderer.pushCylinder(p.x, p.y, p.z, wy, wp, wr, 0.13, 0.24, 0.13, 0.58, 0.58, 0.60, 1, 0);
     }
 
     _renderCar3D(renderer, car, color, detailed, streetDetail = false) {
@@ -2472,14 +2515,22 @@ window.Kaiju3D.City = (function () {
       const roll = car.roll || 0;
       const y = car.y ?? 0.4;
       const s = 1.18;
-      const cabin = this._carLocal(car, 0, -0.14 * s);
-      const glass = this._carLocal(car, 0, -0.10 * s);
-      renderer.pushBox(car.x, y + 0.62, car.z, 1.74 * s, 0.42, 3.92 * s, r, g, b, 1, 0, yaw, pitch, roll);
-      renderer.pushBox(cabin.x, y + 1.02, cabin.z, 1.50 * s, 0.52, 2.08 * s, r * 0.80, g * 0.80, b * 0.84, 1, 0, yaw, pitch, roll);
+      const pos3D = (ox, oy, oz) => {
+        if (!pitch && !roll) {
+          const l = this._carLocal(car, ox, oz);
+          return { x: l.x, y: y + oy, z: l.z };
+        }
+        return this._carLocal3D(car, ox, oy, oz, y);
+      };
+      const hull = pos3D(0, 0.62, 0);
+      const cabin = pos3D(0, 1.02, -0.14 * s);
+      const glass = pos3D(0, 1.06, -0.10 * s);
+      renderer.pushBox(hull.x, hull.y, hull.z, 1.74 * s, 0.42, 3.92 * s, r, g, b, 1, 0, yaw, pitch, roll);
+      renderer.pushBox(cabin.x, cabin.y, cabin.z, 1.50 * s, 0.52, 2.08 * s, r * 0.80, g * 0.80, b * 0.84, 1, 0, yaw, pitch, roll);
       const glassA = dmg > 0.62 ? 0.22 : dmg > 0.38 ? 0.38 : 0.64;
       const glassR = dmg > 0.38 ? 0.16 : 0.36;
       const glassG = dmg > 0.62 ? 0.22 : 0.50;
-      renderer.pushBox(glass.x, y + 1.06, glass.z, 1.32 * s, 0.36, 1.74 * s, glassR, glassG, 0.62, glassA, dmg > 0.62 ? 0 : 0.12, yaw, pitch, roll);
+      renderer.pushBox(glass.x, glass.y, glass.z, 1.32 * s, 0.36, 1.74 * s, glassR, glassG, 0.62, glassA, dmg > 0.62 ? 0 : 0.12, yaw, pitch, roll);
       if (!detailed) {
         if (!streetDetail) return;
         this._pushCarWheel(renderer, car, -1.08, 1.38, yaw, y, dmg);
@@ -2489,40 +2540,40 @@ window.Kaiju3D.City = (function () {
         return;
       }
 
-      const hood = this._carLocal(car, 0, 1.38);
-      const trunk = this._carLocal(car, 0, -1.50);
-      const roof = this._carLocal(car, 0, -0.20 * s);
-      const frontBumper = this._carLocal(car, 0, 2.28);
-      const rearBumper = this._carLocal(car, 0, -2.28);
-      const grille = this._carLocal(car, 0, 2.18);
-      const plate = this._carLocal(car, 0, -2.32);
-      renderer.pushBox(hood.x, y + 0.82, hood.z, 1.58 * s, 0.12, 1.18 * s, r * 0.92, g * 0.92, b * 0.94, 1, 0, yaw);
-      renderer.pushBox(trunk.x, y + 0.80, trunk.z, 1.52 * s, 0.12, 0.92 * s, r * 0.88, g * 0.88, b * 0.90, 1, 0, yaw);
-      renderer.pushBox(roof.x, y + 1.30, roof.z, 1.38 * s, 0.10, 1.42 * s, r * 0.74, g * 0.74, b * 0.78, 1, 0, yaw);
-      renderer.pushBox(frontBumper.x, y + 0.46, frontBumper.z, 1.62 * s, 0.18, 0.18, 0.14, 0.14, 0.15, 1, 0, yaw);
-      renderer.pushBox(rearBumper.x, y + 0.46, rearBumper.z, 1.62 * s, 0.18, 0.18, 0.14, 0.14, 0.15, 1, 0, yaw);
-      renderer.pushBox(grille.x, y + 0.62, grille.z, 0.72 * s, 0.18, 0.07, 0.08, 0.08, 0.09, 1, 0, yaw);
-      renderer.pushBox(plate.x, y + 0.54, plate.z, 0.48, 0.14, 0.05, 0.86, 0.84, 0.72, 1, 0, yaw);
+      const hood = pos3D(0, 0.82, 1.38);
+      const trunk = pos3D(0, 0.80, -1.50);
+      const roof = pos3D(0, 1.30, -0.20 * s);
+      const frontBumper = pos3D(0, 0.46, 2.28);
+      const rearBumper = pos3D(0, 0.46, -2.28);
+      const grille = pos3D(0, 0.62, 2.18);
+      const plate = pos3D(0, 0.54, -2.32);
+      renderer.pushBox(hood.x, hood.y, hood.z, 1.58 * s, 0.12, 1.18 * s, r * 0.92, g * 0.92, b * 0.94, 1, 0, yaw, pitch, roll);
+      renderer.pushBox(trunk.x, trunk.y, trunk.z, 1.52 * s, 0.12, 0.92 * s, r * 0.88, g * 0.88, b * 0.90, 1, 0, yaw, pitch, roll);
+      renderer.pushBox(roof.x, roof.y, roof.z, 1.38 * s, 0.10, 1.42 * s, r * 0.74, g * 0.74, b * 0.78, 1, 0, yaw, pitch, roll);
+      renderer.pushBox(frontBumper.x, frontBumper.y, frontBumper.z, 1.62 * s, 0.18, 0.18, 0.14, 0.14, 0.15, 1, 0, yaw, pitch, roll);
+      renderer.pushBox(rearBumper.x, rearBumper.y, rearBumper.z, 1.62 * s, 0.18, 0.18, 0.14, 0.14, 0.15, 1, 0, yaw, pitch, roll);
+      renderer.pushBox(grille.x, grille.y, grille.z, 0.72 * s, 0.18, 0.07, 0.08, 0.08, 0.09, 1, 0, yaw, pitch, roll);
+      renderer.pushBox(plate.x, plate.y, plate.z, 0.48, 0.14, 0.05, 0.86, 0.84, 0.72, 1, 0, yaw, pitch, roll);
 
-      const headL = this._carLocal(car, -0.66, 2.14);
-      const headR = this._carLocal(car, 0.66, 2.14);
-      const tailL = this._carLocal(car, -0.68, -2.18);
-      const tailR = this._carLocal(car, 0.68, -2.18);
+      const headL = pos3D(-0.66, 0.64, 2.14);
+      const headR = pos3D(0.66, 0.64, 2.14);
+      const tailL = pos3D(-0.68, 0.64, -2.18);
+      const tailR = pos3D(0.68, 0.64, -2.18);
       const lamp = dmg > 0.48 ? 0.28 : 0.95;
-      renderer.pushBox(headL.x, y + 0.64, headL.z, 0.32, 0.14, 0.09, lamp, lamp * 0.96, lamp * 0.72, 1, dmg > 0.48 ? 0.08 : 0.72, yaw);
-      renderer.pushBox(headR.x, y + 0.64, headR.z, 0.32, 0.14, 0.09, lamp, lamp * 0.96, lamp * 0.72, 1, dmg > 0.48 ? 0.08 : 0.72, yaw);
-      renderer.pushBox(tailL.x, y + 0.64, tailL.z, 0.34, 0.12, 0.09, 0.82, 0.10, 0.08, 1, dmg > 0.7 ? 0.12 : 0.48, yaw);
-      renderer.pushBox(tailR.x, y + 0.64, tailR.z, 0.34, 0.12, 0.09, 0.82, 0.10, 0.08, 1, dmg > 0.7 ? 0.12 : 0.48, yaw);
+      renderer.pushBox(headL.x, headL.y, headL.z, 0.32, 0.14, 0.09, lamp, lamp * 0.96, lamp * 0.72, 1, dmg > 0.48 ? 0.08 : 0.72, yaw, pitch, roll);
+      renderer.pushBox(headR.x, headR.y, headR.z, 0.32, 0.14, 0.09, lamp, lamp * 0.96, lamp * 0.72, 1, dmg > 0.48 ? 0.08 : 0.72, yaw, pitch, roll);
+      renderer.pushBox(tailL.x, tailL.y, tailL.z, 0.34, 0.12, 0.09, 0.82, 0.10, 0.08, 1, dmg > 0.7 ? 0.12 : 0.48, yaw, pitch, roll);
+      renderer.pushBox(tailR.x, tailR.y, tailR.z, 0.34, 0.12, 0.09, 0.82, 0.10, 0.08, 1, dmg > 0.7 ? 0.12 : 0.48, yaw, pitch, roll);
 
-      const mirrorL = this._carLocal(car, -1.02, 0.48);
-      const mirrorR = this._carLocal(car, 1.02, 0.48);
-      renderer.pushBox(mirrorL.x, y + 1.04, mirrorL.z, 0.09, 0.12, 0.18, 0.10, 0.10, 0.11, 1, 0, yaw);
-      renderer.pushBox(mirrorR.x, y + 1.04, mirrorR.z, 0.09, 0.12, 0.18, 0.10, 0.10, 0.11, 1, 0, yaw);
+      const mirrorL = pos3D(-1.02, 1.04, 0.48);
+      const mirrorR = pos3D(1.02, 1.04, 0.48);
+      renderer.pushBox(mirrorL.x, mirrorL.y, mirrorL.z, 0.09, 0.12, 0.18, 0.10, 0.10, 0.11, 1, 0, yaw, pitch, roll);
+      renderer.pushBox(mirrorR.x, mirrorR.y, mirrorR.z, 0.09, 0.12, 0.18, 0.10, 0.10, 0.11, 1, 0, yaw, pitch, roll);
 
-      const sideL = this._carLocal(car, -0.88, -0.10);
-      const sideR = this._carLocal(car, 0.88, -0.10);
-      renderer.pushBox(sideL.x, y + 1.04, sideL.z, 0.06, 0.32, 1.66, glassR, glassG, 0.62, glassA, 0.08, yaw);
-      renderer.pushBox(sideR.x, y + 1.04, sideR.z, 0.06, 0.32, 1.66, glassR, glassG, 0.62, glassA, 0.08, yaw);
+      const sideL = pos3D(-0.88, 1.04, -0.10);
+      const sideR = pos3D(0.88, 1.04, -0.10);
+      renderer.pushBox(sideL.x, sideL.y, sideL.z, 0.06, 0.32, 1.66, glassR, glassG, 0.62, glassA, 0.08, yaw, pitch, roll);
+      renderer.pushBox(sideR.x, sideR.y, sideR.z, 0.06, 0.32, 1.66, glassR, glassG, 0.62, glassA, 0.08, yaw, pitch, roll);
 
       this._pushCarWheel(renderer, car, -1.08, 1.38, yaw, y, dmg);
       this._pushCarWheel(renderer, car, 1.08, 1.38, yaw, y, dmg);
@@ -2530,23 +2581,26 @@ window.Kaiju3D.City = (function () {
       this._pushCarWheel(renderer, car, 1.08, -1.38, yaw, y, dmg);
 
       if (dmg > 0.18) {
-        const dent = this._carLocal(car, 0.48, 0.64);
-        renderer.pushBox(dent.x, y + 0.76, dent.z, 0.52, 0.09, 0.82, 0.12, 0.11, 0.10, 1, 0, yaw + 0.18);
+        const dent = pos3D(0.48, 0.76, 0.64);
+        renderer.pushBox(dent.x, dent.y, dent.z, 0.52, 0.09, 0.82, 0.12, 0.11, 0.10, 1, 0, yaw + 0.18, pitch, roll);
       }
       if (dmg > 0.42) {
-        const scrape = this._carLocal(car, -0.74, -0.40);
-        renderer.pushBox(scrape.x, y + 0.68, scrape.z, 0.12, 0.20, 1.32, 0.18, 0.16, 0.14, 1, 0, yaw);
+        const scrape = pos3D(-0.74, 0.68, -0.40);
+        renderer.pushBox(scrape.x, scrape.y, scrape.z, 0.12, 0.20, 1.32, 0.18, 0.16, 0.14, 1, 0, yaw, pitch, roll);
       }
       if (dmg > 0.45) {
-        const smoke = this._carLocal(car, 0.06, 1.10);
-        renderer.pushBox(smoke.x, y + 1.58, smoke.z, 0.48, 0.62, 0.48, 0.28, 0.28, 0.28, 0.42, 0, yaw);
-        renderer.pushBox(smoke.x, y + 2.06, smoke.z, 0.66, 0.54, 0.66, 0.24, 0.24, 0.24, 0.28, 0, yaw);
+        const smoke = pos3D(0.06, 1.58, 1.10);
+        const smoke2 = pos3D(0.06, 2.06, 1.10);
+        renderer.pushBox(smoke.x, smoke.y, smoke.z, 0.48, 0.62, 0.48, 0.28, 0.28, 0.28, 0.42, 0, yaw, pitch, roll);
+        renderer.pushBox(smoke2.x, smoke2.y, smoke2.z, 0.66, 0.54, 0.66, 0.24, 0.24, 0.24, 0.28, 0, yaw, pitch, roll);
       }
       if (dmg > 0.68) {
-        const burn = this._carLocal(car, 0.12, 0.98);
-        renderer.pushBox(burn.x, y + 0.90, burn.z, 1.02, 0.07, 0.80, 0.08, 0.05, 0.04, 1, 0.15, yaw);
-        renderer.pushBox(burn.x, y + 1.14, burn.z, 0.38, 0.36, 0.38, 1.0, 0.42, 0.08, 0.9, 0.95, yaw);
-        renderer.pushBox(burn.x, y + 1.50, burn.z, 0.26, 0.32, 0.26, 1.0, 0.72, 0.18, 0.75, 1.0, yaw);
+        const burn = pos3D(0.12, 0.90, 0.98);
+        const burn2 = pos3D(0.12, 1.14, 0.98);
+        const burn3 = pos3D(0.12, 1.50, 0.98);
+        renderer.pushBox(burn.x, burn.y, burn.z, 1.02, 0.07, 0.80, 0.08, 0.05, 0.04, 1, 0.15, yaw, pitch, roll);
+        renderer.pushBox(burn2.x, burn2.y, burn2.z, 0.38, 0.36, 0.38, 1.0, 0.42, 0.08, 0.9, 0.95, yaw, pitch, roll);
+        renderer.pushBox(burn3.x, burn3.y, burn3.z, 0.26, 0.32, 0.26, 1.0, 0.72, 0.18, 0.75, 1.0, yaw, pitch, roll);
       }
     }
 
