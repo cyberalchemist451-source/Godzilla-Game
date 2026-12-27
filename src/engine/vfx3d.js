@@ -236,9 +236,11 @@ window.Kaiju3D.VFX = (function () {
       return null;
     }
 
-    spawnShockwave(x, y, z, maxRadius, r = 0.45, g = 0.9, b = 1.0, life = 0.36) {
+    spawnShockwave(x, y, z, maxRadius, r = 0.45, g = 0.9, b = 1.0, life = 0.36, startRadiusOverride = null) {
       if (this.shockwaves.length >= MAX_SHOCKWAVES) this.shockwaves.shift();
-      const startRadius = maxRadius < 10 ? Math.max(0.16, maxRadius * 0.16) : 12;
+      const startRadius = startRadiusOverride !== null
+        ? startRadiusOverride
+        : (maxRadius < 10 ? Math.max(0.16, maxRadius * 0.16) : 12);
       this.shockwaves.push({
         x, y, z,
         radius: startRadius,
@@ -309,8 +311,9 @@ window.Kaiju3D.VFX = (function () {
       if (this.gammaBlasts.length >= 4) this.gammaBlasts.shift();
       this.gammaBlasts.push({ x, y: Math.max(2, y), z, elapsed: 0, duration, radius });
       this.spawnExplosion(x, Math.max(22, y), z, 2.0);
-      this.spawnShockwave(x, 16, z, radius * 1.25, 0.28, 1.0, 0.34, 0.62);
-      this.spawnShockwave(x, 52, z, radius * 1.05, 0.72, 1.0, 0.46, 0.72);
+      // Primary street-level emerald shockwave sweeping smoothly from Hulk's palms out to exact AoE radius
+      this.spawnShockwave(x, 1.4, z, radius, 0.28, 1.0, 0.36, 1.10, 1.8);
+      this.spawnShockwave(x, 4.8, z, radius * 0.88, 0.68, 1.0, 0.52, 0.88, 1.4);
       this.spawnGammaCrater(x, z, Math.max(88, radius * 0.30), 36);
       this.addShake(15.5, 0.58);
       for (let i = 0; i < 24; i++) {
@@ -724,12 +727,35 @@ window.Kaiju3D.VFX = (function () {
           const flR = 65 + (1 - fl) * (gb.radius * 0.85);
           renderer.pushGlowSphere(gb.x, gb.y + 38, gb.z, flR, flR * 0.92, flR, 0.68, 1.0, 0.52, 0.90 * fl, 2.2);
         }
-        if (p < 0.46 && renderer.pushGlowSphere && renderer.pushGlowCylinder) {
-          const sw = p / 0.46;
-          const swFade = Math.max(0, 1 - sw);
-          const domeR = 45 + sw * (gb.radius * 1.18);
-          renderer.pushGlowSphere(gb.x, 22, gb.z, domeR, domeR * 0.62, domeR, 0.40, 1.0, 0.38, 0.34 * swFade, 2.0);
-          renderer.pushGlowCylinder(gb.x, 12, gb.z, 0, 0, 0, domeR * 1.12, 14 * swFade + 4, domeR * 1.12, 0.24, 0.96, 0.30, 0.58 * swFade, 2.0);
+        if (p < 0.58 && renderer.pushGlowSphere && renderer.pushGlowCylinder) {
+          const sw = Math.min(1, p / 0.45);
+          const swEase = 1 - Math.pow(1 - sw, 2.4);
+          const swFade = p < 0.45 ? Math.max(0.18, 1 - sw * 0.65) : Math.max(0, 1 - (p - 0.45) / 0.13);
+          const waveR = 2.0 + swEase * (gb.radius - 2.0);
+          // Ground-hugging expanding emerald shockwave dome + bright glowing AoE pressure wall racing to exact blast radius
+          renderer.pushGlowSphere(gb.x, 8, gb.z, waveR * 0.92, Math.max(18, 42 * (1 - sw * 0.45)), waveR * 0.92, 0.34, 1.0, 0.36, 0.32 * swFade, 2.1);
+          renderer.pushGlowCylinder(gb.x, 2.2, gb.z, 0, 0, 0, waveR * 2.0, 6.5 * swFade + 2.5, waveR * 2.0, 0.22, 0.96, 0.30, 0.48 * swFade, 2.0);
+          // Crisp 36-segment glowing green Mach shockwave wall & exact outer AoE perimeter ring
+          const waveSegs = 36;
+          const segArc = (2 * Math.PI * waveR) / waveSegs * 1.08;
+          const wallH = 11.0 * swFade + 2.2;
+          const wallThick = 6.5 * swFade + 2.5;
+          for (let k = 0; k < waveSegs; k++) {
+            const ang = (k / waveSegs) * Math.PI * 2;
+            const wx = gb.x + Math.cos(ang) * waveR;
+            const wz = gb.z + Math.sin(ang) * waveR;
+            renderer.pushBox(wx, wallH * 0.45 + 0.5, wz, wallThick, wallH, segArc, 0.38, 1.0, 0.42, 0.88 * swFade, 1.0, -ang, 0, 0);
+            renderer.pushGlowSphere(wx, 2.4, wz, wallThick * 0.85, wallH * 0.42, segArc * 0.56, 0.42, 1.0, 0.46, 0.42 * swFade, 2.2, -ang, 0, 0);
+          }
+          // Subtle pulsing green AoE boundary indicator at full gb.radius so player sees exact clap reach
+          const ringFade = Math.max(0, 1 - p / 0.58) * 0.72;
+          const ringSegLen = (2 * Math.PI * gb.radius) / waveSegs * 0.84;
+          for (let k = 0; k < waveSegs; k++) {
+            const ang = (k / waveSegs) * Math.PI * 2;
+            const rx = gb.x + Math.cos(ang) * gb.radius;
+            const rz = gb.z + Math.sin(ang) * gb.radius;
+            renderer.pushBox(rx, 1.1, rz, 4.2, 1.6, ringSegLen, 0.34, 1.0, 0.40, ringFade, 1.0, -ang, 0, 0);
+          }
         }
         const stemH = 55 + rise * 235;
         const stemR = (28 + rise * 30) * (0.75 + 0.25 * fade);
@@ -842,16 +868,16 @@ window.Kaiju3D.VFX = (function () {
         const s = this.shockwaves[i];
         const t = s.life / s.maxLife;
         const small = s.maxRadius < 10;
-        const segs = 12;
-        const segLen = (2 * Math.PI * s.radius) / segs * 0.92;
-        const thick = small ? Math.max(0.08, s.maxRadius * 0.085) * t : 4.5 * t;
-        const tall = small ? Math.max(0.04, s.maxRadius * 0.045) * t : 3.5 * t;
-        const yOff = small ? tall * 0.5 + 0.04 : 2;
+        const segs = s.maxRadius > 40 ? 28 : 12;
+        const segLen = (2 * Math.PI * s.radius) / segs * 0.96;
+        const thick = small ? Math.max(0.08, s.maxRadius * 0.085) * t : (s.maxRadius > 120 ? 7.5 : 4.5) * t;
+        const tall = small ? Math.max(0.04, s.maxRadius * 0.045) * t : (s.maxRadius > 120 ? 6.5 : 3.5) * t;
+        const yOff = small ? tall * 0.5 + 0.04 : Math.max(1.2, tall * 0.42);
         for (let k = 0; k < segs; k++) {
           const ang = (k / segs) * Math.PI * 2;
           const sx = s.x + Math.cos(ang) * s.radius;
           const sz = s.z + Math.sin(ang) * s.radius;
-          renderer.pushBox(sx, s.y + yOff, sz, thick, tall, segLen, s.r, s.g, s.b, 0.8 * t, 0.9, -ang, 0, 0);
+          renderer.pushBox(sx, s.y + yOff, sz, thick, tall, segLen, s.r, s.g, s.b, 0.86 * t, 1.0, -ang, 0, 0);
         }
       }
 
