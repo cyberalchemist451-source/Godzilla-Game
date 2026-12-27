@@ -4,10 +4,10 @@ window.Kaiju3D = window.Kaiju3D || {};
   const HumanRegistry = window.Kaiju3D.HumanRegistry;
   const Rig = window.Kaiju3D.HumanRig;
 
-  // Avengers 2012 organic muscle skin, torn purple shorts, & pure shader-driven 2D vascularity
+  // Avengers 2012 unified olive-green skin tone for smooth sculptural lighting & pure shader 2D vascularity
   const SKIN = [0.22, 0.44, 0.18];
-  const SKIN_LIT = [0.28, 0.53, 0.23];
-  const SKIN_DARK = [0.15, 0.31, 0.13];
+  const SKIN_LIT = [0.245, 0.475, 0.20];
+  const SKIN_DARK = [0.195, 0.40, 0.165];
   const HAIR = [0.06, 0.07, 0.06];
   const SHORTS = [0.33, 0.18, 0.42];
   const SHORTS_DARK = [0.21, 0.11, 0.29];
@@ -389,24 +389,22 @@ window.Kaiju3D = window.Kaiju3D || {};
         const ankleW = xf(ankle.x, ankle.y, ankle.z);
         const footW = xf(foot.x, foot.y, foot.z + 0.11);
 
-        // Seamless hip/glute bridge embedded smoothly inside pelvis shorts + thick capsule thighs
+        // Smooth tapered muscular thighs seamlessly emerging from shorts
         drawHi(renderer, hipW, yaw, bodyPitch, bodyRoll, 0.38, 0.34, 0.36, shorts, 1, 0);
-        drawHi(renderer, xf(side * 0.22, hip.y + 0.04, hip.z - 0.12), yaw, bodyPitch, bodyRoll, 0.34, 0.30, 0.30, shortsDark, 1, 0);
-        drawCapSeg(renderer, hipW, kneeW, 0.35, 0.34, skin, 1, hulkEm, 1.24);
+        drawHi(renderer, xf(side * 0.22, hip.y + 0.04, hip.z - 0.11), yaw, bodyPitch, bodyRoll, 0.34, 0.30, 0.30, shortsDark, 1, 0);
+        drawCapSeg(renderer, hipW, kneeW, 0.355, 0.345, skin, 1, hulkEm, 1.24);
         drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.00, 0, 0.11, 0.37, 0.36, 0.36, shorts, 'hi', 0);
         drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.03, side * 0.06, -0.02, 0.16, 0.16, 0.18, shortsDark, 'hi', 0);
-        // Sculpted vastus lateralis & medialis teardrop quad sweeps
-        drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.085, side * 0.04, -0.04, 0.24, 0.34, 0.16, skinLit, 'hi', hulkEm);
-        drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.075, -side * 0.05, -0.09, 0.19, 0.26, 0.14, skin, 'hi', hulkEm);
+        // Subtle flush quadriceps sweep (no knobby side-bulges)
+        drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.032, side * 0.015, -0.02, 0.27, 0.36, 0.21, skinLit, 'hi', hulkEm);
 
-        // Large seamless knee ball + massive protruding diamond gastrocnemius calves (2012 build)
-        drawHi(renderer, kneeW, yaw, bodyPitch, bodyRoll, 0.27, 0.26, 0.27, skin, 1, hulkEm);
+        // Clean sculpted knee & smooth tapered calf muscle
+        drawHi(renderer, kneeW, yaw, bodyPitch, bodyRoll, 0.265, 0.255, 0.265, skin, 1, hulkEm);
         drawCapSeg(renderer, kneeW, ankleW, 0.285, 0.275, skin, 1, hulkEm, 1.24);
-        drawPlateOnBone(renderer, kneeW, ankleW, bodyRightW, bodyFwdW, -0.065, side * 0.03, 0.06, 0.25, 0.34, 0.20, skinLit, 'hi', hulkEm);
-        drawPlateOnBone(renderer, kneeW, ankleW, bodyRightW, bodyFwdW, 0.045, 0, 0.02, 0.19, 0.32, 0.14, skin, 'hi', hulkEm);
+        drawPlateOnBone(renderer, kneeW, ankleW, bodyRightW, bodyFwdW, -0.024, side * 0.012, 0.05, 0.24, 0.34, 0.21, skinLit, 'hi', hulkEm);
 
         // Seamless thick ankle bridge + broad sculpted muscular bare feet
-        drawHi(renderer, ankleW, yaw, ankleFlexPitch, bodyRoll, 0.20, 0.16, 0.20, skinDark, 1, hulkEm);
+        drawHi(renderer, ankleW, yaw, ankleFlexPitch, bodyRoll, 0.205, 0.16, 0.205, skin, 1, hulkEm);
         drawHi(renderer, footW, yaw, ankleFlexPitch, bodyRoll, 0.29, 0.14, 0.44, skin, 1, hulkEm);
         drawHi(renderer, xf(foot.x, foot.y + 0.04, foot.z + 0.07), yaw, ankleFlexPitch, bodyRoll, 0.22, 0.12, 0.26, skinLit, 1, hulkEm);
         for (const toe of [-0.078, 0, 0.078]) {
@@ -418,33 +416,27 @@ window.Kaiju3D = window.Kaiju3D || {};
       drawHi(renderer, torsoXf(0, pelvisY + 0.05, 0.01), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.66, 0.32, 0.48, shorts, 1, 0);
       drawHi(renderer, torsoXf(0, pelvisY + 0.14, 0.02), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.62, 0.16, 0.44, shortsDark, 1, 0);
 
-      // Core abdominal six-pack & flaring lower lats (high-poly rounded musculature)
-      drawHi(renderer, torsoXf(0, pelvisY + 0.31, 0.03), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.72, 0.38, 0.48, skinDark, 1, hulkEm);
+      // Smooth broad abdominal core & flush abdominal bands (blended into torso contour, not separate ovals)
+      drawHi(renderer, torsoXf(0, pelvisY + 0.31, 0.03), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.74, 0.40, 0.49, skin, 1, hulkEm);
       for (let i = 0; i < 3; i++) {
-        const ay = pelvisY + 0.20 + i * 0.085;
+        const ay = pelvisY + 0.21 + i * 0.085;
         for (const side of [-1, 1]) {
-          drawHi(renderer, torsoXf(side * 0.10, ay, 0.225), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.19, 0.095, 0.12, skinLit, 1, hulkEm);
+          drawHi(renderer, torsoXf(side * 0.095, ay, 0.205), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.175, 0.078, 0.085, skinLit, 1, hulkEm);
         }
       }
 
-      // Colossal broad Avengers 2012 chest, rounded pec slabs, lat-to-armpit wings & mountainous trapezius yoke
+      // Colossal broad Avengers 2012 V-tapered chest, flush pec planes, smooth lat sweep & integrated trapezius collar
       const shHuffY = enragedHuff * 0.056;
-      drawHi(renderer, torsoXf(0, torsoY + 0.06 + enragedHuff * 0.014, 0.05 + enragedHuff * 0.022), oTorso.yaw, oTorso.pitch, oTorso.roll, 1.06 + enragedHuff * 0.03, 0.56 + enragedHuff * 0.02, 0.68 + enragedHuff * 0.03, skin, 1, hulkEm);
+      drawHi(renderer, torsoXf(0, torsoY + 0.06 + enragedHuff * 0.014, 0.045 + enragedHuff * 0.022), oTorso.yaw, oTorso.pitch, oTorso.roll, 1.08 + enragedHuff * 0.03, 0.58 + enragedHuff * 0.02, 0.68 + enragedHuff * 0.03, skin, 1, hulkEm);
+      drawHi(renderer, torsoXf(0, torsoY + 0.01, -0.02), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.96, 0.48, 0.58, skin, 1, hulkEm);
       for (const side of [-1, 1]) {
-        const oPec = torsoOri(side * 0.16, -0.05, side * 0.08);
-        const oTrap = torsoOri(0, -0.20, side * 0.26);
-        const oLat = torsoOri(-side * 0.18, 0.05, side * 0.22);
-        // Smooth organic rounded pectoral lobes bridging smoothly into deltoid
-        drawHi(renderer, torsoXf(side * 0.23, torsoY + 0.09 + shHuffY * 0.35, 0.26 + enragedHuff * 0.024), oPec.yaw, oPec.pitch, oPec.roll, 0.44, 0.26, 0.22, skinLit, 1, hulkEm);
-        // Seamless pectoral-to-shoulder bridge muscle
-        drawHi(renderer, torsoXf(side * 0.38, torsoY + 0.13 + shHuffY * 0.65, 0.14), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.28, 0.24, 0.28, skin, 1, hulkEm);
-        // Mountainous rounded trapezius slope
-        drawHi(renderer, torsoXf(side * 0.24, torsoY + 0.30 + shHuffY, -0.01), oTrap.yaw, oTrap.pitch, oTrap.roll, 0.44, 0.25, 0.38, skin, 1, hulkEm);
-        // Flaring latissimus wing bridging armpit seamlessly to shoulder socket
-        drawHi(renderer, torsoXf(side * 0.36, torsoY - 0.02, -0.06), oLat.yaw, oLat.pitch, oLat.roll, 0.36, 0.42, 0.34, skinDark, 1, hulkEm);
+        const oPec = torsoOri(side * 0.14, -0.04, side * 0.06);
+        const oTrap = torsoOri(0, -0.18, side * 0.24);
+        // Smooth broad pectoral planes flush with ribcage
+        drawHi(renderer, torsoXf(side * 0.22, torsoY + 0.08 + shHuffY * 0.35, 0.225 + enragedHuff * 0.020), oPec.yaw, oPec.pitch, oPec.roll, 0.46, 0.26, 0.20, skinLit, 1, hulkEm);
+        // Smooth broad trapezius slope merging cleanly into shoulder delts
+        drawHi(renderer, torsoXf(side * 0.23, torsoY + 0.275 + shHuffY, -0.01), oTrap.yaw, oTrap.pitch, oTrap.roll, 0.44, 0.23, 0.38, skin, 1, hulkEm);
       }
-      // Thick rounded dorsal spine bulge
-      drawHi(renderer, torsoXf(0, torsoY + 0.14, -0.26), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.40, 0.50, 0.28, skinDark, 1, hulkEm);
 
       // 3. Long Ape-Like High-Poly Arms, Zero-Gap Shoulder Bridges, Behind-Back -> Overhead Punch Windup
       for (let i = 0; i < 2; i++) {
@@ -565,23 +557,20 @@ window.Kaiju3D = window.Kaiju3D || {};
           };
         }
 
-        // Multi-lobe colossal shoulder deltoid socket (anterior, lateral, posterior heads eliminate ALL rotation gaps)
-        drawHi(renderer, shW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.36, 0.34, 0.36, skin, 1, hulkEm);
-        drawHi(renderer, torsoXf(shLocal.x + side * 0.03, shLocal.y + 0.04, shLocal.z + 0.03), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.34, 0.32, 0.34, skinLit, 1, hulkEm);
-        drawHi(renderer, torsoXf(shLocal.x - side * 0.04, shLocal.y + 0.02, shLocal.z - 0.04), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.32, 0.30, 0.32, skinDark, 1, hulkEm);
+        // Smooth unified shoulder deltoid + sleek tapered bicep/forearm capsules (eliminates multi-ball lumpiness)
+        drawHi(renderer, shW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.39, 0.35, 0.38, skin, 1, hulkEm);
 
-        // High-poly overlapping organic upper arm capsule + bulging bicep peak & tricep horseshoe
-        drawCapSeg(renderer, shW, elW, 0.245, 0.240, skin, 1, hulkEm, 1.24);
-        drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, 0.052, 0, 0, 0.21, 0.34, 0.14, skinLit, 'hi', hulkEm);
-        drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, -0.045, 0, 0.02, 0.19, 0.30, 0.13, skinDark, 'hi', hulkEm);
+        // Smooth muscular upper arm capsule + flush bicep contour
+        drawCapSeg(renderer, shW, elW, 0.255, 0.248, skin, 1, hulkEm, 1.24);
+        drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, 0.022, 0, 0, 0.22, 0.35, 0.16, skinLit, 'hi', hulkEm);
 
-        // Seamless high-poly elbow ball + massive muscular ape forearm capsule
+        // Seamless high-poly elbow + smooth thick muscular forearm capsule
         drawHi(renderer, elW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.23, 0.22, 0.23, skin, 1, hulkEm);
-        drawCapSeg(renderer, elW, wrW, 0.270, 0.260, skin, 1, hulkEm, 1.24);
-        drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.062, 0, 0.02, 0.23, 0.38, 0.15, skinLit, 'hi', hulkEm);
+        drawCapSeg(renderer, elW, wrW, 0.275, 0.265, skin, 1, hulkEm, 1.24);
+        drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.025, 0, 0.02, 0.24, 0.37, 0.18, skinLit, 'hi', hulkEm);
 
-        // Seamless wrist & sculpted titanic knuckles/fists (all smooth hiSpheres/capsules, zero flat cubes!)
-        drawHi(renderer, wrW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.20, 0.18, 0.20, skinDark, 1, hulkEm);
+        // Seamless wrist & sculpted titanic knuckles/fists
+        drawHi(renderer, wrW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.20, 0.185, 0.20, skin, 1, hulkEm);
         const fOrient = drawCapSeg(renderer, wrW, fistW, 0.22, 0.18, skin, 1, hulkEm, 1.24);
         drawHi(renderer, fistW, fOrient.yaw, fOrient.pitch, 0, 0.27, 0.25, 0.25, skinLit, 1, hulkEm);
 
