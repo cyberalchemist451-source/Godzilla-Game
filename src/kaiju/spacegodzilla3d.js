@@ -266,33 +266,33 @@ window.Kaiju3D = window.Kaiju3D || {};
           (11.6 - ft * 1.8) * S, 5.2 * SY, 8.2 * S, 0.34, 0.12, 0.22, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       }
 
-      // 4. SIGNATURE 1994 MOVIE-PROPORTIONED SINGLE-POINT SHOULDER CRYSTALS (~1.5x head height above shoulders)
+      // 4. SIGNATURE 1994 MOVIE-PROPORTIONED SINGLE-POINT SHOULDER CRYSTALS (compact spires peaking near crown level)
       const pushGlowCyl = renderer.pushGlowCylinder ? renderer.pushGlowCylinder.bind(renderer) : renderer.pushCylinder.bind(renderer);
       for (const side of [-1, 1]) {
-        const cx = bodyX + uOffX + rightX * (side * 12.4 * S) + sinY * (0.4 * S);
-        const cy = baseY + 40.2 * SY;
-        const cz = bodyZ + uOffZ + rightZ * (side * 12.4 * S) + cosY * (0.4 * S);
+        const cx = bodyX + uOffX + rightX * (side * 12.2 * S) + sinY * (0.4 * S);
+        const cy = baseY + 40.0 * SY;
+        const cz = bodyZ + uOffZ + rightZ * (side * 12.2 * S) + cosY * (0.4 * S);
         // Dark organic shoulder base + compact rocky crystalline socket rim
-        renderer.pushHiSphere(cx, cy + 0.8 * SY, cz, 12.2 * S, 10.8 * SY, 12.4 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw);
-        renderer.pushHiSphere(cx + rightX * (side * 1.0 * S), cy + 4.0 * SY, cz + rightZ * (side * 1.0 * S), 8.6 * S, 4.8 * SY, 9.0 * S, 0.18, 0.28, 0.42, 1, SKIN, bodyYaw, -0.12, -side * 0.36);
-        // Single-point faceted shoulder crystal rising moderately above head crown without dwarfing torso
-        const mx = cx + rightX * (side * 1.0 * S);
-        const my = cy + 2.6 * SY;
-        const mz = cz + rightZ * (side * 1.0 * S);
+        renderer.pushHiSphere(cx, cy + 0.6 * SY, cz, 10.6 * S, 9.4 * SY, 11.0 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw);
+        renderer.pushHiSphere(cx + rightX * (side * 0.8 * S), cy + 3.2 * SY, cz + rightZ * (side * 0.8 * S), 7.2 * S, 4.0 * SY, 7.6 * S, 0.18, 0.28, 0.42, 1, SKIN, bodyYaw, -0.12, -side * 0.42);
+        // Compact 1994 faceted shoulder crystal rising roughly to crown/head-top height
+        const mx = cx + rightX * (side * 0.8 * S);
+        const my = cy + 2.0 * SY;
+        const mz = cz + rightZ * (side * 0.8 * S);
         const mYaw = bodyYaw + side * 0.08;
         const mPitch = -0.12;
-        const mRoll = -side * 0.36;
+        const mRoll = -side * 0.42;
         pushCry(mx, my, mz, mYaw, mPitch, mRoll,
-          10.6 * S, 26.0 * SY, 11.4 * S, 0.80, 0.95, 1.0, 1, crystalGlow);
+          8.6 * S, 17.5 * SY, 9.2 * S, 0.80, 0.95, 1.0, 1, crystalGlow);
         // Compact basal mineral collar spurs hugging lower root
-        pushCry(mx + sinY * (2.8 * S), my + 0.5 * SY, mz + cosY * (2.8 * S),
-          mYaw + side * 0.34, -0.06, -side * 0.26, 5.2 * S, 9.4 * SY, 5.6 * S, 0.60, 0.88, 1.0, 1, crystalGlow * 0.86);
-        pushCry(mx - sinY * (2.8 * S) + rightX * (side * 1.4 * S), my + 0.3 * SY, mz - cosY * (2.8 * S) + rightZ * (side * 1.4 * S),
-          mYaw - side * 0.38, -0.20, -side * 0.52, 4.8 * S, 8.6 * SY, 5.2 * S, 0.64, 0.90, 1.0, 1, crystalGlow * 0.88);
+        pushCry(mx + sinY * (2.2 * S), my + 0.4 * SY, mz + cosY * (2.2 * S),
+          mYaw + side * 0.34, -0.06, -side * 0.30, 4.0 * S, 6.8 * SY, 4.4 * S, 0.60, 0.88, 1.0, 1, crystalGlow * 0.86);
+        pushCry(mx - sinY * (2.2 * S) + rightX * (side * 1.1 * S), my + 0.2 * SY, mz - cosY * (2.2 * S) + rightZ * (side * 1.1 * S),
+          mYaw - side * 0.38, -0.20, -side * 0.56, 3.8 * S, 6.2 * SY, 4.2 * S, 0.64, 0.90, 1.0, 1, crystalGlow * 0.88);
         // Internal translucent luminosity shaft scaled neatly inside the monolith
         pushGlowCyl(
-          mx + rightX * (-Math.sin(mRoll) * 10.2 * SY), my + Math.cos(mRoll) * 10.2 * SY, mz + rightZ * (-Math.sin(mRoll) * 10.2 * SY),
-          mYaw, mPitch, mRoll, 3.2 * S, 14.5 * SY, 3.2 * S, 0.45, 0.94, 1.0, 0.36 + beamRatio * 0.35, 2.2
+          mx + rightX * (-Math.sin(mRoll) * 6.8 * SY), my + Math.cos(mRoll) * 6.8 * SY, mz + rightZ * (-Math.sin(mRoll) * 6.8 * SY),
+          mYaw, mPitch, mRoll, 2.5 * S, 9.6 * SY, 2.5 * S, 0.45, 0.94, 1.0, 0.36 + beamRatio * 0.35, 2.2
         );
       }
 
