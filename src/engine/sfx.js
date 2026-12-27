@@ -2671,51 +2671,77 @@ window.Kaiju3D.SFX = (function () {
       noise.start(now, 0.02, 0.26);
     }
 
-    _playHulkCreatureRoar(duration = 1.48, level = 0.34) {
+    _playHulkCreatureRoar(duration = 1.36, level = 0.26) {
       if (!this.isReady()) return;
       const ctx = this.ctx;
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
-      this._duckMusic(0.38, Math.max(0.6, duration - 0.15), 0.65);
+      this._duckMusic(0.36, Math.max(0.6, duration - 0.15), 0.62);
 
-      const bus = ctx.createGain();
-      bus.gain.setValueAtTime(0, now);
-      bus.gain.linearRampToValueAtTime(level, now + 0.045);
-      bus.gain.linearRampToValueAtTime(level * 0.82, now + duration * 0.48);
-      bus.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      // Human chest-belt glottal source (138 -> 94 Hz, NO 40Hz kaiju sub-bass) sculpted through "R -> AAAAH" vocal formants
+      const rawBus = ctx.createGain();
+      rawBus.gain.setValueAtTime(0.001, now);
+      rawBus.gain.linearRampToValueAtTime(level, now + 0.045);
+      rawBus.gain.setValueAtTime(level, now + duration * 0.35);
+      rawBus.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(760, now);
-      lp.frequency.exponentialRampToValueAtTime(320, now + Math.max(0.3, duration - 0.08));
-      lp.Q.value = 1.3;
-      bus.connect(lp);
-      lp.connect(out);
-      if (this.roarEchoIn) lp.connect(this.roarEchoIn);
-      if (this.sfxHallSend) lp.connect(this.sfxHallSend);
+      const vocalDrive = ctx.createWaveShaper();
+      if (this.warmCurve) vocalDrive.curve = this.warmCurve;
+      rawBus.connect(vocalDrive);
 
-      const lfo = ctx.createOscillator();
-      const lfoG = ctx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.value = 28;
-      lfoG.gain.value = 15;
-      lfo.connect(lfoG);
-      lfo.start(now); lfo.stop(now + duration + 0.04);
+      // Parallel human vocal-tract formants: R onset (500/1100/1750 Hz) -> wide open belting AAAAH (780/1235/2520 Hz)
+      const f1 = ctx.createBiquadFilter();
+      f1.type = 'bandpass'; f1.Q.value = 4.5;
+      f1.frequency.setValueAtTime(520, now);
+      f1.frequency.linearRampToValueAtTime(785, now + 0.14);
 
-      for (const [type, f0, f1, gVal, det] of [
-        ['sine', 86, 44, 0.48, 0],
-        ['sawtooth', 114, 60, 0.36, -8],
-        ['sawtooth', 172, 90, 0.25, 9]
+      const f2 = ctx.createBiquadFilter();
+      f2.type = 'bandpass'; f2.Q.value = 6.0;
+      f2.frequency.setValueAtTime(1120, now);
+      f2.frequency.linearRampToValueAtTime(1235, now + 0.14);
+
+      const f3 = ctx.createBiquadFilter();
+      f3.type = 'bandpass'; f3.Q.value = 8.0;
+      f3.frequency.setValueAtTime(1750, now);
+      f3.frequency.linearRampToValueAtTime(2520, now + 0.16);
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 95;
+
+      const mix = ctx.createGain();
+      mix.gain.value = 1.45;
+      vocalDrive.connect(f1); f1.connect(hp);
+      vocalDrive.connect(f2); f2.connect(hp);
+      vocalDrive.connect(f3); f3.connect(hp);
+      hp.connect(mix);
+      mix.connect(out);
+      if (this.roarEchoIn) mix.connect(this.roarEchoIn);
+      if (this.sfxHallSend) mix.connect(this.sfxHallSend);
+
+      const vib = ctx.createOscillator();
+      const vibG = ctx.createGain();
+      vib.type = 'sine';
+      vib.frequency.value = 34;
+      vibG.gain.value = 11;
+      vib.connect(vibG);
+      vib.start(now); vib.stop(now + duration + 0.04);
+
+      for (const [type, f0, fPeak, f1Val, gVal, det] of [
+        ['sawtooth', 124, 152, 96, 0.56, 0],
+        ['sawtooth', 126, 154, 98, 0.42, -11],
+        ['triangle', 64, 76, 49, 0.22, 6] // gentle false-fold subharmonic rasp only
       ]) {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
         osc.type = type;
         osc.detune.value = det;
         osc.frequency.setValueAtTime(f0, now);
-        osc.frequency.exponentialRampToValueAtTime(f1, now + Math.max(0.25, duration - 0.06));
-        if (type === 'sawtooth') lfoG.connect(osc.frequency);
+        osc.frequency.linearRampToValueAtTime(fPeak, now + 0.14);
+        osc.frequency.exponentialRampToValueAtTime(f1Val, now + Math.max(0.28, duration - 0.05));
+        if (type === 'sawtooth') vibG.connect(osc.frequency);
         g.gain.value = gVal;
-        osc.connect(g); g.connect(bus);
+        osc.connect(g); g.connect(rawBus);
         osc.start(now); osc.stop(now + duration + 0.04);
       }
 
@@ -2723,18 +2749,19 @@ window.Kaiju3D.SFX = (function () {
         const breath = ctx.createBufferSource();
         breath.buffer = this.noiseBuffer; breath.loop = true;
         const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass'; bp.frequency.setValueAtTime(480, now); bp.Q.value = 1.2;
+        bp.type = 'bandpass'; bp.frequency.setValueAtTime(1450, now); bp.Q.value = 1.0;
         const bG = ctx.createGain();
         bG.gain.setValueAtTime(0, now);
-        bG.gain.linearRampToValueAtTime(level * 0.52, now + 0.07);
-        bG.gain.exponentialRampToValueAtTime(0.001, now + Math.max(0.3, duration - 0.08));
+        bG.gain.linearRampToValueAtTime(level * 0.48, now + 0.06);
+        bG.gain.exponentialRampToValueAtTime(0.001, now + Math.max(0.28, duration - 0.06));
         breath.connect(bp); bp.connect(bG); bG.connect(out);
         breath.start(now, 0.12); breath.stop(now + duration);
       }
     }
 
     _voiceUrl(key) {
-      if (key === 'hulk') return 'assets/audio/hulk-smash.mp3?v=voice1';
+      if (key === 'hulk') return 'assets/audio/hulk-smash.mp3?v=voice2';
+      if (key === 'hulkRoar') return 'assets/audio/hulk-roar.mp3?v=voice2';
       if (key === 'ironmonger') return 'assets/audio/ironmonger-scraps.mp3?v=voice1';
       if (key === 'ironman') return 'assets/audio/ironman-line.mp3?v=voice1';
       return null;
@@ -2763,6 +2790,7 @@ window.Kaiju3D.SFX = (function () {
 
     preloadVoices() {
       this._preloadVoiceClip('hulk');
+      this._preloadVoiceClip('hulkRoar');
       this._preloadVoiceClip('ironmonger');
       this._preloadVoiceClip('ironman');
     }
@@ -2844,12 +2872,12 @@ window.Kaiju3D.SFX = (function () {
     playHulkRoar(line = 'Hulk smash!') {
       if (this.muted) return;
       const played = this._playVoiceClip('hulk', {
-        gain: 1.15,
-        playbackRate: 0.96,
-        grit: true,
+        gain: 1.24,
+        playbackRate: 1.0,
+        grit: false,
         roarEcho: true,
-        hallSend: 0.48,
-        duck: 0.28
+        hallSend: 0.42,
+        duck: 0.26
       });
       if (!played && typeof location !== 'undefined' && location.protocol === 'file:' && typeof speechSynthesis !== 'undefined') {
         try {
@@ -2857,13 +2885,13 @@ window.Kaiju3D.SFX = (function () {
           const utter = new SpeechSynthesisUtterance(line);
           const voice = this._pickStaneVoice();
           if (voice) utter.voice = voice;
-          utter.pitch = 0.40;
-          utter.rate = 0.88;
+          utter.pitch = 0.52;
+          utter.rate = 0.94;
           utter.volume = 1.0;
           speechSynthesis.speak(utter);
         } catch (_) {}
       }
-      this._playHulkCreatureRoar(1.48, played ? 0.28 : 0.34);
+      if (!played) this._playHulkCreatureRoar(1.18, 0.24);
     }
 
     playHulkJump(charge = 0.5, sprinting = false) {
@@ -3034,77 +3062,32 @@ window.Kaiju3D.SFX = (function () {
     playHulkGammaMaxRoar() {
       this.stopGammaCharge();
       if (!this.isReady()) return;
-      const ctx = this.ctx;
-      const now = ctx.currentTime;
-      const out = this.sfxBus || this.masterGain;
-      const dur = 1.95;
-      const level = 0.56;
-      this._duckMusic(0.22, dur - 0.15, 0.72);
-
-      const bus = ctx.createGain();
-      bus.gain.setValueAtTime(0.001, now);
-      bus.gain.linearRampToValueAtTime(level, now + 0.035);
-      bus.gain.setValueAtTime(level, now + 0.55);
-      bus.gain.linearRampToValueAtTime(level * 0.76, now + dur * 0.62);
-      bus.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1080, now);
-      lp.frequency.exponentialRampToValueAtTime(360, now + dur - 0.1);
-      lp.Q.value = 1.5;
-      bus.connect(lp);
-      lp.connect(out);
-      if (this.roarEchoIn) lp.connect(this.roarEchoIn);
-      if (this.sfxHallSend) lp.connect(this.sfxHallSend);
-
-      const lfo = ctx.createOscillator();
-      const lfoG = ctx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.value = 34;
-      lfoG.gain.value = 22;
-      lfo.connect(lfoG);
-      lfo.start(now); lfo.stop(now + dur + 0.05);
-
-      for (const [type, f0, f1, gVal, det] of [
-        ['sine', 74, 40, 0.56, 0],
-        ['sawtooth', 108, 56, 0.44, -10],
-        ['sawtooth', 168, 86, 0.34, 11],
-        ['sawtooth', 238, 128, 0.22, -6]
-      ]) {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = type;
-        osc.detune.value = det;
-        osc.frequency.setValueAtTime(f0, now);
-        osc.frequency.exponentialRampToValueAtTime(f1, now + dur - 0.06);
-        if (type === 'sawtooth') lfoG.connect(osc.frequency);
-        g.gain.value = gVal;
-        osc.connect(g); g.connect(bus);
-        osc.start(now); osc.stop(now + dur + 0.05);
-      }
-
-      if (this.noiseBuffer) {
-        const breath = ctx.createBufferSource();
-        breath.buffer = this.noiseBuffer; breath.loop = true;
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass'; bp.frequency.setValueAtTime(580, now); bp.Q.value = 1.1;
-        const bG = ctx.createGain();
-        bG.gain.setValueAtTime(0.001, now);
-        bG.gain.linearRampToValueAtTime(level * 0.62, now + 0.05);
-        bG.gain.exponentialRampToValueAtTime(0.001, now + dur - 0.06);
-        breath.connect(bp); bp.connect(bG); bG.connect(out);
-        if (this.sfxHallSend) bG.connect(this.sfxHallSend);
-        breath.start(now, 0.12); breath.stop(now + dur);
-      }
+      const playedRoar = this._playVoiceClip('hulkRoar', {
+        gain: 1.32,
+        playbackRate: 0.96,
+        grit: false,
+        roarEcho: true,
+        hallSend: 0.50,
+        duck: 0.22
+      });
+      // Human "RAAAAAH!" formant backing layer (eliminates kaiju low-bass rumble)
+      this._playHulkCreatureRoar(1.44, playedRoar ? 0.20 : 0.38);
     }
 
     playGammaSmash(tier = 1, skipRoar = false) {
       this.stopGammaCharge();
       if (!this.isReady()) return;
-      // Big primal Hulk audio roar fires whenever the clap/smash detonates (unless the Tier-4 0.5s windup roar already fired)
+      // Big primal human Hulk "RAAAAAA!" roar fires whenever the clap/smash detonates (unless Tier-4 0.5s windup roar already fired)
       if (!skipRoar) {
-        this._playHulkCreatureRoar(1.25 + tier * 0.10, tier >= 4 ? 0.26 : 0.34);
+        const playedRoar = this._playVoiceClip('hulkRoar', {
+          gain: tier >= 3 ? 1.24 : 1.12,
+          playbackRate: 1.03 - tier * 0.015,
+          grit: false,
+          roarEcho: true,
+          hallSend: 0.42,
+          duck: 0.30
+        });
+        this._playHulkCreatureRoar(1.22 + tier * 0.08, playedRoar ? 0.16 : 0.30);
       }
       if (tier >= 4 && typeof this.playNuclearDetonation === 'function') {
         this.playNuclearDetonation();
