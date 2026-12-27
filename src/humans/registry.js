@@ -68,6 +68,9 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.wasJumpChargeHeld = false;
       this.isChargedJumping = false;
       this.heldCar = null;
+      this.liftTimer = 0;
+      this.liftDuration = 0.38;
+      this.liftStart = null;
       this.gammaSmashTimer = 0;
       this.gammaSmashDuration = 0.44;
       this.fireArmSide = 1;
@@ -247,9 +250,9 @@ window.Kaiju3D.HumanRegistry = (function () {
           : tier === 2
             ? meleeR * 5
             : meleeR * 3;
-      const unitDmg = tier === 4 ? 420 : tier === 3 ? 160 : tier === 2 ? 85 : 45;
-      const bldDmg = tier === 4 ? (ability.tier4BuildingDamage ?? 460) : tier === 3 ? 120 : tier === 2 ? 34 : 10;
-      const knock = tier === 4 ? 46 : tier === 3 ? 28 : tier === 2 ? 20 : 14;
+      const unitDmg = tier === 4 ? 950 : tier === 3 ? 420 : tier === 2 ? 240 : 140;
+      const bldDmg = tier === 4 ? (ability.tier4BuildingDamage ?? 720) : tier === 3 ? 320 : tier === 2 ? 140 : 55;
+      const knock = tier === 4 ? 48 : tier === 3 ? 32 : tier === 2 ? 24 : 16;
 
       if (world.soldiers && typeof world.soldiers.damageInRadius === 'function') {
         world.soldiers.damageInRadius(this.x, this.y + 0.5, this.z, radius, unitDmg, world, knock);
@@ -318,6 +321,9 @@ window.Kaiju3D.HumanRegistry = (function () {
       }
       this.gammaSmashTimer = 0.44;
       this.gammaSmashDuration = 0.44;
+      this.clawKind = 'clap';
+      this.clawTimer = 0.42;
+      this.clawDuration = 0.42;
       this.landPoseTimer = Math.max(this.landPoseTimer, tier >= 3 ? 0.58 : 0.36);
       if (world.sfx && typeof world.sfx.playGammaSmash === 'function') {
         world.sfx.playGammaSmash(tier);
@@ -378,9 +384,13 @@ window.Kaiju3D.HumanRegistry = (function () {
           }
           const nearCar = world.city.findNearestCar(this.x, this.z, this.def.stats.carGrabRange ?? 4.8);
           if (nearCar) {
+            const liftOrigin = { x: nearCar.x, y: 0.4, z: nearCar.z };
             const grabbed = world.city.pickupCar(nearCar);
             if (grabbed) {
               this.heldCar = grabbed;
+              this.liftStart = liftOrigin;
+              this.liftDuration = 0.38;
+              this.liftTimer = 0.38;
               world.city.activeHeldCar = grabbed;
               this.cooldowns.grab = 0.22;
               if (world.sfx && typeof world.sfx.playPunch === 'function') world.sfx.playPunch(false);
@@ -519,7 +529,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.clawKind = ability.kind;
 
         // Physically throw weight forward with a crisp step-in lunge
-        if (this.isPoweredArmor() && ability.kind === 'punch') {
+        if (this.isArticulatedHuman() && ability.kind === 'punch') {
           const fx = Math.sin(this.yaw);
           const fz = Math.cos(this.yaw);
           const curFwd = this.vx * fx + this.vz * fz;
@@ -528,7 +538,8 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.vx += fx * addFwd;
           this.vz += fz * addFwd;
           if (!this.isFlying && this.y <= (this.groundY ?? 0) + 0.14) {
-            if (world.sfx && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(true);
+            if (this.isPoweredArmor() && world.sfx && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(true);
+            else if (this.id === 'hulk' && world.sfx && typeof world.sfx.playFootstep === 'function') world.sfx.playFootstep();
             if (world.vfx && typeof world.vfx.spawnParticle === 'function') {
               const leadSide = -(this.clawSide || 1);
               const px = this.x + fx * 0.32 + Math.cos(this.yaw) * leadSide * 0.14;
@@ -559,10 +570,13 @@ window.Kaiju3D.HumanRegistry = (function () {
           hit = world.soldiers.damageInArc(this.x, this.z, this.yaw, range, arc, ability.damage ?? 16, world, ability.knock ?? 5) > 0;
         }
         if (world.city && typeof world.city.damageCarsInArc === 'function') {
-          const carDmg = ability.kind === 'kick' ? 8 : 6;
+          const carDmg = ability.kind === 'kick' ? 14 : Math.max(10, Math.round((ability.damage ?? 16) * 0.48));
           hit = world.city.damageCarsInArc(this.x, this.z, this.yaw, range, arc, carDmg, world.vfx) > 0 || hit;
         }
-        const building = world.city.findBuildingAtCircle(hx, hz, 0.55);
+        if (world.city && this.canDamageBuildings() && (ability.buildingDamage ?? 0) >= 24 && typeof world.city.damageInCone3D === 'function') {
+          hit = world.city.damageInCone3D(this.x, 0, this.z, this.yaw, arc * 0.55, range + 1.4, 30, ability.buildingDamage, world.vfx) > 0 || hit;
+        }
+        const building = world.city.findBuildingAtCircle(hx, hz, range > 3 ? 1.4 : 0.55);
         if (building) {
           hit = true;
           const markY = this.y + (ability.kind === 'kick' ? 0.55 : 1.12);
@@ -792,6 +806,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         if (this.cooldowns[key] > 0) this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
       }
       if (this.clawTimer > 0) this.clawTimer = Math.max(0, this.clawTimer - dt);
+      if (this.liftTimer > 0) this.liftTimer = Math.max(0, this.liftTimer - dt);
       if (this.gammaSmashTimer > 0) this.gammaSmashTimer = Math.max(0, this.gammaSmashTimer - dt);
       if (this.roarTimer > 0) this.roarTimer = Math.max(0, this.roarTimer - dt);
       if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt);
@@ -1041,12 +1056,27 @@ window.Kaiju3D.HumanRegistry = (function () {
       }
 
       if (this.heldCar && world.city) {
-        this.heldCar.x = this.x + Math.sin(this.yaw) * 0.22;
-        this.heldCar.y = this.y + (this.height || 2.95) - 0.18;
-        this.heldCar.z = this.z + Math.cos(this.yaw) * 0.22;
-        this.heldCar.yaw = this.yaw + Math.PI * 0.5;
-        this.heldCar.pitch = 0;
-        this.heldCar.roll = 0;
+        const endX = this.x + Math.sin(this.yaw) * 0.22;
+        const endY = this.y + (this.height || 2.95) - 0.14;
+        const endZ = this.z + Math.cos(this.yaw) * 0.22;
+        if (this.liftTimer > 0 && this.liftStart) {
+          const p = 1 - this.liftTimer / (this.liftDuration || 0.38);
+          const ease = 1 - Math.pow(1 - p, 3);
+          const arcOut = Math.sin(p * Math.PI) * 0.95;
+          this.heldCar.x = MathUtil.lerp(this.liftStart.x, endX, ease) + Math.sin(this.yaw) * arcOut;
+          this.heldCar.y = MathUtil.lerp(this.liftStart.y, endY, ease);
+          this.heldCar.z = MathUtil.lerp(this.liftStart.z, endZ, ease) + Math.cos(this.yaw) * arcOut;
+          this.heldCar.pitch = -Math.sin(p * Math.PI) * 0.45;
+          this.heldCar.roll = 0;
+          this.heldCar.yaw = this.yaw + Math.PI * 0.5 * ease;
+        } else {
+          this.heldCar.x = endX;
+          this.heldCar.y = endY;
+          this.heldCar.z = endZ;
+          this.heldCar.yaw = this.yaw + Math.PI * 0.5;
+          this.heldCar.pitch = 0;
+          this.heldCar.roll = 0;
+        }
         world.city.activeHeldCar = this.heldCar;
       }
 

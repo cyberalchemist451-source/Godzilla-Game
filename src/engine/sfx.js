@@ -2666,6 +2666,68 @@ window.Kaiju3D.SFX = (function () {
       noise.start(now, 0.02, 0.26);
     }
 
+    _playHulkCreatureRoar(duration = 1.48, level = 0.34) {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      this._duckMusic(0.38, Math.max(0.6, duration - 0.15), 0.65);
+
+      const bus = ctx.createGain();
+      bus.gain.setValueAtTime(0, now);
+      bus.gain.linearRampToValueAtTime(level, now + 0.045);
+      bus.gain.linearRampToValueAtTime(level * 0.82, now + duration * 0.48);
+      bus.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(760, now);
+      lp.frequency.exponentialRampToValueAtTime(320, now + Math.max(0.3, duration - 0.08));
+      lp.Q.value = 1.3;
+      bus.connect(lp);
+      lp.connect(out);
+      if (this.roarEchoIn) lp.connect(this.roarEchoIn);
+      if (this.sfxHallSend) lp.connect(this.sfxHallSend);
+
+      const lfo = ctx.createOscillator();
+      const lfoG = ctx.createGain();
+      lfo.type = 'sine';
+      lfo.frequency.value = 28;
+      lfoG.gain.value = 15;
+      lfo.connect(lfoG);
+      lfo.start(now); lfo.stop(now + duration + 0.04);
+
+      for (const [type, f0, f1, gVal, det] of [
+        ['sine', 86, 44, 0.48, 0],
+        ['sawtooth', 114, 60, 0.36, -8],
+        ['sawtooth', 172, 90, 0.25, 9]
+      ]) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = type;
+        osc.detune.value = det;
+        osc.frequency.setValueAtTime(f0, now);
+        osc.frequency.exponentialRampToValueAtTime(f1, now + Math.max(0.25, duration - 0.06));
+        if (type === 'sawtooth') lfoG.connect(osc.frequency);
+        g.gain.value = gVal;
+        osc.connect(g); g.connect(bus);
+        osc.start(now); osc.stop(now + duration + 0.04);
+      }
+
+      if (this.noiseBuffer) {
+        const breath = ctx.createBufferSource();
+        breath.buffer = this.noiseBuffer; breath.loop = true;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.setValueAtTime(480, now); bp.Q.value = 1.2;
+        const bG = ctx.createGain();
+        bG.gain.setValueAtTime(0, now);
+        bG.gain.linearRampToValueAtTime(level * 0.52, now + 0.07);
+        bG.gain.exponentialRampToValueAtTime(0.001, now + Math.max(0.3, duration - 0.08));
+        breath.connect(bp); bp.connect(bG); bG.connect(out);
+        breath.start(now, 0.12); breath.stop(now + duration);
+      }
+    }
+
     playHulkRoar(line = 'Hulk smash!') {
       if (this.muted) return;
       try {
@@ -2684,67 +2746,7 @@ window.Kaiju3D.SFX = (function () {
           speechSynthesis.speak(utter);
         }
       } catch (_) {}
-
-      if (!this.isReady()) return;
-      const ctx = this.ctx;
-      const now = ctx.currentTime;
-      const out = this.sfxBus || this.masterGain;
-      this._duckMusic(0.38, 1.3, 0.65);
-
-      const bus = ctx.createGain();
-      bus.gain.setValueAtTime(0, now);
-      bus.gain.linearRampToValueAtTime(0.34, now + 0.05);
-      bus.gain.linearRampToValueAtTime(0.28, now + 0.72);
-      bus.gain.exponentialRampToValueAtTime(0.001, now + 1.48);
-
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(720, now);
-      lp.frequency.exponentialRampToValueAtTime(340, now + 1.4);
-      lp.Q.value = 1.3;
-      bus.connect(lp);
-      lp.connect(out);
-      if (this.roarEchoIn) lp.connect(this.roarEchoIn);
-      if (this.sfxHallSend) lp.connect(this.sfxHallSend);
-
-      // Primal chest sub-boom + twin detuned monster cords + gravelly larynx LFO
-      const lfo = ctx.createOscillator();
-      const lfoG = ctx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.value = 28;
-      lfoG.gain.value = 14;
-      lfo.connect(lfoG);
-      lfo.start(now); lfo.stop(now + 1.52);
-
-      for (const [type, f0, f1, gVal, det] of [
-        ['sine', 84, 46, 0.48, 0],
-        ['sawtooth', 112, 62, 0.34, -8],
-        ['sawtooth', 168, 92, 0.24, 9]
-      ]) {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = type;
-        osc.detune.value = det;
-        osc.frequency.setValueAtTime(f0, now);
-        osc.frequency.exponentialRampToValueAtTime(f1, now + 1.42);
-        if (type === 'sawtooth') lfoG.connect(osc.frequency);
-        g.gain.value = gVal;
-        osc.connect(g); g.connect(bus);
-        osc.start(now); osc.stop(now + 1.52);
-      }
-
-      if (this.noiseBuffer) {
-        const breath = ctx.createBufferSource();
-        breath.buffer = this.noiseBuffer; breath.loop = true;
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass'; bp.frequency.setValueAtTime(460, now); bp.Q.value = 1.2;
-        const bG = ctx.createGain();
-        bG.gain.setValueAtTime(0, now);
-        bG.gain.linearRampToValueAtTime(0.18, now + 0.08);
-        bG.gain.exponentialRampToValueAtTime(0.001, now + 1.38);
-        breath.connect(bp); bp.connect(bG); bG.connect(out);
-        breath.start(now, 0.12); breath.stop(now + 1.42);
-      }
+      this._playHulkCreatureRoar(1.48, 0.34);
     }
 
     playHulkJump(charge = 0.5, sprinting = false) {
@@ -2843,6 +2845,8 @@ window.Kaiju3D.SFX = (function () {
     playGammaSmash(tier = 1) {
       this.stopGammaCharge();
       if (!this.isReady()) return;
+      // Big primal Hulk audio roar fires whenever the clap/smash detonates at ANY tier (1-4)
+      this._playHulkCreatureRoar(1.25 + tier * 0.10, tier >= 4 ? 0.26 : 0.34);
       if (tier >= 4 && typeof this.playNuclearDetonation === 'function') {
         this.playNuclearDetonation();
         return;
