@@ -168,6 +168,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const boundClimb = airborneJump ? Math.max(0, Math.min(1, (boundRise + 0.35) / 1.15)) : 0;
       const boundLead = human.jumpBoundSide || 1;
       const jumpCharge = human.jumpCharge || 0;
+      const jumpSquat = walkAmt > 0.12 ? 0 : jumpCharge * Math.max(0, 1 - walkAmt * 4);
       const squashAmt = !pose.landPose && (human.landSquashTimer || 0) > 0
         ? Math.sin(Math.min(1, human.landSquashTimer / 0.22) * Math.PI)
         : 0;
@@ -235,7 +236,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const idleBreath = enragedHuff * 0.026;
       const hipRollWalk = -Math.cos(walkCycle) * (0.085 + sprintAmt * 0.075) * walkAmt * (1 - punchStep * 0.75) * (gammaFrac > 0.05 ? 0.40 : 1);
       const sprintLean = sprintAmt * 0.40 * walkAmt;
-      const chargeSquat = jumpCharge * 0.48;
+      const chargeSquat = jumpSquat * 0.48;
       const bodyPitch = pose.pitch + squashAmt * 0.18 + (airborneJump ? (0.14 * boundClimb - 0.08 * (1 - boundClimb)) : 0) + (gammaFrac > 0 ? Math.sin(time * 42) * 0.012 * gammaFrac : 0);
       const bodyRoll = pose.roll + hipRollWalk + (punch > 0 && !isClap ? punchSide * (0.08 * punchWind - 0.12 * punchArc) : 0);
 
@@ -252,7 +253,7 @@ window.Kaiju3D = window.Kaiju3D || {};
           ? -0.16 * roaring
           : airborneJump
             ? (0.34 - 0.12 * boundClimb)
-            : (0.24 + walkAmt * 0.10 + sprintLean + jumpCharge * 0.30 + smashSlam * 0.42 + enragedHuff * 0.045);
+            : (0.24 + walkAmt * 0.10 + sprintLean + jumpSquat * 0.30 + smashSlam * 0.42 + enragedHuff * 0.045);
       const punchTorsoLean = !pose.landPose && isPunchSwing
         ? (-0.16 * punchWind + 0.38 * punchArc)
         : (!pose.landPose && isThrow ? 0.24 * throwFwd * (1 - throwSmoothRet) : 0);
@@ -344,10 +345,10 @@ window.Kaiju3D = window.Kaiju3D || {};
           thighPitch = 0.72 * liftDown + 0.22;
           kneeFlex = 0.96 * liftDown + 0.42;
           legSpread = side * 0.24;
-        } else if (jumpCharge > 0.04) {
-          thighPitch = 0.28 + 0.85 * jumpCharge;
-          kneeFlex = 0.46 + 1.32 * jumpCharge;
-          legSpread = side * (0.14 + 0.14 * jumpCharge);
+        } else if (jumpSquat > 0.04) {
+          thighPitch = 0.28 + 0.85 * jumpSquat;
+          kneeFlex = 0.46 + 1.32 * jumpSquat;
+          legSpread = side * (0.14 + 0.14 * jumpSquat);
         } else if (isFrontLandLeg || smashSlam > 0.1) {
           const amt = Math.max(pose.landAmt, smashSlam);
           thighPitch = 1.48 * amt;
@@ -380,7 +381,7 @@ window.Kaiju3D = window.Kaiju3D || {};
           legSpread = side * (0.09 + (0.15 + gammaFrac * 0.08) * braceBlend);
         }
 
-        if (punchStep > 0.01 && !pose.landPose && !pose.slamDive && jumpCharge <= 0.04) {
+        if (punchStep > 0.01 && !pose.landPose && !pose.slamDive && jumpSquat <= 0.04) {
           const isLeadFoot = side === -punchSide;
           const targetThigh = isLeadFoot ? 0.76 : -0.34;
           const targetFlex = isLeadFoot ? 0.96 : 0.36;
@@ -505,10 +506,10 @@ window.Kaiju3D = window.Kaiju3D || {};
           armPitch = 1.42 * smashSlam;
           armSpread = side * 0.22;
           elbowBend = 0.12;
-        } else if (jumpCharge > 0.04) {
-          armPitch = -0.38 * jumpCharge;
-          armSpread = side * (0.16 + 0.24 * jumpCharge);
-          elbowBend = 0.45 * jumpCharge;
+        } else if (jumpSquat > 0.04) {
+          armPitch = -0.38 * jumpSquat;
+          armSpread = side * (0.16 + 0.24 * jumpSquat);
+          elbowBend = 0.45 * jumpSquat;
         } else if (pose.landPose) {
           armPitch = (side > 0 ? 1.05 : -0.42) * pose.landAmt;
           armSpread = side * (side > 0 ? 0.22 : 0.44);
@@ -617,7 +618,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       // 4. Organic Sculpted 2012 Hulk Head: Ape-Forward Carriage, Curved Brow, Sculpted Jaw & Hair Locks
       const roarPitch = roaring > 0.04 ? -0.68 * roaring : 0;
-      const headPitchDelta = roarPitch + (jumpCharge * -0.22) + (human.heldCar ? -0.24 : 0) + enragedHuff * 0.04;
+      const headPitchDelta = roarPitch + (jumpSquat * -0.22) + (human.heldCar ? -0.24 : 0) + enragedHuff * 0.04;
       const oHead = torsoOri(0, headPitchDelta, 0);
       // Forward ape-like head position recessed smoothly into massive trap dome (zero neck gap on sky roar!)
       const headY = torsoY + 0.41 + (roaring > 0.04 ? 0.04 * roaring : 0);

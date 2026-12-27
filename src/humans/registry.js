@@ -1023,7 +1023,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         const mx = sinY * forward - cosY * strafe;
         const mz = cosY * forward + sinY * strafe;
         const usingChestB = !!(this.activeChest || this.pendingGammaBlast);
-        const gunMult = (!this.isFlying && usingChestB) ? 0.5 : (this.activeBeam ? 0.72 : (this.jumpCharge > 0 ? 0.55 : 1));
+        const gunMult = (!this.isFlying && usingChestB) ? 0.5 : (this.activeBeam ? 0.72 : 1);
         const walkSpeed = this.def.stats.speed ?? 6.2;
         const sprintMult = this.def.stats.sprintSpeedMultiplier ?? 1.7;
         let speed;
