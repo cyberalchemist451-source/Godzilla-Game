@@ -2760,8 +2760,8 @@ window.Kaiju3D.SFX = (function () {
     }
 
     _voiceUrl(key) {
-      if (key === 'hulk') return 'assets/audio/hulk-smash.mp3?v=voice2';
-      if (key === 'hulkRoar') return 'assets/audio/hulk-roar.mp3?v=voice2';
+      if (key === 'hulk') return 'assets/audio/hulk-smash.mp3?v=voice3';
+      if (key === 'hulkRoar') return 'assets/audio/hulk-roar.mp3?v=voice3';
       if (key === 'ironmonger') return 'assets/audio/ironmonger-scraps.mp3?v=voice1';
       if (key === 'ironman') return 'assets/audio/ironman-line.mp3?v=voice1';
       return null;
