@@ -573,11 +573,15 @@ window.Kaiju3D = window.Kaiju3D || {};
       const sprintInt = kaiju.sprintIntensity || 0;
       const lateralSway = -stride * 4.2 * S * (1 - beamBrace * 0.55);
       const strikeSettle = Math.pow(Math.abs(rawStride), 1.6);
+      const idleBlend = Math.max(0, 1 - walkInt * 1.35) * Math.max(0, 1 - flyBlend - beamBrace - beamGather - roarAmt - galeAmt);
+      const breathIn = (Math.sin(time * 1.55) * 0.5 + 0.5) * idleBlend;
+      const breathRise = breathIn * 1.45 * SY;
+      const chestExpand = 1 + breathIn * 0.048;
       const flightBob = flyBlend * (-Math.cos(kaiju.wingPhase - 0.35)) * 2.1 * S;
       const verticalHeave = (((1 - strikeSettle * 2.0) * 2.0 - 0.2) * walkInt - beamBrace * 2.0 - sprintInt * 1.5) * S + flightBob;
       const walkRoll = stride * 0.052 * (1 - beamBrace * 0.4);
       const aeroPitch = horizFly * (1.16 + sprintInt * 0.14);
-      const walkPitch = strikeSettle * 0.04 * walkInt + sprintInt * 0.24 * (1 - horizFly * 0.65) - beamGather * 0.08 + beamBrace * 0.14 + flyBlend * 0.18 * (1 - horizFly) - galeUp * 0.14 + Math.max(0, galeForwardSweep) * 0.12;
+      const walkPitch = strikeSettle * 0.04 * walkInt + sprintInt * 0.24 * (1 - horizFly * 0.65) - beamGather * 0.08 + beamBrace * 0.14 + flyBlend * 0.18 * (1 - horizFly) - galeUp * 0.14 + Math.max(0, galeForwardSweep) * 0.12 - breathIn * 0.024;
       const torsoPitch = walkPitch + aeroPitch;
       const walkTwist = -stride * 0.075 * (1 - beamBrace * 0.5);
 
@@ -652,13 +656,13 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       renderer.pushHiSphere(tpX(-1.8 * S, -7.5 * SY, 0), tpY(-1.8 * S, -7.5 * SY), tpZ(-1.8 * S, -7.5 * SY, 0), 21.5 * S, 24.5 * SY, 26.5 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll * 0.50);
       renderer.pushHiSphere(tpX(0.2 * S, 0, 0), tpY(0.2 * S, 0), tpZ(0.2 * S, 0, 0), 20.0 * S, 24.0 * SY, 25.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll * 0.72);
-      renderer.pushHiSphere(tpX(2.6 * S + upperFwd * 0.55, 8.5 * SY, upperLat * 0.55), tpY(2.6 * S + upperFwd * 0.55, 8.5 * SY), tpZ(2.6 * S + upperFwd * 0.55, 8.5 * SY, upperLat * 0.55), 24.5 * S, 23.0 * SY, 27.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll * 0.90);
-      renderer.pushHiSphere(tpX(5.2 * S + upperFwd, 16.5 * SY, upperLat), tpY(5.2 * S + upperFwd, 16.5 * SY), tpZ(5.2 * S + upperFwd, 16.5 * SY, upperLat), 29.5 * S, 16.5 * SY, 22.0 * S, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
+      renderer.pushHiSphere(tpX(2.6 * S + upperFwd * 0.55, 8.5 * SY + breathRise * 0.55, upperLat * 0.55), tpY(2.6 * S + upperFwd * 0.55, 8.5 * SY + breathRise * 0.55), tpZ(2.6 * S + upperFwd * 0.55, 8.5 * SY + breathRise * 0.55, upperLat * 0.55), 24.5 * S * chestExpand, 23.0 * SY, 27.0 * S * chestExpand, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll * 0.90);
+      renderer.pushHiSphere(tpX(5.2 * S + upperFwd, 16.5 * SY + breathRise, upperLat), tpY(5.2 * S + upperFwd, 16.5 * SY + breathRise), tpZ(5.2 * S + upperFwd, 16.5 * SY + breathRise, upperLat), 29.5 * S * chestExpand, 16.5 * SY * (1 + breathIn * 0.025), 22.0 * S * chestExpand, GOLD_R, GOLD_G, GOLD_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
 
       // Sloped trapezius-collar yoke blending the broad chest smoothly into the 3 neck bases
       for (const s of SIDE_PAIR) {
-        const cf = 5.5 * S + upperFwd;
-        const cu = 19.0 * SY + s * walkRoll * 7 * SY;
+        const cf = (5.5 + breathIn * 0.4) * S + upperFwd;
+        const cu = 19.0 * SY + breathRise + s * walkRoll * 7 * SY;
         const cl = upperLat + s * 7.2 * S;
         renderer.pushSphere(
           tpX(cf, cu, cl), tpY(cf, cu), tpZ(cf, cu, cl),

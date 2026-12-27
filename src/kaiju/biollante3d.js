@@ -160,6 +160,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       const bodyZ = kaiju.z + rightZ * (sway * 2.2 * S);
       const baseY = kaiju.y;
       const corePulse = 0.5 + 0.5 * Math.sin(time * 3.8);
+      const idleBlend = Math.max(0, 1 - walkInt * 1.25) * Math.max(0, 1 - beamGlow * 0.7 - roarAmt * 0.7);
+      const breathIn = (Math.sin(time * 1.45) * 0.5 + 0.5) * idleBlend;
+      const breathExpand = 1 + breathIn * 0.048;
+      const breathRise = breathIn * 1.55 * SY;
 
       // Ground contact shadow
       renderer.pushCylinder(bodyX, 0.45, bodyZ, 0, 0, 0, 62 * S, 0.3, 62 * S, 0.02, 0.05, 0.03, 0.48, 0);
@@ -184,8 +188,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // Colossal bulbous plant-kaiju lower body & ribbed emerald waist
-      renderer.pushHiSphere(bodyX, baseY + 18.5 * SY, bodyZ, 39.5 * S * (1 - bloom * 0.10), 28.5 * SY, 42.0 * S * (1 - bloom * 0.10), MOSS_R, MOSS_G, MOSS_B, 1, SKIN, bodyYaw);
-      renderer.pushHiSphere(bodyX + sinY * (2.5 * S * beastVis), baseY + 32.5 * SY, bodyZ + cosY * (2.5 * S * beastVis), 31.5 * S * (1 - bloom * 0.12), 25.0 * SY, 33.0 * S * (1 - bloom * 0.12), MOSS_R, MOSS_G, MOSS_B, 1, SKIN, bodyYaw);
+      renderer.pushHiSphere(bodyX, baseY + 18.5 * SY + breathRise * 0.35, bodyZ, 39.5 * S * (1 - bloom * 0.10) * breathExpand, 28.5 * SY * (1 + breathIn * 0.03), 42.0 * S * (1 - bloom * 0.10) * breathExpand, MOSS_R, MOSS_G, MOSS_B, 1, SKIN, bodyYaw);
+      renderer.pushHiSphere(bodyX + sinY * (2.5 * S * beastVis), baseY + 32.5 * SY + breathRise, bodyZ + cosY * (2.5 * S * beastVis), 31.5 * S * (1 - bloom * 0.12) * breathExpand, 25.0 * SY * (1 + breathIn * 0.032), 33.0 * S * (1 - bloom * 0.12) * breathExpand, MOSS_R, MOSS_G, MOSS_B, 1, SKIN, bodyYaw);
 
       // Iconic 1989 glowing amber-orange radioactive nuclear energy sac inside her belly!
       const sacVis = Math.max(0.15, 1 - bloom * 0.65);
@@ -249,7 +253,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       //    Rises & blooms majestically inside the folded leaves when Spacebar toggled!
       // =========================================================================
       const budX = bodyX;
-      const budY = baseY + (52.0 + bloom * 21.0) * SY;
+      const budY = baseY + (52.0 + bloom * 21.0) * SY + breathRise;
       const budZ = bodyZ;
       if (kaiju.budPos) {
         kaiju.budPos.x = budX;
@@ -351,13 +355,13 @@ window.Kaiju3D = window.Kaiju3D || {};
         // Long sinuous armored green crocodile-plant neck rising from bulb core
         const neckSink = bloom * 34.0 * SY;
         let nx = bodyX + sinY * (4.0 * S);
-        let ny = baseY + 38.0 * SY - neckSink;
+        let ny = baseY + 38.0 * SY + breathRise - neckSink;
         let nz = bodyZ + cosY * (4.0 * S);
         for (let n = 0; n < 6; n++) {
           const t = n / 5;
           const swayN = Math.sin(time * 2.2 - t * 1.5) * 1.8 * S * beastVis;
           nx = bodyX + sinY * ((5.0 + t * (14.0 - roarAmt * 2.2)) * S) + rightX * swayN;
-          ny = baseY + (38.0 + t * (26.0 + roarAmt * 3.5)) * SY - neckSink;
+          ny = baseY + (38.0 + t * (26.0 + roarAmt * 3.5)) * SY + breathRise - neckSink;
           nz = bodyZ + cosY * ((5.0 + t * (14.0 - roarAmt * 2.2)) * S) + rightZ * swayN;
           const nr = (15.5 - t * 4.8) * S * beastVis;
           renderer.pushHiSphere(nx, ny, nz, nr, 8.8 * SY * beastVis, nr * 1.15, MOSS_R, MOSS_G, MOSS_B, 1, SKIN, bodyYaw);

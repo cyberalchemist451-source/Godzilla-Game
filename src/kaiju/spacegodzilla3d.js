@@ -161,11 +161,16 @@ window.Kaiju3D = window.Kaiju3D || {};
       const stride = rawStride * walkInt;
       const sprintInt = kaiju.sprintIntensity || 0;
 
+      const idleBlend = Math.max(0, 1 - walkInt * 1.35) * Math.max(0, 1 - roarAmt - Math.min(1, beamRatio * 1.5) - (kaiju.clawTimer > 0 ? 0.85 : 0));
+      const breathIn = (Math.sin(time * 1.62) * 0.5 + 0.5) * idleBlend;
+      const breathRise = breathIn * 1.35 * SY;
+      const chestExpand = 1 + breathIn * 0.046;
+
       const hoverBob = flyBlend * Math.sin(time * 2.8) * 3.8 * S;
       const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt) * S + hoverBob;
       const lateralSway = -stride * 4.2 * S;
       const walkRoll = stride * 0.048 + kaiju.roll;
-      const walkPitch = 0.02 * walkInt + sprintInt * 0.14 - flyBlend * 0.06;
+      const walkPitch = 0.02 * walkInt + sprintInt * 0.14 - flyBlend * 0.06 - breathIn * 0.024;
       let clawProg = 0;
       let swatTorsoYaw = 0;
       if (kaiju.clawTimer > 0) {
@@ -254,23 +259,23 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // 3. Broad deep-blue Heisei torso curving forward into chest & dark reddish-purple abdominal scutes
-      const upperFwd = sprintInt * 4.0 * S;
+      const upperFwd = (sprintInt * 4.0 + breathIn * 0.45) * S;
       const uOffX = rightX * (walkRoll * 12 * S) + sinY * upperFwd;
       const uOffZ = rightZ * (walkRoll * 12 * S) + cosY * upperFwd;
       renderer.pushHiSphere(bodyX - sinY * (3.2 * S), baseY + 22.0 * SY, bodyZ - cosY * (3.2 * S), 22.5 * S, 24.5 * SY, 27.5 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.6);
-      renderer.pushHiSphere(bodyX + uOffX * 0.6 + sinY * (0.2 * S), baseY + 32.5 * SY, bodyZ + uOffZ * 0.6 + cosY * (0.2 * S), 22.8 * S, 22.5 * SY, 25.5 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.75);
-      renderer.pushHiSphere(bodyX + uOffX + sinY * (3.0 * S), baseY + 41.5 * SY, bodyZ + uOffZ + cosY * (3.0 * S), 21.5 * S, 21.0 * SY, 23.5 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.9);
+      renderer.pushHiSphere(bodyX + uOffX * 0.6 + sinY * (0.2 * S), baseY + 32.5 * SY + breathRise * 0.45, bodyZ + uOffZ * 0.6 + cosY * (0.2 * S), 22.8 * S * (1 + breathIn * 0.028), 22.5 * SY, 25.5 * S * (1 + breathIn * 0.034), 0.11, 0.17, 0.28, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.75);
+      renderer.pushHiSphere(bodyX + uOffX + sinY * (3.0 * S), baseY + 41.5 * SY + breathRise, bodyZ + uOffZ + cosY * (3.0 * S), 21.5 * S * chestExpand, 21.0 * SY * (1 + breathIn * 0.025), 23.5 * S * chestExpand, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.9);
       for (let st = 0; st < 5; st++) {
         const ft = st / 4;
-        renderer.pushSphere(bodyX + uOffX * ft + sinY * ((11.2 + ft * 2.4) * S), baseY + (19 + ft * 23) * SY, bodyZ + uOffZ * ft + cosY * ((11.2 + ft * 2.4) * S),
-          (11.6 - ft * 1.8) * S, 5.2 * SY, 8.2 * S, 0.34, 0.12, 0.22, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+        renderer.pushSphere(bodyX + uOffX * ft + sinY * ((11.2 + ft * 2.4 + breathIn * Math.sin(ft * Math.PI * 0.85) * 0.9) * S), baseY + (19 + ft * 23) * SY + breathRise * ft, bodyZ + uOffZ * ft + cosY * ((11.2 + ft * 2.4 + breathIn * Math.sin(ft * Math.PI * 0.85) * 0.9) * S),
+          (11.6 - ft * 1.8) * S * (1 + breathIn * 0.03 * ft), 5.2 * SY, 8.2 * S, 0.34, 0.12, 0.22, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       }
 
       // 4. SIGNATURE 1994 MOVIE-PROPORTIONED SINGLE-POINT SHOULDER CRYSTALS (compact spires peaking near crown level)
       const pushGlowCyl = renderer.pushGlowCylinder ? renderer.pushGlowCylinder.bind(renderer) : renderer.pushCylinder.bind(renderer);
       for (const side of [-1, 1]) {
-        const cx = bodyX + uOffX + rightX * (side * 12.2 * S) + sinY * (0.4 * S);
-        const cy = baseY + 40.0 * SY;
+        const cx = bodyX + uOffX + rightX * (side * (12.2 + breathIn * 0.35) * S) + sinY * (0.4 * S);
+        const cy = baseY + 40.0 * SY + breathRise;
         const cz = bodyZ + uOffZ + rightZ * (side * 12.2 * S) + cosY * (0.4 * S);
         // Dark organic shoulder base + compact rocky crystalline socket rim
         renderer.pushHiSphere(cx, cy + 0.6 * SY, cz, 10.6 * S, 9.4 * SY, 11.0 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw);
@@ -379,7 +384,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         const uDir = dirVec(upYaw, upElev);
         const fDir = dirVec(foYaw, foElev);
         const sx = bodyX + uOffX + rightX * (side * 11.2 * S) + sinY * (4.0 * S);
-        const sy = baseY + 37.5 * SY;
+        const sy = baseY + 37.5 * SY + breathRise * 0.85;
         const sz = bodyZ + uOffZ + rightZ * (side * 11.2 * S) + cosY * (4.0 * S);
         renderer.pushHiSphere(sx, sy, sz, 9.0 * S, 9.0 * SY, 9.4 * S, 0.12, 0.19, 0.28, 1, SKIN, bodyYaw);
 
@@ -407,8 +412,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // 7. Heisei dragon skull pitched cleanly forward at top of neck with swept-back golden star crest
-      const hPitch = -roarAmt * 0.32 + walkPitch * 0.25;
-      const nx = bodyX + uOffX + sinY * (7.2 * S), ny = baseY + 51.5 * SY, nz = bodyZ + uOffZ + cosY * (7.2 * S);
+      const hPitch = -roarAmt * 0.32 + walkPitch * 0.25 - breathIn * 0.04;
+      const nx = bodyX + uOffX + sinY * (7.2 * S), ny = baseY + 51.5 * SY + breathRise, nz = bodyZ + uOffZ + cosY * (7.2 * S);
       renderer.pushHiSphere(nx, ny, nz, 12.6 * S, 11.2 * SY, 13.0 * S, 0.11, 0.17, 0.28, 1, SKIN, bodyYaw);
       const HS = S * 0.80;
       const hpCos = Math.cos(hPitch), hpSin = Math.sin(hPitch);

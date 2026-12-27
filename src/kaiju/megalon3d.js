@@ -163,9 +163,13 @@ window.Kaiju3D = window.Kaiju3D || {};
       const sprintInt = kaiju.sprintIntensity || 0;
 
       const lateralSway = -stride * 3.8 * S * (1 - burrowDepthFrac * 0.7);
+      const idleBlend = Math.max(0, 1 - walkInt * 1.35) * Math.max(0, 1 - roarAmt - beamBrace - quakeAmt - burrowDepthFrac);
+      const breathIn = (Math.sin(time * 2.1) * 0.5 + 0.5) * idleBlend;
+      const breathRise = breathIn * 1.25 * SY;
+      const chestExpand = 1 + breathIn * 0.044;
       const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 1.9 - 0.2) * walkInt - quakeAmt * 3.2 - beamBrace * 1.4) * S;
       const walkRoll = stride * 0.048 * (1 - burrowDepthFrac * 0.7);
-      const walkPitch = 0.04 * walkInt + sprintInt * 0.20 + quakeAmt * 0.28 + burrowDepthFrac * 0.42 - roarAmt * 0.14;
+      const walkPitch = 0.04 * walkInt + sprintInt * 0.20 + quakeAmt * 0.28 + burrowDepthFrac * 0.42 - roarAmt * 0.14 - breathIn * 0.025;
       const bodyYaw = kaiju.yaw - stride * 0.06;
 
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
@@ -242,10 +246,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       const uOffX = rightX * (walkRoll * 10 * S) + sinY * upperFwd;
       const uOffZ = rightZ * (walkRoll * 10 * S) + cosY * upperFwd;
       renderer.pushHiSphere(bodyX, baseY + 21.8 * SY, bodyZ, 20.4 * S, 22.8 * SY, 21.6 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(bodyX + uOffX, baseY + 36.6 * SY, bodyZ + uOffZ, 27.0 * S, 21.0 * SY, 24.4 * S, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX + uOffX, baseY + 36.6 * SY + breathRise * 0.85, bodyZ + uOffZ, 27.0 * S * chestExpand, 21.0 * SY * (1 + breathIn * 0.025), 24.4 * S * chestExpand, SHELL_R, SHELL_G, SHELL_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
       // Heavy beetle pronotum upper thorax shell & dark neck-fur collar
-      renderer.pushHiSphere(bodyX + uOffX - sinY * (1.4 * S), baseY + 43.8 * SY, bodyZ + uOffZ - cosY * (1.4 * S),
-        24.6 * S, 11.0 * SY, 21.8 * S, CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX + uOffX - sinY * (1.4 * S), baseY + 43.8 * SY + breathRise, bodyZ + uOffZ - cosY * (1.4 * S),
+        24.6 * S * (1 + breathIn * 0.03), 11.0 * SY, 21.8 * S * (1 + breathIn * 0.03), CHITIN_R, CHITIN_G, CHITIN_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
 
       // Segmented inner dark beetle tergite plates visible across his spine when elytra swing open
       for (let tg = 0; tg < 3; tg++) {
@@ -267,9 +271,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       // 5 crisp V-tapered segmented golden ventral chitin plates with dark inter-segment seams
       for (let rIdx = 0; rIdx < 5; rIdx++) {
         const t = rIdx / 4;
-        const ry = baseY + (18.4 + rIdx * 5.6) * SY;
-        const rFwd = (10.8 + t * 2.4) * S + upperFwd * (0.2 + t * 0.65);
-        const rw = (11.2 + Math.sin(t * Math.PI * 0.72) * 5.4) * S;
+        const ry = baseY + (18.4 + rIdx * 5.6) * SY + breathRise * t;
+        const rFwd = (10.8 + t * 2.4 + breathIn * Math.sin(t * Math.PI * 0.85) * 0.85) * S + upperFwd * (0.2 + t * 0.65);
+        const rw = (11.2 + Math.sin(t * Math.PI * 0.72) * 5.4) * S * (1 + breathIn * 0.03 * t);
         renderer.pushSphere(bodyX + uOffX * (0.2 + t * 0.65) + sinY * rFwd, ry, bodyZ + uOffZ * (0.2 + t * 0.65) + cosY * rFwd,
           rw, 2.5 * SY, 4.2 * S, GOLD_R, GOLD_G, GOLD_B, 1, 0, bodyYaw, walkPitch, walkRoll);
         if (rIdx < 4) {

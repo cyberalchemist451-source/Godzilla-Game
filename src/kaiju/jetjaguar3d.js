@@ -235,6 +235,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       const lateralSway = -stride * (2.6 + sprintInt * 0.9) * JS * (1 - beamPlant * 0.8 - flyBlend * 0.85);
+      const idleBlend = Math.max(0, 1 - rawWalkInt * 1.35) * Math.max(0, 1 - flyBlend - bm - (meleeActive ? 0.85 : 0) - heroPoseBlend - (ss ? 1 : 0));
+      const breathIn = (Math.sin(time * 2.1) * 0.5 + 0.5) * idleBlend;
+      const breathRise = breathIn * 0.95 * JSY;
+      const chestExpand = 1 + breathIn * 0.036;
       const walkBounce = ((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 1.5 - 0.2) * legWalkInt;
       const sprintBound = (Math.pow(1 - Math.abs(rawStride), 0.85) * 6.4 - 1.3) * sprintInt * (legWalkInt > 0.1 ? 1 : 0);
       const verticalHeave = (walkBounce + sprintBound - beamPlant * 3.4 - stationaryPunchStep * 2.0) * JSY
@@ -491,12 +495,12 @@ window.Kaiju3D = window.Kaiju3D || {};
         bodyYaw, 0.28 + bodyPitch, bodyRoll, 6.2 * JS, 4.4 * JSY, 2.2 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0);
 
       // Sleek silver chest armor + bold crimson-red upper chest bib dipping into sternum point (twists with upper body)
-      renderer.pushHiSphere(upX(1.0 * JS, 18.8 * JSY, 0), upY(1.0 * JS, 18.8 * JSY, 0), upZ(1.0 * JS, 18.8 * JSY, 0),
-        22.2 * JS, 13.8 * JSY, 18.8 * JS, SILVER_R, SILVER_G, SILVER_B, 1, 0, upperYaw, bodyPitch, bodyRoll);
-      renderer.pushHiSphere(upX(1.0 * JS, 24.4 * JSY, 0), upY(1.0 * JS, 24.4 * JSY, 0), upZ(1.0 * JS, 24.4 * JSY, 0),
-        23.0 * JS, 10.2 * JSY, 19.2 * JS, RED_R, RED_G, RED_B, 1, 0, upperYaw, bodyPitch, bodyRoll);
+      renderer.pushHiSphere(upX(1.0 * JS, 18.8 * JSY + breathRise * 0.6, 0), upY(1.0 * JS, 18.8 * JSY + breathRise * 0.6, 0), upZ(1.0 * JS, 18.8 * JSY + breathRise * 0.6, 0),
+        22.2 * JS * chestExpand, 13.8 * JSY, 18.8 * JS * chestExpand, SILVER_R, SILVER_G, SILVER_B, 1, 0, upperYaw, bodyPitch, bodyRoll);
+      renderer.pushHiSphere(upX(1.0 * JS, 24.4 * JSY + breathRise, 0), upY(1.0 * JS, 24.4 * JSY + breathRise, 0), upZ(1.0 * JS, 24.4 * JSY + breathRise, 0),
+        23.0 * JS * chestExpand, 10.2 * JSY * (1 + breathIn * 0.025), 19.2 * JS * chestExpand, RED_R, RED_G, RED_B, 1, 0, upperYaw, bodyPitch, bodyRoll);
       // Central scalloped red chest-bib diamond point dropping seamlessly from upper red yoke over silver sternum
-      renderer.pushWedge(upX(9.6 * JS, 23.2 * JSY, 0), upY(9.6 * JS, 23.2 * JSY, 0), upZ(9.6 * JS, 23.2 * JSY, 0),
+      renderer.pushWedge(upX((9.6 + breathIn * 0.35) * JS, 23.2 * JSY + breathRise, 0), upY((9.6 + breathIn * 0.35) * JS, 23.2 * JSY + breathRise, 0), upZ((9.6 + breathIn * 0.35) * JS, 23.2 * JSY + breathRise, 0),
         upperYaw, Math.PI + bodyPitch, bodyRoll, 7.2 * JS, 5.4 * JSY, 2.8 * JS, RED_R, RED_G, RED_B, 1, 0);
 
       for (const side of SIDE_PAIR) {
@@ -510,7 +514,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const rightWristPos = { x: bodyX, y: baseY + 90 * shrinkScale, z: bodyZ };
 
       for (const side of SIDE_PAIR) {
-        const shF = (1.4 + bm * 1.4) * JS, shU = 25.0 * JSY, shL = side * 12.2 * JS;
+        const shF = (1.4 + bm * 1.4) * JS, shU = 25.0 * JSY + breathRise, shL = side * (12.2 + breathIn * 0.35) * JS;
         const aStride = -side * stride;
 
         // Smooth walk fists blending into explosive cheek-to-hip 90-deg sprinter arm drive under Shift

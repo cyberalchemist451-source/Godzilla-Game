@@ -270,8 +270,11 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       const surfaceFloorY = (kaiju.perchedBuilding && !kaiju.isFlying) ? kaiju.y : 0;
       const flightBob = flyBlend * (-Math.cos(kaiju.wingPhase - 0.35)) * 2.6 * S;
-      const idleBreath = grounded * Math.sin(time * 2.4) * 0.75 * S;
-      const baseY = kaiju.y + flightBob + idleBreath;
+      const idleBlend = Math.max(0, 1 - walkInt * 1.35) * grounded * Math.max(0, 1 - roarAmt - sweepAmt - meleeAmt);
+      const breathIn = (Math.sin(time * 2.2) * 0.5 + 0.5) * idleBlend;
+      const chestExpand = 1 + breathIn * 0.042;
+      const idleBreath = breathIn * 1.35 * S;
+      const baseY = kaiju.y + flightBob + idleBreath * 0.72;
 
       const bodyPitch = 0.16 * flyBlend + 0.14 * sprintInt + 0.05 * walkInt - roarAmt * 0.24 + meleeAmt * 0.14;
       const bodyRoll = (kaiju.roll || 0) + stride * 0.035;
@@ -349,7 +352,7 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       renderer.pushHiSphere(
         txMidX, txMidY, txMidZ,
-        29.5 * S, 24.5 * SY, 32.0 * S,
+        29.5 * S * chestExpand, 24.5 * SY * (1 + breathIn * 0.03), 32.0 * S * chestExpand,
         0.38, 0.19, 0.09, 1, 0.05 + glowBoost * 0.14, bodyYaw, bodyPitch, bodyRoll
       );
       renderer.pushHiSphere(

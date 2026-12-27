@@ -177,10 +177,12 @@ window.Kaiju3D = window.Kaiju3D || {};
       const stride = rawStride * walkInt;
       const sprintInt = kaiju.sprintIntensity || 0;
 
-      // Subtle eerie nuclear ember pulse & calm idle breath
+      // Subtle eerie nuclear ember pulse & heavy haunting 2016 idle breathing
       const emberPulse = 0.5 + 0.5 * Math.sin(time * 2.1);
       const idleBlend = Math.max(0, 1 - walkInt * 1.3) * Math.max(0, 1 - beamBrace - roarAmt);
-      const idleRise = (0.5 + 0.5 * Math.sin(time * 1.55)) * idleBlend * 0.72 * SY;
+      const idleBreath = (0.5 + 0.5 * Math.sin(time * 1.48)) * idleBlend;
+      const idleRise = idleBreath * 1.22 * SY;
+      const chestExpand = 1 + idleBreath * 0.044;
 
       const lateralSway = -stride * 4.4 * S * (1 - beamBrace * 0.6);
       const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt - beamBrace * 1.8) * S;
@@ -310,8 +312,8 @@ window.Kaiju3D = window.Kaiju3D || {};
 
       // Primary blackened scarred pelvis, waist & hunched upper chest volumes
       renderer.pushHiSphere(bodyX - sinY * (3.2 * S), baseY + 22.0 * SY, bodyZ - cosY * (3.2 * S), 21.4 * S, 24.8 * SY, 26.8 * S, hideR, hideG, hideB, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.5);
-      renderer.pushHiSphere(bodyX + sinY * (0.4 * S), baseY + 32.5 * SY + idleRise * 0.5, bodyZ + cosY * (0.4 * S), 19.2 * S, 25.0 * SY, 24.6 * S, hideR, hideG, hideB, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.7);
-      renderer.pushHiSphere(bodyX + sinY * (4.2 * S) + uOffX * 0.6, baseY + 42.5 * SY + idleRise, bodyZ + cosY * (4.2 * S) + uOffZ * 0.6, 17.0 * S, 22.2 * SY, 21.6 * S, hideR, hideG, hideB, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.9);
+      renderer.pushHiSphere(bodyX + sinY * (0.4 * S), baseY + 32.5 * SY + idleRise * 0.5, bodyZ + cosY * (0.4 * S), 19.2 * S * (1 + idleBreath * 0.03), 25.0 * SY, 24.6 * S * (1 + idleBreath * 0.036), hideR, hideG, hideB, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.7);
+      renderer.pushHiSphere(bodyX + sinY * (4.2 * S) + uOffX * 0.6, baseY + 42.5 * SY + idleRise, bodyZ + cosY * (4.2 * S) + uOffZ * 0.6, 17.0 * S * chestExpand, 22.2 * SY * (1 + idleBreath * 0.025), 21.6 * S * chestExpand, hideR, hideG, hideB, 1, SKIN, bodyYaw, walkPitch, walkRoll * 0.9);
 
       // Continuous recessed dark-maroon under-flesh sternum bed blended smoothly INTO the chest contour
       renderer.pushHiSphere(

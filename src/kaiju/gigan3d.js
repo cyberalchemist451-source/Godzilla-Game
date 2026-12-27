@@ -214,11 +214,16 @@ window.Kaiju3D = window.Kaiju3D || {};
         }
       }
 
+      const idleBlend = Math.max(0, 1 - walkInt * 1.35) * Math.max(0, 1 - roarAmt - opticFocus - slashActive - warpEnergy);
+      const breathIn = (Math.sin(time * 1.85) * 0.5 + 0.5) * idleBlend;
+      const breathRise = breathIn * 1.25 * SY;
+      const chestExpand = 1 + breathIn * 0.045;
+
       const lateralSway = -stride * 3.8 * S;
       const warpCrouch = (warpOut * 5.8 + warpIn * 7.2) * S;
       const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt - slashActive * 2.2) * S - warpCrouch;
       const walkRoll = stride * 0.055 + torsoSlashRoll;
-      const walkPitch = 0.05 * walkInt + sprintInt * 0.26 + torsoSlashPitch + warpOut * 0.16 + warpIn * 0.20;
+      const walkPitch = 0.05 * walkInt + sprintInt * 0.26 + torsoSlashPitch + warpOut * 0.16 + warpIn * 0.20 - breathIn * 0.025;
       const bodyYaw = kaiju.yaw - stride * 0.08 + sweepSpin + torsoSlashTwist;
 
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
@@ -309,12 +314,12 @@ window.Kaiju3D = window.Kaiju3D || {};
       const uOffZ = rightZ * (walkRoll * 10 * S) + cosY * uFwd;
 
       renderer.pushHiSphere(bodyX, baseY + 23.0 * SY, bodyZ, 18.2 * S, 22.8 * SY, 21.5 * S, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
-      renderer.pushHiSphere(bodyX + uOffX, baseY + 38.8 * SY, bodyZ + uOffZ, 21.2 * S, 20.0 * SY, 23.2 * S, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX + uOffX, baseY + 38.8 * SY + breathRise, bodyZ + uOffZ, 21.2 * S * chestExpand, 20.0 * SY * (1 + breathIn * 0.025), 23.2 * S * chestExpand, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, walkPitch, walkRoll);
 
       // Ornate gilded golden armor framing the recessed vertical chest buzzsaw slot (NO flat box!)
-      const sawX = bodyX + uOffX + sinY * (10.6 * S);
-      const sawY = baseY + 34.8 * SY;
-      const sawZ = bodyZ + uOffZ + cosY * (10.6 * S);
+      const sawX = bodyX + uOffX + sinY * ((10.6 + breathIn * 0.45) * S);
+      const sawY = baseY + 34.8 * SY + breathRise * 0.85;
+      const sawZ = bodyZ + uOffZ + cosY * ((10.6 + breathIn * 0.45) * S);
 
       // Dark recessed steel buzzsaw bay housing
       renderer.pushCylinder(sawX - sinY * (1.2 * S), sawY, sawZ - cosY * (1.2 * S), bodyYaw, 0, 0,

@@ -160,11 +160,15 @@ window.Kaiju3D = window.Kaiju3D || {};
       const sprintInt = kaiju.sprintIntensity || 0;
 
       const lateralSway = -stride * 3.6 * S;
+      const idleBlend = Math.max(0, 1 - walkInt * 1.35) * Math.max(0, 1 - flyBlend - roarAmt - beamBrace - meleeAmt);
+      const breathIn = (Math.sin(time * 2.0) * 0.5 + 0.5) * idleBlend;
+      const breathRise = breathIn * 1.15 * SY;
+      const chestExpand = 1 + breathIn * 0.045;
       const flightBob = flyBlend * (-Math.cos(kaiju.wingPhase - 0.35)) * 2.2 * S;
       const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt - beamBrace * 1.6) * S + flightBob;
       const walkRoll = stride * 0.05 + kaiju.roll;
       const aeroPitch = horizFly * (0.86 + sprintInt * 0.16);
-      const walkPitch = 0.04 * walkInt + sprintInt * 0.22 * (1 - horizFly * 0.6) + flyBlend * 0.24 * (1 - horizFly) + meleeAmt * 0.22;
+      const walkPitch = 0.04 * walkInt + sprintInt * 0.22 * (1 - horizFly * 0.6) + flyBlend * 0.24 * (1 - horizFly) + meleeAmt * 0.22 - breathIn * 0.025;
       const torsoPitch = walkPitch + aeroPitch;
       const bodyYaw = kaiju.yaw - stride * 0.06;
 
@@ -271,14 +275,14 @@ window.Kaiju3D = window.Kaiju3D || {};
       const upperLat = walkRoll * 8 * S;
       renderer.pushHiSphere(tpX(0, -4.5 * SY, 0), tpY(0, -4.5 * SY), tpZ(0, -4.5 * SY, 0),
         17.8 * S, 21.2 * SY, 22.8 * S, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
-      renderer.pushHiSphere(tpX(upperFwd, 10.2 * SY, upperLat), tpY(upperFwd, 10.2 * SY), tpZ(upperFwd, 10.2 * SY, upperLat),
-        22.0 * S, 17.2 * SY, 24.2 * S, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
+      renderer.pushHiSphere(tpX(upperFwd, 10.2 * SY + breathRise, upperLat), tpY(upperFwd, 10.2 * SY + breathRise), tpZ(upperFwd, 10.2 * SY + breathRise, upperLat),
+        22.0 * S * chestExpand, 17.2 * SY * (1 + breathIn * 0.028), 24.2 * S * chestExpand, BODY_R, BODY_G, BODY_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
 
       // Glowing molten chest magma bed + overlapping spiked basalt keel armor plates
       for (let st = 0; st < 5; st++) {
         const ft = st / 4;
-        const stU = (-5.0 + ft * 18.2) * SY;
-        const stF = (10.8 - Math.abs(ft - 0.55) * 2.2) * S + upperFwd * ft;
+        const stU = (-5.0 + ft * 18.2) * SY + breathRise * ft;
+        const stF = (10.8 - Math.abs(ft - 0.55) * 2.2 + breathIn * Math.sin(ft * Math.PI * 0.85) * 0.8) * S + upperFwd * ft;
         const stL = upperLat * ft;
         // Glowing molten volcanic magma slit beneath each armor rib
         renderer.pushSphere(tpX(stF + 0.8 * S, stU - 0.4 * SY, stL), tpY(stF + 0.8 * S, stU - 0.4 * SY), tpZ(stF + 0.8 * S, stU - 0.4 * SY, stL),
@@ -331,13 +335,13 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // 5. Sinuous S-Curved Volcanic Pterosaur Neck + Glowing Throat Veins
-      const hPitch = -roarAmt * 0.32 + walkPitch * 0.32 + meleeAmt * 0.26;
-      const chestTopX = tpX(upperFwd + 3.6 * S, 15.8 * SY, upperLat);
-      const chestTopY = tpY(upperFwd + 3.6 * S, 15.8 * SY);
-      const chestTopZ = tpZ(upperFwd + 3.6 * S, 15.8 * SY, upperLat);
-      const hx = tpX(upperFwd + 11.4 * S, 24.5 * SY, upperLat) + sinY * (horizFly * 7.5 * S);
-      const hy = tpY(upperFwd + 11.4 * S, 24.5 * SY) + horizFly * 4.5 * SY;
-      const hz = tpZ(upperFwd + 11.4 * S, 24.5 * SY, upperLat) + cosY * (horizFly * 7.5 * S);
+      const hPitch = -roarAmt * 0.32 + walkPitch * 0.32 + meleeAmt * 0.26 - breathIn * 0.04;
+      const chestTopX = tpX(upperFwd + 3.6 * S, 15.8 * SY + breathRise, upperLat);
+      const chestTopY = tpY(upperFwd + 3.6 * S, 15.8 * SY + breathRise);
+      const chestTopZ = tpZ(upperFwd + 3.6 * S, 15.8 * SY + breathRise, upperLat);
+      const hx = tpX(upperFwd + 11.4 * S, 24.5 * SY + breathRise * 1.1, upperLat) + sinY * (horizFly * 7.5 * S);
+      const hy = tpY(upperFwd + 11.4 * S, 24.5 * SY + breathRise * 1.1) + horizFly * 4.5 * SY;
+      const hz = tpZ(upperFwd + 11.4 * S, 24.5 * SY + breathRise * 1.1, upperLat) + cosY * (horizFly * 7.5 * S);
 
       for (let n = 0; n < 5; n++) {
         const nt = n / 4;

@@ -394,8 +394,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const idleBlend = Math.max(0, 1 - walkInt * 1.35) * Math.max(0, 1 - beamBrace - beamInhale - (danceActive ? 1 : 0) - flyBlend - kickAmt - (kaiju.clawTimer > 0 ? 0.85 : 0));
       const breathIn = (Math.sin(time * 1.7) * 0.5 + 0.5) * idleBlend;
       const chestInhale = breathIn + beamInhale * 0.85;
-      const breathRise = chestInhale * 1.05 * SY;
-      const chestExpand = 1 + chestInhale * 0.032;
+      const breathRise = chestInhale * 1.28 * SY;
+      const chestExpand = 1 + chestInhale * 0.045;
 
       const lateralSway = -stride * 4.2 * S * (1 - beamBrace * 0.5 - flyBlend * 0.8 - kickAmt);
       const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt - beamBrace * 1.4 - sprintInt * 1.0) * S + danceJumpY;

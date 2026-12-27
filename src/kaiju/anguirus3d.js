@@ -397,7 +397,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       const walkInt = kaiju.walkIntensity || 0;
       const sprintInt = kaiju.sprintIntensity || 0;
       const phase = kaiju.walkPhase || 0;
-      const breathe = Math.sin(time * 2.2) * 0.85;
+      const idleBlend = Math.max(0, 1 - walkInt * 1.35);
+      const breathIn = (Math.sin(time * 1.85) * 0.5 + 0.5) * idleBlend;
+      const breathe = breathIn * 1.55 * S;
+      const chestExpand = 1 + breathIn * 0.044;
 
       const roarAmp = kaiju.roarTimer > 0
         ? Math.sin(Math.min(1, 1 - kaiju.roarTimer / (kaiju.roarDuration || 1.85)) * Math.PI)
@@ -430,25 +433,25 @@ window.Kaiju3D = window.Kaiju3D || {};
       // Wide low-slung armored ribcage, pelvis & belly (pushSphere/HiSphere take DIAMETER, so radius = 0.5 * size)
       renderer.pushHiSphere(
         bWorldX(0, 2 * S), torsoY, bWorldZ(0, 2 * S),
-        40 * S, 28 * S, 50 * S,
+        40 * S * chestExpand, 28 * S * (1 + breathIn * 0.03), 50 * S * chestExpand,
         HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, bodyPitch, 0
       );
       renderer.pushHiSphere(
         bWorldX(0, -14 * S), torsoY - 1.5 * S, bWorldZ(0, -14 * S),
-        35 * S, 24 * S, 34 * S,
+        35 * S * (1 + breathIn * 0.024), 24 * S, 34 * S,
         HIDE_R, HIDE_G, HIDE_B, 1, SKIN, bodyYaw, bodyPitch, 0
       );
       renderer.pushSphere(
         bWorldX(0, 4 * S), torsoY - 8 * S, bWorldZ(0, 4 * S),
-        32 * S, 18 * S, 42 * S,
+        32 * S * chestExpand, 18 * S, 42 * S,
         BELLY_R, BELLY_G, BELLY_B, 1, SKIN, bodyYaw, bodyPitch, 0
       );
 
       // Expanded Heavy Armored Carapace Shell + Jagged Dorsal Spike Rows
       const shellCenterY = torsoY + 7.5 * S;
       const shellCenterZ = -1 * S;
-      const shellDX = 44 * S;
-      const shellDY = 24 * S;
+      const shellDX = 44 * S * chestExpand;
+      const shellDY = 24 * S * (1 + breathIn * 0.032);
       const shellDZ = 54 * S;
       const shellRX = shellDX * 0.5;
       const shellRY = shellDY * 0.5;

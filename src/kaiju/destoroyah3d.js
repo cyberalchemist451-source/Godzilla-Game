@@ -186,11 +186,15 @@ window.Kaiju3D = window.Kaiju3D || {};
       const sprintInt = kaiju.sprintIntensity || 0;
 
       const lateralSway = -stride * 4.2 * S;
+      const idleBlend = Math.max(0, 1 - walkInt * 1.35) * Math.max(0, 1 - flyBlend - roarAmt - beamBrace - hornSlashAmt);
+      const breathIn = (Math.sin(time * 1.68) * 0.5 + 0.5) * idleBlend;
+      const breathRise = breathIn * 1.40 * SY;
+      const chestExpand = 1 + breathIn * 0.048;
       const flightBob = flyBlend * (-Math.cos(kaiju.wingPhase - 0.35)) * 2.2 * S;
       const verticalHeave = (((1 - Math.pow(Math.abs(rawStride), 1.6) * 2.0) * 2.0 - 0.2) * walkInt) * S + flightBob;
       const walkRoll = stride * 0.052 + kaiju.roll;
       const aeroPitch = horizFly * (1.14 + sprintInt * 0.14);
-      const walkPitch = 0.03 * walkInt + sprintInt * 0.20 * (1 - horizFly * 0.65) + flyBlend * 0.20 * (1 - horizFly) + hornSlashAmt * 0.24;
+      const walkPitch = 0.03 * walkInt + sprintInt * 0.20 * (1 - horizFly * 0.65) + flyBlend * 0.20 * (1 - horizFly) + hornSlashAmt * 0.24 - breathIn * 0.025;
       const torsoPitch = walkPitch + aeroPitch;
       const bodyYaw = kaiju.yaw - stride * 0.06 + hornHeadYawOff * 0.24;
 
@@ -323,10 +327,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // 3. Segmented Crustacean Exoskeleton Torso, Glowing Micro-Oxygen Core & Towering Spiked Shoulders
-      const upperFwd = (sprintInt * 4.5 * (1 - horizFly * 0.6) + flyBlend * 6.5 * (1 - horizFly * 0.75) + hornSlashAmt * 3.5) * S;
+      const upperFwd = (sprintInt * 4.5 * (1 - horizFly * 0.6) + flyBlend * 6.5 * (1 - horizFly * 0.75) + hornSlashAmt * 3.5 + breathIn * 0.45) * S;
       const upperLat = walkRoll * 12 * S;
       renderer.pushHiSphere(tpX(0, -5.5 * SY, 0), tpY(0, -5.5 * SY), tpZ(0, -5.5 * SY, 0), 23.2 * S, 24.8 * SY, 26.4 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
-      renderer.pushHiSphere(tpX(upperFwd, 11.2 * SY, upperLat), tpY(upperFwd, 11.2 * SY), tpZ(upperFwd, 11.2 * SY, upperLat), 26.8 * S, 22.6 * SY, 25.4 * S, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
+      renderer.pushHiSphere(tpX(upperFwd, 11.2 * SY + breathRise, upperLat), tpY(upperFwd, 11.2 * SY + breathRise), tpZ(upperFwd, 11.2 * SY + breathRise, upperLat), 26.8 * S * chestExpand, 22.6 * SY * (1 + breathIn * 0.028), 25.4 * S * chestExpand, CRIMSON_R, CRIMSON_G, CRIMSON_B, 1, SKIN, bodyYaw, torsoPitch, walkRoll);
 
       // Segmented 1995 blood-red crustacean abdominal plates
       for (let ab = 0; ab < 4; ab++) {
@@ -341,7 +345,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       // Sculpted dark maroon chest carapace plates + glowing Micro-Oxygen sternum reactor fissure
       for (const side of SIDE_PAIR) {
         const pF = upperFwd + 10.6 * S;
-        const pU = 13.4 * SY + side * walkRoll * 4 * SY;
+        const pU = 13.4 * SY + breathRise + side * walkRoll * 4 * SY;
         const pL = upperLat + side * 9.4 * S;
         renderer.pushWedge(
           tpX(pF, pU, pL), tpY(pF, pU), tpZ(pF, pU, pL),
@@ -356,9 +360,9 @@ window.Kaiju3D = window.Kaiju3D || {};
         );
       }
       // Recessed central diamond/Y-shaped Micro-Oxygen chest reactor fissure
-      const coreX = tpX(upperFwd + 12.6 * S, 11.4 * SY, upperLat);
-      const coreY = tpY(upperFwd + 12.6 * S, 11.4 * SY);
-      const coreZ = tpZ(upperFwd + 12.6 * S, 11.4 * SY, upperLat);
+      const coreX = tpX(upperFwd + 12.6 * S, 11.4 * SY + breathRise, upperLat);
+      const coreY = tpY(upperFwd + 12.6 * S, 11.4 * SY + breathRise);
+      const coreZ = tpZ(upperFwd + 12.6 * S, 11.4 * SY + breathRise, upperLat);
       renderer.pushSphere(coreX, coreY, coreZ,
         3.2 * S, 7.4 * SY, 2.8 * S, 0.96, 0.16 + beamRatio * 0.42, 0.46, 1, coreGlow * 0.92, bodyYaw, torsoPitch, walkRoll);
       renderer.pushSphere(coreX, coreY + 1.8 * SY, coreZ,
@@ -376,7 +380,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       // Towering winged crustacean shoulder pauldrons, 4-spike clusters & clawed gauntlets
       for (const side of SIDE_PAIR) {
         const sF = upperFwd + 2.6 * S;
-        const sU = 14.2 * SY + side * walkRoll * 6 * SY;
+        const sU = 14.2 * SY + breathRise + side * walkRoll * 6 * SY;
         const sL = upperLat + side * 13.2 * S;
         const sx = tpX(sF, sU, sL);
         const sy = tpY(sF, sU);

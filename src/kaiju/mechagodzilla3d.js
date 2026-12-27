@@ -174,11 +174,17 @@ window.Kaiju3D = window.Kaiju3D || {};
       const groundWalk = walkInt * (1 - flyAmt);
       const stride = rawStride * groundWalk;
 
+      // Subtle mechanical reactor/chest turbine breathing at idle
+      const idleBlend = Math.max(0, 1 - groundWalk * 1.35) * Math.max(0, 1 - hatchOpen - roarAmt - flyAmt);
+      const breathIn = (Math.sin(time * 2.0) * 0.5 + 0.5) * idleBlend;
+      const breathRise = breathIn * 0.95 * SY;
+      const chestExpand = 1 + breathIn * 0.032;
+
       const lateralSway = -stride * 3.6 * S * (1 - hatchOpen * 0.5);
       const hoverBob = flyAmt * Math.sin(time * 5.2) * 2.2 * S;
       const verticalHeave = ((Math.abs(rawStride) * 1.8) * groundWalk - hatchOpen * 1.4) * S + hoverBob;
       const walkRoll = stride * 0.044;
-      const walkPitch = 0.03 * groundWalk + sprintInt * 0.18 + hatchOpen * 0.06 + jetDash * 0.36;
+      const walkPitch = 0.03 * groundWalk + sprintInt * 0.18 + hatchOpen * 0.06 + jetDash * 0.36 - breathIn * 0.02;
       const walkTwist = -stride * 0.068;
 
       const bodyYaw = kaiju.yaw + walkTwist;
@@ -316,23 +322,23 @@ window.Kaiju3D = window.Kaiju3D || {};
       }
 
       // Broad, sleek contoured V-tapered Kiryu titanium ribcage (replaces giant rectangle box!)
-      renderer.pushHiSphere(bodyX + uOffX + sinY * (1.8 * S), baseY + 40.0 * SY, bodyZ + uOffZ + cosY * (1.8 * S),
-        27.8 * S, 21.5 * SY, 25.5 * S, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, bodyYaw, walkPitch, walkRoll);
+      renderer.pushHiSphere(bodyX + uOffX + sinY * (1.8 * S), baseY + 40.0 * SY + breathRise, bodyZ + uOffZ + cosY * (1.8 * S),
+        27.8 * S * chestExpand, 21.5 * SY, 25.5 * S * chestExpand, TITANIUM[0], TITANIUM[1], TITANIUM[2], 1, 0, bodyYaw, walkPitch, walkRoll);
       // Angled silver pectoral carapace cowls framing the chest cannon aperture
       for (const side of SIDE_PAIR) {
         renderer.pushWedge(
-          bodyX + uOffX + rightX * (side * 9.8 * S) + sinY * (8.8 * S),
-          baseY + 43.2 * SY + side * walkRoll * 5 * SY,
-          bodyZ + uOffZ + rightZ * (side * 9.8 * S) + cosY * (8.8 * S),
+          bodyX + uOffX + rightX * (side * 9.8 * S) + sinY * ((8.8 + breathIn * 0.45) * S),
+          baseY + 43.2 * SY + breathRise + side * walkRoll * 5 * SY,
+          bodyZ + uOffZ + rightZ * (side * 9.8 * S) + cosY * ((8.8 + breathIn * 0.45) * S),
           bodyYaw - side * 0.28, 0.26 + walkPitch, -side * 0.24,
-          11.2 * S, 12.0 * SY, 9.8 * S, CHROME[0], CHROME[1], CHROME[2], 1, 0.04
+          11.2 * S * chestExpand, 12.0 * SY, 9.8 * S * chestExpand, CHROME[0], CHROME[1], CHROME[2], 1, 0.04
         );
       }
 
       // Iconic Kiryu 3-Petal Hinged Absolute Zero / Chest Plasma Cannon Doors!
-      const chestX = bodyX + uOffX + sinY * (13.4 * S);
-      const chestY = baseY + 39.8 * SY;
-      const chestZ = bodyZ + uOffZ + cosY * (13.4 * S);
+      const chestX = bodyX + uOffX + sinY * ((13.4 + breathIn * 0.45) * S);
+      const chestY = baseY + 39.8 * SY + breathRise;
+      const chestZ = bodyZ + uOffZ + cosY * ((13.4 + breathIn * 0.45) * S);
       // Dark gunmetal recessed chest cannon collar + glowing reactor lens
       renderer.pushCylinder(chestX - sinY * (0.8 * S), chestY, chestZ - cosY * (0.8 * S), bodyYaw, Math.PI * 0.5, 0,
         9.4 * S, 4.2 * S, 9.4 * S, JOINT[0], JOINT[1], JOINT[2], 1, 0);
@@ -364,7 +370,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const jetEm = Math.max(0.24, Math.min(1, jetPower));
       for (const side of SIDE_PAIR) {
         const px = bodyX + uOffX + rightX * (side * 14.2 * S) - sinY * (2.6 * S);
-        const py = baseY + 47.4 * SY + side * walkRoll * 6 * SY;
+        const py = baseY + 47.4 * SY + breathRise + side * walkRoll * 6 * SY;
         const pz = bodyZ + uOffZ + rightZ * (side * 14.2 * S) - cosY * (2.6 * S);
         kaiju.podPositions[side < 0 ? 0 : 1].x = px + sinY * (7.5 * S);
         kaiju.podPositions[side < 0 ? 0 : 1].y = py + 1.5 * SY;
