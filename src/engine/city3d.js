@@ -167,6 +167,8 @@ window.Kaiju3D.City = (function () {
       this.streetProps = [];
       this.streetPropGrid = [];
       this.cars = [];
+      this.thrownCars = [];
+      this.activeHeldCar = null;
       this.carLanes = [];
       this.carMemory = {};
       this.parkedSlots = [];
@@ -186,6 +188,8 @@ window.Kaiju3D.City = (function () {
       this.streetProps = [];
       this.streetPropGrid = [];
       this.cars = [];
+      this.thrownCars = [];
+      this.activeHeldCar = null;
       this.carLanes = [];
       this.carMemory = {};
       this.parkedSlots = [];
@@ -323,6 +327,8 @@ window.Kaiju3D.City = (function () {
 
     _spawnTrafficCars() {
       this.cars = [];
+      this.thrownCars = [];
+      this.activeHeldCar = null;
       this.carLanes = [];
       this.carMemory = {};
       this.parkedSlots = [];
@@ -475,6 +481,17 @@ window.Kaiju3D.City = (function () {
             const rLim = p.radius + 8;
             const dx = x - p.x;
             const dz = z - p.z;
+            if (dx * dx + dz * dz <= rLim * rLim) return true;
+          }
+        }
+        const craters = vfx.gammaCraters;
+        if (craters) {
+          for (let i = 0; i < craters.length; i++) {
+            const c = craters[i];
+            if (!c.active) continue;
+            const rLim = c.radius + 10;
+            const dx = x - c.x;
+            const dz = z - c.z;
             if (dx * dx + dz * dz <= rLim * rLim) return true;
           }
         }
@@ -1778,6 +1795,112 @@ window.Kaiju3D.City = (function () {
       return false;
     }
 
+    findNearestCar(x, z, maxRange = 4.6) {
+      let best = null;
+      let bestD = maxRange;
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.alive) continue;
+        const d = Math.hypot(car.x - x, car.z - z);
+        if (d <= bestD) {
+          bestD = d;
+          best = car;
+        }
+      }
+      return best;
+    }
+
+    pickupCar(car) {
+      if (!car || !car.alive) return null;
+      car.alive = false;
+      car.hp = 0;
+      this._rememberCar(car);
+      return {
+        x: car.x,
+        y: 0.4,
+        z: car.z,
+        yaw: car.yaw,
+        pitch: 0,
+        roll: 0,
+        hue: car.hue || 0,
+        hp: Math.max(10, car.maxHp || 40),
+        maxHp: car.maxHp || 40,
+        alive: true,
+        hitFlash: 0
+      };
+    }
+
+    throwCar(car, vx, vy, vz) {
+      if (!car) return;
+      car.vx = vx;
+      car.vy = vy;
+      car.vz = vz;
+      car.vPitch = (Math.random() - 0.5) * 7.5 + 4.2;
+      car.vRoll = (Math.random() - 0.5) * 6.5;
+      car.vYaw = (Math.random() - 0.5) * 4.0;
+      car.alive = true;
+      this.thrownCars.push(car);
+    }
+
+    updateThrownCars(dt, world) {
+      if (!this.thrownCars || this.thrownCars.length === 0) return;
+      const vfx = world ? world.vfx : null;
+      const soldiers = world ? world.soldiers : null;
+      for (let i = this.thrownCars.length - 1; i >= 0; i--) {
+        const car = this.thrownCars[i];
+        car.vy -= 21 * dt;
+        car.x += car.vx * dt;
+        car.y += car.vy * dt;
+        car.z += car.vz * dt;
+        car.pitch += (car.vPitch || 0) * dt;
+        car.roll += (car.vRoll || 0) * dt;
+        car.yaw += (car.vYaw || 0) * dt;
+
+        let impact = false;
+        const hitB = this.findBuildingAtCircle(car.x, car.z, 2.2);
+        if (hitB) {
+          const bH = this.getCurrentHeight(hitB);
+          if (car.y <= bH + 1.4) {
+            this.damageBuilding(hitB, 42, vfx);
+            impact = true;
+          }
+        }
+        if (!impact) {
+          for (let j = 0; j < this.cars.length; j++) {
+            const other = this.cars[j];
+            if (!other.alive) continue;
+            if (Math.hypot(other.x - car.x, other.z - car.z) <= 2.9 && car.y <= 2.6) {
+              this.damageCar(other, 60, vfx);
+              impact = true;
+              break;
+            }
+          }
+        }
+        if (!impact && soldiers && typeof soldiers.findNearest === 'function') {
+          const hitUnit = soldiers.findNearest(car.x, car.z, 2.8, false, true);
+          if (hitUnit && car.y <= (hitUnit.height || 2.0) + 1.8) {
+            impact = true;
+          }
+        }
+        const groundY = typeof this.getStreetGroundY === 'function' ? this.getStreetGroundY(car.x, car.z) : 0;
+        if (car.y <= groundY + 0.35) {
+          car.y = groundY + 0.35;
+          impact = true;
+        }
+        if (impact) {
+          if (soldiers && typeof soldiers.damageInRadius === 'function') {
+            soldiers.damageInRadius(car.x, Math.max(0.5, car.y), car.z, 7.2, 95, world, 16);
+          }
+          this._explodeCar(car, vfx);
+          if (vfx) {
+            vfx.addShake(2.8, 0.24);
+            vfx.spawnShockwave(car.x, Math.max(0.2, car.y), car.z, 6.8, 1.0, 0.56, 0.16, 0.34);
+          }
+          this.thrownCars.splice(i, 1);
+        }
+      }
+    }
+
     damageCarsInArc(x, z, yaw, range, arcRadians, amount, vfx) {
       let hits = 0;
       const half = (arcRadians ?? 1.1) * 0.5;
@@ -2309,6 +2432,16 @@ window.Kaiju3D.City = (function () {
         if (dSq > cullSq) continue;
         this._renderCar3D(renderer, car, carColors[(car.hue || 0) % carColors.length], dSq <= detailSq, streetDetail);
       }
+      if (this.activeHeldCar) {
+        const hc = this.activeHeldCar;
+        this._renderCar3D(renderer, hc, carColors[(hc.hue || 0) % carColors.length], true, true);
+      }
+      if (this.thrownCars && this.thrownCars.length > 0) {
+        for (let i = 0; i < this.thrownCars.length; i++) {
+          const tc = this.thrownCars[i];
+          this._renderCar3D(renderer, tc, carColors[(tc.hue || 0) % carColors.length], true, true);
+        }
+      }
     }
 
     _carLocal(car, ox, oz) {
@@ -2335,16 +2468,18 @@ window.Kaiju3D.City = (function () {
       const g = Math.min(1, color[1] * char + flash * 0.45);
       const b = Math.min(1, color[2] * char + flash * 0.22);
       const yaw = car.yaw;
-      const y = 0.4;
+      const pitch = car.pitch || 0;
+      const roll = car.roll || 0;
+      const y = car.y ?? 0.4;
       const s = 1.18;
       const cabin = this._carLocal(car, 0, -0.14 * s);
       const glass = this._carLocal(car, 0, -0.10 * s);
-      renderer.pushBox(car.x, y + 0.62, car.z, 1.74 * s, 0.42, 3.92 * s, r, g, b, 1, 0, yaw);
-      renderer.pushBox(cabin.x, y + 1.02, cabin.z, 1.50 * s, 0.52, 2.08 * s, r * 0.80, g * 0.80, b * 0.84, 1, 0, yaw);
+      renderer.pushBox(car.x, y + 0.62, car.z, 1.74 * s, 0.42, 3.92 * s, r, g, b, 1, 0, yaw, pitch, roll);
+      renderer.pushBox(cabin.x, y + 1.02, cabin.z, 1.50 * s, 0.52, 2.08 * s, r * 0.80, g * 0.80, b * 0.84, 1, 0, yaw, pitch, roll);
       const glassA = dmg > 0.62 ? 0.22 : dmg > 0.38 ? 0.38 : 0.64;
       const glassR = dmg > 0.38 ? 0.16 : 0.36;
       const glassG = dmg > 0.62 ? 0.22 : 0.50;
-      renderer.pushBox(glass.x, y + 1.06, glass.z, 1.32 * s, 0.36, 1.74 * s, glassR, glassG, 0.62, glassA, dmg > 0.62 ? 0 : 0.12, yaw);
+      renderer.pushBox(glass.x, y + 1.06, glass.z, 1.32 * s, 0.36, 1.74 * s, glassR, glassG, 0.62, glassA, dmg > 0.62 ? 0 : 0.12, yaw, pitch, roll);
       if (!detailed) {
         if (!streetDetail) return;
         this._pushCarWheel(renderer, car, -1.08, 1.38, yaw, y, dmg);

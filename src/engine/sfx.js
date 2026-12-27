@@ -2666,6 +2666,222 @@ window.Kaiju3D.SFX = (function () {
       noise.start(now, 0.02, 0.26);
     }
 
+    playHulkRoar(line = 'Hulk smash!') {
+      if (this.muted) return;
+      try {
+        if (typeof speechSynthesis !== 'undefined') {
+          if (this._staneSpeechTimer) {
+            clearTimeout(this._staneSpeechTimer);
+            this._staneSpeechTimer = null;
+          }
+          speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(line);
+          const voice = this._pickStaneVoice();
+          if (voice) utter.voice = voice;
+          utter.pitch = 0.40;
+          utter.rate = 0.88;
+          utter.volume = 1.0;
+          speechSynthesis.speak(utter);
+        }
+      } catch (_) {}
+
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      this._duckMusic(0.38, 1.3, 0.65);
+
+      const bus = ctx.createGain();
+      bus.gain.setValueAtTime(0, now);
+      bus.gain.linearRampToValueAtTime(0.34, now + 0.05);
+      bus.gain.linearRampToValueAtTime(0.28, now + 0.72);
+      bus.gain.exponentialRampToValueAtTime(0.001, now + 1.48);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(720, now);
+      lp.frequency.exponentialRampToValueAtTime(340, now + 1.4);
+      lp.Q.value = 1.3;
+      bus.connect(lp);
+      lp.connect(out);
+      if (this.roarEchoIn) lp.connect(this.roarEchoIn);
+      if (this.sfxHallSend) lp.connect(this.sfxHallSend);
+
+      // Primal chest sub-boom + twin detuned monster cords + gravelly larynx LFO
+      const lfo = ctx.createOscillator();
+      const lfoG = ctx.createGain();
+      lfo.type = 'sine';
+      lfo.frequency.value = 28;
+      lfoG.gain.value = 14;
+      lfo.connect(lfoG);
+      lfo.start(now); lfo.stop(now + 1.52);
+
+      for (const [type, f0, f1, gVal, det] of [
+        ['sine', 84, 46, 0.48, 0],
+        ['sawtooth', 112, 62, 0.34, -8],
+        ['sawtooth', 168, 92, 0.24, 9]
+      ]) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = type;
+        osc.detune.value = det;
+        osc.frequency.setValueAtTime(f0, now);
+        osc.frequency.exponentialRampToValueAtTime(f1, now + 1.42);
+        if (type === 'sawtooth') lfoG.connect(osc.frequency);
+        g.gain.value = gVal;
+        osc.connect(g); g.connect(bus);
+        osc.start(now); osc.stop(now + 1.52);
+      }
+
+      if (this.noiseBuffer) {
+        const breath = ctx.createBufferSource();
+        breath.buffer = this.noiseBuffer; breath.loop = true;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.setValueAtTime(460, now); bp.Q.value = 1.2;
+        const bG = ctx.createGain();
+        bG.gain.setValueAtTime(0, now);
+        bG.gain.linearRampToValueAtTime(0.18, now + 0.08);
+        bG.gain.exponentialRampToValueAtTime(0.001, now + 1.38);
+        breath.connect(bp); bp.connect(bG); bG.connect(out);
+        breath.start(now, 0.12); breath.stop(now + 1.42);
+      }
+    }
+
+    playHulkJump(charge = 0.5, sprinting = false) {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      const c = Math.max(0.1, Math.min(1, charge));
+      const sub = ctx.createOscillator();
+      const g = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(64 + c * 28, now);
+      sub.frequency.exponentialRampToValueAtTime(22, now + 0.24 + c * 0.16);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.22 + c * 0.12, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.28 + c * 0.16);
+      sub.connect(g); g.connect(out);
+      if (this.sfxHallSend) g.connect(this.sfxHallSend);
+      sub.start(now); sub.stop(now + 0.48);
+
+      if (this.noiseBuffer) {
+        const nz = ctx.createBufferSource();
+        nz.buffer = this.noiseBuffer;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.setValueAtTime(sprinting ? 720 : 520, now);
+        const nG = ctx.createGain();
+        nG.gain.setValueAtTime(0.001, now);
+        nG.gain.linearRampToValueAtTime(0.14 + c * 0.08, now + 0.015);
+        nG.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        nz.connect(lp); lp.connect(nG); nG.connect(out);
+        nz.start(now, Math.random() * 0.5, 0.26);
+      }
+    }
+
+    startGammaCharge() {
+      if (!this.isReady() || this._gammaCharge) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      const hum = ctx.createOscillator();
+      const sub = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const lp = ctx.createBiquadFilter();
+      hum.type = 'sawtooth';
+      hum.frequency.setValueAtTime(74, now);
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(52, now);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(320, now);
+      lp.Q.value = 1.6;
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.055, now + 0.08);
+      hum.connect(lp); sub.connect(lp);
+      lp.connect(gain); gain.connect(out);
+      hum.start(now); sub.start(now);
+      this._gammaCharge = { hum, sub, gain, lp, tickAt: now + 0.12 };
+    }
+
+    updateGammaCharge(frac = 0, tier = 1) {
+      if (!this._gammaCharge || !this.ctx) return;
+      const gc = this._gammaCharge;
+      const now = this.ctx.currentTime;
+      const f = Math.max(0, Math.min(1, frac));
+      gc.hum.frequency.setTargetAtTime(74 + f * 96 + tier * 14, now, 0.05);
+      gc.sub.frequency.setTargetAtTime(52 + f * 38, now, 0.05);
+      gc.lp.frequency.setTargetAtTime(320 + f * 920, now, 0.06);
+      gc.gain.gain.setTargetAtTime(0.045 + f * 0.065, now, 0.05);
+      // Subtle electric gamma crackle spark ticks at Tier 4 peak fury
+      if (tier >= 4 && now >= gc.tickAt && this.noiseBuffer) {
+        gc.tickAt = now + 0.08 + Math.random() * 0.09;
+        const sp = this.ctx.createBufferSource();
+        sp.buffer = this.noiseBuffer;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.value = 1480 + Math.random() * 480; bp.Q.value = 2.6;
+        const sG = this.ctx.createGain();
+        sG.gain.setValueAtTime(0.001, now);
+        sG.gain.linearRampToValueAtTime(0.042, now + 0.004);
+        sG.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
+        sp.connect(bp); bp.connect(sG); sG.connect(this.sfxBus || this.masterGain);
+        sp.start(now, Math.random() * 0.8, 0.055);
+      }
+    }
+
+    stopGammaCharge() {
+      const gc = this._gammaCharge;
+      if (!gc || !this.ctx) return;
+      this._gammaCharge = null;
+      const now = this.ctx.currentTime;
+      try {
+        gc.gain.gain.setTargetAtTime(0, now, 0.015);
+        gc.hum.stop(now + 0.07);
+        gc.sub.stop(now + 0.07);
+      } catch (_) {}
+    }
+
+    playGammaSmash(tier = 1) {
+      this.stopGammaCharge();
+      if (!this.isReady()) return;
+      if (tier >= 4 && typeof this.playNuclearDetonation === 'function') {
+        this.playNuclearDetonation();
+        return;
+      }
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      const scale = tier >= 3 ? 1.35 : tier === 2 ? 1.12 : 0.90;
+      const dur = tier >= 3 ? 0.88 : tier === 2 ? 0.62 : 0.42;
+
+      const sub = ctx.createOscillator();
+      const sG = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(118 + tier * 22, now);
+      sub.frequency.exponentialRampToValueAtTime(22, now + dur * 0.82);
+      sG.gain.setValueAtTime(0.001, now);
+      sG.gain.linearRampToValueAtTime(0.28 * scale, now + 0.008);
+      sG.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      sub.connect(sG); sG.connect(out);
+      if (this.sfxHallSend) sG.connect(this.sfxHallSend);
+      sub.start(now); sub.stop(now + dur + 0.02);
+
+      if (this.noiseBuffer) {
+        const cr = ctx.createBufferSource();
+        cr.buffer = this.noiseBuffer;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(620 + tier * 240, now);
+        lp.frequency.exponentialRampToValueAtTime(140, now + dur);
+        const cG = ctx.createGain();
+        cG.gain.setValueAtTime(0.001, now);
+        cG.gain.linearRampToValueAtTime(0.20 * scale, now + 0.006);
+        cG.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.9);
+        cr.connect(lp); lp.connect(cG); cG.connect(out);
+        if (this.sfxHallSend) cG.connect(this.sfxHallSend);
+        cr.start(now, Math.random() * 0.6, dur);
+      }
+    }
+
     playIronManLine(line = 'I am... Iron man') {
       if (this.muted) return;
       try {

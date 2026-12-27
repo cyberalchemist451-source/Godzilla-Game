@@ -64,6 +64,12 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.beamFiring = false;
       this.beamChargeRatio = 0;
       this.chestChargeRatio = 0;
+      this.jumpCharge = 0;
+      this.wasJumpChargeHeld = false;
+      this.isChargedJumping = false;
+      this.heldCar = null;
+      this.gammaSmashTimer = 0;
+      this.gammaSmashDuration = 0.44;
       this.fireArmSide = 1;
       this.blastArmSide = 0;
       this.fireArmTimer = 0;
@@ -98,7 +104,9 @@ window.Kaiju3D.HumanRegistry = (function () {
       }));
     }
 
-    canFly() { return true; }
+    canFly() { return !(this.def.capabilities && this.def.capabilities.canFly === false); }
+    canChargeJump() { return Boolean(this.def.capabilities && this.def.capabilities.chargeJump); }
+    canGrabCars() { return Boolean(this.def.capabilities && this.def.capabilities.canGrabCars); }
     canBurrow() { return false; }
     canTeleport() { return false; }
     canBurn() { return false; }
@@ -106,11 +114,13 @@ window.Kaiju3D.HumanRegistry = (function () {
     canGrab() { return Boolean(this.def.capabilities && this.def.capabilities.canGrab); }
     canDamageBuildings() { return Boolean(this.def.capabilities && this.def.capabilities.canDamageBuildings); }
     isPoweredArmor() { return Boolean(this.def.capabilities && this.def.capabilities.poweredArmor) || this.id === 'ironman' || this.id === 'ironmonger'; }
-    hasSpaceAbility() { return true; }
+    isArticulatedHuman() { return this.isPoweredArmor() || Boolean(this.def.capabilities && this.def.capabilities.gammaHulk); }
+    hasSpaceAbility() { return this.canFly() || this.canChargeJump(); }
     isAirborne() { return this.isFlying || this.landing || this.y > (this.groundY ?? 0) + 0.08; }
     isBurrowedNow() { return false; }
 
     jump(world) {
+      if (this.canChargeJump()) return false;
       if (this.isFlying || this.landing || this.slamState) return false;
       if (this.y > (this.groundY ?? 0) + 0.08 || this.vy > 0.4) return false;
       this.vy = this.def.stats.jumpSpeed ?? 7.4;
@@ -141,6 +151,7 @@ window.Kaiju3D.HumanRegistry = (function () {
     }
 
     startFlight(world) {
+      if (!this.canFly()) return false;
       this.isFlying = true;
       this.landing = false;
       this.vy = Math.max(this.vy, 3.6);
@@ -175,6 +186,7 @@ window.Kaiju3D.HumanRegistry = (function () {
     }
 
     handleSpacePress(world) {
+      if (this.canChargeJump()) return true;
       if (this.isFlying) return true;
       const now = this.simTime;
       if (now - this.lastSpaceTap <= 0.34) {
@@ -187,6 +199,129 @@ window.Kaiju3D.HumanRegistry = (function () {
 
     toggleFlight(world) {
       return this.handleSpacePress(world);
+    }
+
+    _launchChargedJump(world, sprint) {
+      if (this.slamState || this.y > (this.groundY ?? 0) + 0.24) {
+        this.jumpCharge = 0;
+        return false;
+      }
+      const c = MathUtil.clamp(this.jumpCharge || 0.16, 0.14, 1.0);
+      const minVy = this.def.stats.jumpSpeed ?? 9.5;
+      const maxVy = this.def.stats.maxChargeJumpSpeed ?? 39.0;
+      const sprintBonus = sprint ? (this.def.stats.jumpSprintDistanceMult ?? 1.75) : 1.0;
+      const fwdSpd = (7.5 + c * 25.0) * sprintBonus;
+      const fx = Math.sin(this.yaw);
+      const fz = Math.cos(this.yaw);
+      const curFwd = this.vx * fx + this.vz * fz;
+      const addFwd = Math.max(0, fwdSpd - curFwd);
+      this.vx += fx * addFwd;
+      this.vz += fz * addFwd;
+      this.vy = minVy + c * (maxVy - minVy);
+      this.y = (this.groundY ?? 0) + 0.08;
+      this.isChargedJumping = true;
+      this.jumpCharge = 0;
+      if (world && world.vfx) {
+        world.vfx.addShake(0.6 + c * 1.4, 0.16);
+        if (typeof world.vfx.spawnShockwave === 'function') {
+          world.vfx.spawnShockwave(this.x, this.y + 0.06, this.z, 2.2 + c * 5.2, 0.36, 0.96, 0.36, 0.28);
+        }
+        if (c > 0.45 && typeof world.vfx.spawnSurfaceMark === 'function') {
+          world.vfx.spawnSurfaceMark({ kind: 'crack', x: this.x, y: this.y + 0.02, z: this.z, nx: 0, ny: 1, nz: 0, life: 12 });
+        }
+      }
+      if (world && world.sfx && typeof world.sfx.playHulkJump === 'function') {
+        world.sfx.playHulkJump(c, sprint);
+      }
+      return true;
+    }
+
+    _executeGammaSmash(world, ability, chargeFrac) {
+      const frac = MathUtil.clamp(chargeFrac || 0, 0, 1);
+      const tier = frac >= 0.94 ? 4 : frac >= 0.65 ? 3 : frac >= 0.34 ? 2 : 1;
+      const meleeR = (this.def.abilities.melee && this.def.abilities.melee.range) || 2.8;
+      const radius = tier === 4
+        ? (ability.tier4Radius ?? 310)
+        : tier === 3
+          ? meleeR * 10
+          : tier === 2
+            ? meleeR * 5
+            : meleeR * 3;
+      const unitDmg = tier === 4 ? 420 : tier === 3 ? 160 : tier === 2 ? 85 : 45;
+      const bldDmg = tier === 4 ? (ability.tier4BuildingDamage ?? 460) : tier === 3 ? 120 : tier === 2 ? 34 : 10;
+      const knock = tier === 4 ? 46 : tier === 3 ? 28 : tier === 2 ? 20 : 14;
+
+      if (world.soldiers && typeof world.soldiers.damageInRadius === 'function') {
+        world.soldiers.damageInRadius(this.x, this.y + 0.5, this.z, radius, unitDmg, world, knock);
+      }
+      if (world.city) {
+        if (tier >= 4) {
+          world.city.damageInCone3D(this.x, 0, this.z, 0, Math.PI, radius, 280, bldDmg, world.vfx);
+          if (typeof world.city.crushTreesCircle === 'function') {
+            world.city.crushTreesCircle(this.x, 0, this.z, radius * 0.92, world.vfx);
+          }
+          if (world.military && typeof world.military.destroyInRadius3D === 'function') {
+            world.military.destroyInRadius3D(this.x, 60, this.z, radius + 45, 280, world);
+          }
+        } else if (typeof world.city.damageInCone3D === 'function' && this.canDamageBuildings()) {
+          world.city.damageInCone3D(this.x, 0, this.z, 0, Math.PI, radius, 120, bldDmg, world.vfx);
+        }
+        if (world.city.cars) {
+          for (let i = 0; i < world.city.cars.length; i++) {
+            const car = world.city.cars[i];
+            if (!car.alive) continue;
+            if (Math.hypot(car.x - this.x, car.z - this.z) <= radius + 2.2) {
+              world.city.damageCar(car, unitDmg, world.vfx);
+            }
+          }
+        }
+      }
+
+      if (world.vfx) {
+        if (tier === 4 && typeof world.vfx.spawnGammaBlast === 'function') {
+          world.vfx.spawnGammaBlast(this.x, Math.max(12, this.y), this.z, radius);
+        } else {
+          const swRgb = tier >= 3 ? [0.24, 1.0, 0.30] : tier === 2 ? [0.34, 0.98, 0.36] : [0.48, 0.96, 0.44];
+          world.vfx.addShake(tier === 3 ? 9.5 : tier === 2 ? 6.2 : 3.5, tier === 3 ? 0.42 : 0.28);
+          if (typeof world.vfx.spawnShockwave === 'function') {
+            world.vfx.spawnShockwave(this.x, this.y + 0.12, this.z, radius * 1.15, swRgb[0], swRgb[1], swRgb[2], 0.42 + tier * 0.08);
+            if (tier >= 2) {
+              world.vfx.spawnShockwave(this.x, this.y + 0.35, this.z, radius * 0.72, 0.78, 1.0, 0.56, 0.36);
+            }
+          }
+          if (tier === 3 && typeof world.vfx.spawnGammaCracks === 'function') {
+            world.vfx.spawnGammaCracks(this.x, this.z, radius * 0.96, 22, 22, 0.68);
+          }
+          const pCount = 10 + tier * 6;
+          for (let k = 0; k < pCount; k++) {
+            const ang = (k / pCount) * Math.PI * 2 + Math.random() * 0.2;
+            const spd = (3.5 + tier * 3.8) * (0.6 + Math.random() * 0.7);
+            world.vfx.spawnParticle({
+              x: this.x + Math.cos(ang) * 0.6,
+              y: this.y + 0.18,
+              z: this.z + Math.sin(ang) * 0.6,
+              vx: Math.cos(ang) * spd,
+              vy: 2.4 + tier * 2.2 + Math.random() * 3.0,
+              vz: Math.sin(ang) * spd,
+              gravity: 14,
+              size: 0.18 + tier * 0.14,
+              endSize: 0.42 + tier * 0.25,
+              r: k % 2 === 0 ? 0.32 : 0.55,
+              g: 1.0,
+              b: k % 2 === 0 ? 0.34 : 0.48,
+              a: 0.88,
+              emissive: 1.5,
+              life: 0.34 + tier * 0.08
+            });
+          }
+        }
+      }
+      this.gammaSmashTimer = 0.44;
+      this.gammaSmashDuration = 0.44;
+      this.landPoseTimer = Math.max(this.landPoseTimer, tier >= 3 ? 0.58 : 0.36);
+      if (world.sfx && typeof world.sfx.playGammaSmash === 'function') {
+        world.sfx.playGammaSmash(tier);
+      }
     }
 
     canTrigger(slotKey) {
@@ -204,6 +339,55 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (slotKey === 'grab') {
         if (!this.canGrab()) return false;
         if ((this.cooldowns.grab || 0) > 0) return false;
+        if (this.canGrabCars() && world && world.city) {
+          if (this.heldCar) {
+            const throwSpeed = this.def.stats.throwSpeed ?? 34;
+            let dx = Math.sin(this.yaw);
+            let dz = Math.cos(this.yaw);
+            let dy = 0.22;
+            if (world.aim) {
+              const ax = world.aim.x - this.x;
+              const ay = world.aim.y - (this.y + 2.4);
+              const az = world.aim.z - this.z;
+              const len = Math.hypot(ax, ay, az);
+              if (len > 0.25) {
+                dx = ax / len;
+                dy = MathUtil.clamp(ay / len + 0.16, 0.06, 0.65);
+                dz = az / len;
+              }
+            }
+            const car = this.heldCar;
+            car.x = this.x + dx * 1.1;
+            car.y = this.y + 2.3;
+            car.z = this.z + dz * 1.1;
+            world.city.throwCar(car, dx * throwSpeed + this.vx * 0.3, Math.max(5.0, dy * throwSpeed), dz * throwSpeed + this.vz * 0.3);
+            this.heldCar = null;
+            world.city.activeHeldCar = null;
+            this.clawTimer = 0.36;
+            this.clawDuration = 0.36;
+            this.clawKind = 'throw';
+            this.cooldowns.grab = 0.24;
+            if (world.sfx && typeof world.sfx.playPunch === 'function') world.sfx.playPunch(true);
+            return true;
+          }
+          const soldiers = world.soldiers;
+          if (soldiers && soldiers.held) {
+            const okS = soldiers.tryGrab(this, world);
+            if (okS) this.cooldowns.grab = 0.18;
+            return okS;
+          }
+          const nearCar = world.city.findNearestCar(this.x, this.z, this.def.stats.carGrabRange ?? 4.8);
+          if (nearCar) {
+            const grabbed = world.city.pickupCar(nearCar);
+            if (grabbed) {
+              this.heldCar = grabbed;
+              world.city.activeHeldCar = grabbed;
+              this.cooldowns.grab = 0.22;
+              if (world.sfx && typeof world.sfx.playPunch === 'function') world.sfx.playPunch(false);
+              return true;
+            }
+          }
+        }
         const soldiers = world && world.soldiers;
         if (!soldiers) return false;
         const ok = soldiers.tryGrab(this, world);
@@ -215,6 +399,44 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (!check.ok) return false;
       const ability = this.def.abilities[slotKey];
       if (!ability) return false;
+
+      if (ability.kind === 'thunderclap') {
+        this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
+        this.cooldowns[slotKey] = ability.cooldown ?? 0.52;
+        this.clawTimer = ability.animDuration ?? 0.38;
+        this.clawDuration = this.clawTimer;
+        this.clawKind = 'clap';
+        const range = ability.range ?? 11.5;
+        const cx = this.x + Math.sin(this.yaw) * (range * 0.45);
+        const cz = this.z + Math.cos(this.yaw) * (range * 0.45);
+        if (world.soldiers && typeof world.soldiers.damageInArc === 'function') {
+          world.soldiers.damageInArc(this.x, this.z, this.yaw, range, 1.35, ability.damage ?? 34, world, ability.knock ?? 16);
+        }
+        if (world.city && typeof world.city.damageCarsInArc === 'function') {
+          world.city.damageCarsInArc(this.x, this.z, this.yaw, range, 1.35, 28, world.vfx);
+        }
+        if (world.city && this.canDamageBuildings() && typeof world.city.damageInCone3D === 'function') {
+          world.city.damageInCone3D(this.x, 0, this.z, this.yaw, 0.72, range * 0.85, 60, ability.buildingDamage ?? 9, world.vfx);
+        }
+        if (world.vfx) {
+          world.vfx.addShake(1.6, 0.18);
+          if (typeof world.vfx.spawnShockwave === 'function') {
+            world.vfx.spawnShockwave(cx, this.y + 1.35, cz, range * 0.78, 0.62, 1.0, 0.58, 0.24);
+          }
+        }
+        if (world.sfx && typeof world.sfx.playGammaSmash === 'function') world.sfx.playGammaSmash(1);
+        return true;
+      }
+
+      if (ability.kind === 'gammaSmash') {
+        this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
+        this.activeChest = { slotKey, ability, elapsed: 0 };
+        this.chestChargeRatio = 0;
+        if (world && world.sfx && typeof world.sfx.startGammaCharge === 'function') {
+          world.sfx.startGammaCharge();
+        }
+        return true;
+      }
 
       if (ability.kind === 'autoGun' || ability.kind === 'repulsor') {
         this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
@@ -366,7 +588,9 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (ability.kind === 'roar') {
         this.roarTimer = ability.animDuration ?? 0.7;
         const line = ability.line || 'I am... Iron man';
-        if (world.sfx && (ability.voiceProfile === 'stane' || this.id === 'ironmonger') && typeof world.sfx.playIronMongerLine === 'function') {
+        if (world.sfx && ability.voiceProfile === 'hulk' && typeof world.sfx.playHulkRoar === 'function') {
+          world.sfx.playHulkRoar(line);
+        } else if (world.sfx && (ability.voiceProfile === 'stane' || this.id === 'ironmonger') && typeof world.sfx.playIronMongerLine === 'function') {
           world.sfx.playIronMongerLine(line);
         } else if (world.sfx && typeof world.sfx.playIronManLine === 'function' && this.id === 'ironman') {
           world.sfx.playIronManLine(line);
@@ -375,7 +599,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         }
         if (world.vfx && typeof world.vfx.spawnFloatingText === 'function') {
           const textColor = (this.def.theme && this.def.theme.accentColor) || '#f5c542';
-          world.vfx.spawnFloatingText(this.x, this.y + (this.height || 1.9) + 0.32, this.z, line, textColor);
+          world.vfx.spawnFloatingText(this.x, this.y + (this.height || 1.9) + 0.35, this.z, line, textColor, 1.9, 1.25);
         }
         return true;
       }
@@ -568,6 +792,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         if (this.cooldowns[key] > 0) this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
       }
       if (this.clawTimer > 0) this.clawTimer = Math.max(0, this.clawTimer - dt);
+      if (this.gammaSmashTimer > 0) this.gammaSmashTimer = Math.max(0, this.gammaSmashTimer - dt);
       if (this.roarTimer > 0) this.roarTimer = Math.max(0, this.roarTimer - dt);
       if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt);
       if (this.landPoseTimer > 0) this.landPoseTimer = Math.max(0, this.landPoseTimer - dt);
@@ -607,6 +832,17 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.isSprinting = wantsSprint;
       this.sprintIntensity = MathUtil.lerp(this.sprintIntensity, wantsSprint ? 1 : 0, Math.min(1, dt * 8));
 
+      if (this.canChargeJump()) {
+        const chargingNow = Boolean(input.jumpChargeHeld) && !this.slamState && this.y <= (this.groundY ?? 0) + 0.16;
+        if (chargingNow) {
+          this.jumpCharge = Math.min(1.0, (this.jumpCharge || 0.14) + dt * (this.def.stats.jumpChargeSpeed ?? 1.05));
+          this.wasJumpChargeHeld = true;
+        } else if (this.wasJumpChargeHeld) {
+          this.wasJumpChargeHeld = false;
+          this._launchChargedJump(world, Boolean(input.sprint));
+        }
+      }
+
       if (moving) {
         const moveScale = Math.min(1, rawMag);
         forward /= rawMag;
@@ -615,7 +851,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         const cosY = Math.cos(this.yaw);
         const mx = sinY * forward - cosY * strafe;
         const mz = cosY * forward + sinY * strafe;
-        const gunMult = this.activeBeam ? 0.72 : 1;
+        const gunMult = this.activeBeam ? 0.72 : (this.jumpCharge > 0 ? 0.55 : 1);
         const walkSpeed = this.def.stats.speed ?? 6.2;
         const sprintMult = this.def.stats.sprintSpeedMultiplier ?? 1.7;
         let speed;
@@ -626,18 +862,25 @@ window.Kaiju3D.HumanRegistry = (function () {
           speed = walkSpeed * (wantsSprint ? sprintMult : 1);
         }
         speed *= gunMult * moveScale;
-        this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 12));
-        this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 12));
+        if (this.isChargedJumping && this.y > (this.groundY ?? 0) + 0.18) {
+          this.vx = MathUtil.lerp(this.vx, this.vx + mx * speed * 0.25, Math.min(1, dt * 2.2));
+          this.vz = MathUtil.lerp(this.vz, this.vz + mz * speed * 0.25, Math.min(1, dt * 2.2));
+        } else {
+          this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 12));
+          this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 12));
+        }
         this.walkIntensity = MathUtil.lerp(this.walkIntensity, moveScale, Math.min(1, dt * 8));
         const prevStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
         this.walkPhase += dt * (wantsSprint ? 12 : 8);
         const nextStepBucket = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
-        if (!this.isFlying && this.y <= this.groundY + 0.12 && nextStepBucket !== prevStepBucket && this.isPoweredArmor()) {
-          if (world.sfx && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(wantsSprint);
+        if (!this.isFlying && this.y <= this.groundY + 0.12 && nextStepBucket !== prevStepBucket) {
+          if (this.isPoweredArmor() && world.sfx && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(wantsSprint);
+          else if (this.id === 'hulk' && world.sfx && typeof world.sfx.playFootstep === 'function') world.sfx.playFootstep();
         }
       } else {
-        this.vx = MathUtil.lerp(this.vx, 0, Math.min(1, dt * 14));
-        this.vz = MathUtil.lerp(this.vz, 0, Math.min(1, dt * 14));
+        const decel = (this.isChargedJumping && this.y > (this.groundY ?? 0) + 0.18) ? 0.42 : 14;
+        this.vx = MathUtil.lerp(this.vx, 0, Math.min(1, dt * decel));
+        this.vz = MathUtil.lerp(this.vz, 0, Math.min(1, dt * decel));
         this.walkIntensity = MathUtil.lerp(this.walkIntensity, 0, Math.min(1, dt * 8));
       }
 
@@ -673,7 +916,27 @@ window.Kaiju3D.HumanRegistry = (function () {
 
       if (this.activeChest) {
         const ability = this.activeChest.ability;
-        if (!input.chest || this.energy <= 0.2) {
+        if (ability.kind === 'gammaSmash') {
+          if (!input.chest || this.energy <= 0.2) {
+            const frac = this.chestChargeRatio || 0;
+            this.activeChest = null;
+            this.chestChargeRatio = 0;
+            this.chestAimYaw = null;
+            this.cooldowns.chest = ability.cooldown ?? 1.2;
+            this._executeGammaSmash(world, ability, frac);
+          } else {
+            this.activeChest.elapsed += dt;
+            if (this.chestChargeRatio < 1.0) {
+              this.energy = Math.max(0, this.energy - (ability.energyDrain ?? 9) * dt);
+            }
+            const maxTime = ability.maxChargeTime ?? 2.6;
+            this.chestChargeRatio = Math.min(1.0, this.activeChest.elapsed / maxTime);
+            const tier = this.chestChargeRatio >= 0.94 ? 4 : this.chestChargeRatio >= 0.65 ? 3 : this.chestChargeRatio >= 0.34 ? 2 : 1;
+            if (world.sfx && typeof world.sfx.updateGammaCharge === 'function') {
+              world.sfx.updateGammaCharge(this.chestChargeRatio, tier);
+            }
+          }
+        } else if (!input.chest || this.energy <= 0.2) {
           this.activeChest = null;
           this.chestChargeRatio = 0;
           this.chestBeam = null;
@@ -751,10 +1014,40 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.groundY = support;
           this.isFlying = false;
           this.landing = false;
+          const wasJump = this.isChargedJumping;
+          this.isChargedJumping = false;
           if (this.slamImpact) this._resolveGroundSlam(world);
-          else if (impactVy < -10.5 && this.isPoweredArmor()) this.landPoseTimer = Math.max(this.landPoseTimer, 0.44);
-          else if (impactVy < -3.6 && this.isPoweredArmor()) this.landSquashTimer = Math.max(this.landSquashTimer, 0.22);
+          else if (wasJump && impactVy < -14) {
+            this.landPoseTimer = Math.max(this.landPoseTimer, 0.50);
+            if (world.soldiers && typeof world.soldiers.damageInRadius === 'function') {
+              world.soldiers.damageInRadius(this.x, this.y + 0.5, this.z, 5.2, 34, world, 12);
+            }
+            if (world.city && world.city.cars) {
+              for (let c = 0; c < world.city.cars.length; c++) {
+                const car = world.city.cars[c];
+                if (car.alive && Math.hypot(car.x - this.x, car.z - this.z) <= 5.5) {
+                  world.city.damageCar(car, 28, world.vfx);
+                }
+              }
+            }
+            if (world.vfx) {
+              world.vfx.addShake(2.2, 0.22);
+              world.vfx.spawnShockwave(this.x, this.y + 0.1, this.z, 5.5, 0.52, 0.88, 0.42, 0.34);
+            }
+            if (world.sfx && typeof world.sfx.playGroundSlam === 'function') world.sfx.playGroundSlam();
+          } else if (impactVy < -10.5 && this.isArticulatedHuman()) this.landPoseTimer = Math.max(this.landPoseTimer, 0.44);
+          else if (impactVy < -3.6 && this.isArticulatedHuman()) this.landSquashTimer = Math.max(this.landSquashTimer, 0.22);
         }
+      }
+
+      if (this.heldCar && world.city) {
+        this.heldCar.x = this.x + Math.sin(this.yaw) * 0.22;
+        this.heldCar.y = this.y + (this.height || 2.95) - 0.18;
+        this.heldCar.z = this.z + Math.cos(this.yaw) * 0.22;
+        this.heldCar.yaw = this.yaw + Math.PI * 0.5;
+        this.heldCar.pitch = 0;
+        this.heldCar.roll = 0;
+        world.city.activeHeldCar = this.heldCar;
       }
 
       const pad = this.radius + 0.4;
@@ -765,7 +1058,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.mouthPos.y = this.y + (this.height || 1.9) * 0.68;
       this.mouthPos.z = this.z + Math.cos(this.yaw) * 0.48;
 
-      if (this.isPoweredArmor()) {
+      if (this.isArticulatedHuman()) {
         const horizSpd = Math.hypot(this.vx || 0, this.vz || 0);
         const flySpeed = Math.min(1, horizSpd / 20);
         const hoverTarget = (this.isFlying && flySpeed < 0.20 && !this.landing) ? 1 : 0;

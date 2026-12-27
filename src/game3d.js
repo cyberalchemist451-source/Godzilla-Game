@@ -343,11 +343,15 @@ window.Kaiju3D = window.Kaiju3D || {};
       moveRows.push(['W / S', 'Move', 'Walk forward or step backward.']);
       moveRows.push(['A / D', 'Turn', 'Turn character heading left or right.']);
       moveRows.push(['Q / E', 'Strafe', 'Sidestep on the ground; bank and steer while flying.']);
-      moveRows.push(['Shift', 'Sprint / Boost', 'Hold while moving or flying to boost speed.']);
-      moveRows.push(['Space', 'Jump / Fly', 'Tap to jump; double-tap to fly and hold to climb.']);
-      moveRows.push(['X', 'Descend / Land', 'Hold while airborne to drop altitude and land.']);
+      moveRows.push(['Shift', 'Sprint / Boost', kaiju.canChargeJump() ? 'Feral sprint; greatly increases Space jump distance.' : 'Hold while moving or flying to boost speed.']);
+      if (kaiju.canChargeJump()) {
+        moveRows.push(['Space', 'Charge Jump', 'Hold to charge height & distance, release to leap.']);
+      } else {
+        moveRows.push(['Space', 'Jump / Fly', 'Tap to jump; double-tap to fly and hold to climb.']);
+        moveRows.push(['X', 'Descend / Land', 'Hold while airborne to drop altitude and land.']);
+      }
       moveRows.push(['C', 'Camera Lock', 'Toggle street-follow lock vs. free camera orbit.']);
-      moveRows.push(['Mouse', 'Aim', 'Aim repulsor fire and Unibeam at cursor.']);
+      moveRows.push(['Mouse', 'Aim', 'Aim attacks and throws at cursor.']);
     } else {
       moveRows.push(['WASD', 'Move & Steer', 'Walk and steer toward your facing direction.']);
       moveRows.push(['Shift', 'Run & Ram', 'Hold while moving to charge and smash buildings.']);
@@ -378,7 +382,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     for (const slotKey of slotOrder) {
       const ability = def.abilities[slotKey];
       if (!ability) continue;
-      const isBeamSlot = ability.kind === 'beam' || ability.kind === 'repulsor' || ability.kind === 'unibeam';
+      const isBeamSlot = ability.kind === 'beam' || ability.kind === 'repulsor' || ability.kind === 'unibeam' || ability.kind === 'gammaSmash';
       const cost = ability.energyCost ?? 0;
       const metaText = isBeamSlot
         ? (cost > 0 ? `Hold · ${cost} EN` : 'Hold')
@@ -431,6 +435,8 @@ window.Kaiju3D = window.Kaiju3D || {};
     currentKaijuId = def.id;
     currentHumanId = '';
     soldiers.clear();
+    if (city) city.activeHeldCar = null;
+    if (sfx && typeof sfx.stopGammaCharge === 'function') sfx.stopGammaCharge();
     if (sfx && typeof sfx.setMusicTheme === 'function') sfx.setMusicTheme('godzilla');
     const spawn = preservePosition && kaiju ? { x: kaiju.x, z: kaiju.z } : city.getSpawnPoint();
     kaiju = new KaijuRegistry.KaijuInstance3D(def, spawn.x, spawn.z);
@@ -517,6 +523,8 @@ window.Kaiju3D = window.Kaiju3D || {};
     playScale = 'human';
     currentHumanId = def.id;
     military.clear();
+    if (city) city.activeHeldCar = null;
+    if (sfx && typeof sfx.stopGammaCharge === 'function') sfx.stopGammaCharge();
     if (junior) junior.active = false;
     if (sfx && typeof sfx.setMusicTheme === 'function') sfx.setMusicTheme('avengers');
     const spawn = preservePosition && kaiju ? { x: kaiju.x, z: kaiju.z } : city.getSpawnPoint();
@@ -546,12 +554,15 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (humanAltLabel) humanAltLabel.textContent = 'Altitude';
     if (ui.touchBtnFly) {
       ui.touchBtnFly.classList.remove('hidden');
-      ui.touchBtnFly.textContent = 'JUMP';
+      ui.touchBtnFly.textContent = (kaiju && kaiju.canChargeJump()) ? 'LEAP' : 'JUMP';
     }
     if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
     if (ui.touchBtnChest) {
       ui.touchBtnChest.classList.toggle('hidden', !(def.abilities && def.abilities.chest));
-      ui.touchBtnChest.textContent = 'CHEST';
+      ui.touchBtnChest.textContent = (def.abilities && def.abilities.chest && def.abilities.chest.kind === 'gammaSmash') ? 'SMASH' : 'CHEST';
+    }
+    if (ui.touchBtnGrab && def.capabilities && def.capabilities.canGrab) {
+      ui.touchBtnGrab.textContent = def.capabilities.canGrabCars ? 'CAR' : 'GRAB';
     }
     if (ui.touchStrafeRow) ui.touchStrafeRow.classList.remove('hidden');
     if (ui.touchLabelSweep && def.abilities.sweep) {
@@ -578,6 +589,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (ui.touchControls) ui.touchControls.classList.toggle('hidden', !show);
     if (!show) {
       touchState.beamHeld = false;
+      touchState.flyHeld = false;
       touchState.descendHeld = false;
       touchState.ascendHeld = false;
       touchState.chestHeld = false;
@@ -596,6 +608,10 @@ window.Kaiju3D = window.Kaiju3D || {};
     frameWorld.city = city;
     minimapCache.lastCity = null;
     minimapCache.lastDestroyed = -1;
+    if (city) {
+      city.activeHeldCar = null;
+      if (city.thrownCars) city.thrownCars.length = 0;
+    }
     military.clear();
     soldiers.clear();
     if (junior) junior.active = false;
@@ -1037,6 +1053,44 @@ window.Kaiju3D = window.Kaiju3D || {};
     ctx2d.restore();
   }
 
+  function drawChargeBar2D() {
+    if (!isHumanMode() || !kaiju) return;
+    const isGamma = Boolean(kaiju.activeChest && kaiju.activeChest.ability && kaiju.activeChest.ability.kind === 'gammaSmash');
+    const isJump = !isGamma && (kaiju.jumpCharge || 0) > 0.02;
+    if (!isGamma && !isJump) return;
+
+    const frac = MathUtil.clamp(isGamma ? (kaiju.chestChargeRatio || 0) : (kaiju.jumpCharge || 0), 0, 1);
+    const barW = isGamma ? 132 : 108;
+    const barH = 6;
+    const bx = Math.round((view.width - barW) * 0.5);
+    const by = Math.round(view.height * 0.78);
+
+    ctx2d.save();
+    ctx2d.fillStyle = 'rgba(8, 12, 16, 0.58)';
+    ctx2d.fillRect(bx - 2, by - 2, barW + 4, barH + 4);
+
+    if (isGamma) {
+      const grad = ctx2d.createLinearGradient(bx, by, bx + barW, by);
+      grad.addColorStop(0, '#27b849');
+      grad.addColorStop(0.65, '#4cff4c');
+      grad.addColorStop(1, '#c6ff70');
+      ctx2d.fillStyle = grad;
+      ctx2d.fillRect(bx, by, Math.round(barW * frac), barH);
+      ctx2d.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      for (const tick of [0.34, 0.65, 0.94]) {
+        ctx2d.fillRect(Math.round(bx + barW * tick), by, 1.5, barH);
+      }
+      ctx2d.strokeStyle = frac >= 0.94 ? 'rgba(130, 255, 110, 0.92)' : 'rgba(120, 220, 140, 0.55)';
+    } else {
+      ctx2d.fillStyle = kaiju.isSprinting ? '#5eff88' : '#3ee69a';
+      ctx2d.fillRect(bx, by, Math.round(barW * frac), barH);
+      ctx2d.strokeStyle = 'rgba(160, 240, 195, 0.55)';
+    }
+    ctx2d.lineWidth = 1;
+    ctx2d.strokeRect(bx - 1.5, by - 1.5, barW + 3, barH + 3);
+    ctx2d.restore();
+  }
+
   function drawMinimap2D() {
     const mobileCompact = touchState.active || view.width <= 760;
     const mapW = mobileCompact ? Math.min(126, Math.round(view.width * 0.28)) : minimapCache.w;
@@ -1120,7 +1174,11 @@ window.Kaiju3D = window.Kaiju3D || {};
         frameInput.moveX = touchState.moveX;
         frameInput.moveY = touchState.moveY;
         updateAim3D();
-        if (isHumanMode() && typeof kaiju.handleSpacePress === 'function') kaiju.handleSpacePress(frameWorld);
+        if (isHumanMode() && typeof kaiju.canChargeJump === 'function' && kaiju.canChargeJump()) {
+          if (kaiju.y <= (kaiju.groundY ?? 0) + 0.16 && !kaiju.slamState) {
+            kaiju.jumpCharge = Math.max(kaiju.jumpCharge || 0, 0.16);
+          }
+        } else if (isHumanMode() && typeof kaiju.handleSpacePress === 'function') kaiju.handleSpacePress(frameWorld);
         else kaiju.toggleFlight(frameWorld);
       } else if (code === 'KeyX' && isHumanMode()) {
         e.preventDefault();
@@ -1401,9 +1459,22 @@ window.Kaiju3D = window.Kaiju3D || {};
         frameInput.moveX = touchState.moveX;
         frameInput.moveY = touchState.moveY;
         updateAim3D();
-        if (isHumanMode() && typeof kaiju.handleSpacePress === 'function') kaiju.handleSpacePress(frameWorld);
+        if (isHumanMode() && typeof kaiju.canChargeJump === 'function' && kaiju.canChargeJump()) {
+          if (kaiju.y <= (kaiju.groundY ?? 0) + 0.16 && !kaiju.slamState) {
+            kaiju.jumpCharge = Math.max(kaiju.jumpCharge || 0, 0.16);
+          }
+        } else if (isHumanMode() && typeof kaiju.handleSpacePress === 'function') kaiju.handleSpacePress(frameWorld);
         else kaiju.toggleFlight(frameWorld);
-        if (isHumanMode() && kaiju.isFlying) {
+        if (isHumanMode() && typeof kaiju.canChargeJump === 'function' && kaiju.canChargeJump()) {
+          touchState.flyPointerId = e.pointerId;
+          touchState.flyHeld = true;
+          if (kaiju.y <= (kaiju.groundY ?? 0) + 0.16 && !kaiju.slamState) {
+            kaiju.jumpCharge = Math.max(kaiju.jumpCharge || 0, 0.16);
+          }
+          if (typeof ui.touchBtnFly.setPointerCapture === 'function') {
+            try { ui.touchBtnFly.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+        } else if (isHumanMode() && kaiju.isFlying) {
           touchState.flyPointerId = e.pointerId;
           touchState.ascendHeld = true;
           if (typeof ui.touchBtnFly.setPointerCapture === 'function') {
@@ -1416,6 +1487,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       if (e && touchState.flyPointerId !== null && e.pointerId !== touchState.flyPointerId) return;
       touchState.flyPointerId = null;
       touchState.ascendHeld = false;
+      touchState.flyHeld = false;
     };
     ui.touchBtnFly.addEventListener('pointerup', endFly);
     ui.touchBtnFly.addEventListener('pointercancel', endFly);
@@ -1612,6 +1684,7 @@ window.Kaiju3D = window.Kaiju3D || {};
   // Simulation step: input sampling, kaiju/military/city/vfx updates, camera follow.
   function stepSimulation(dt) {
     frameInput.sprint = pressedCodes.has('ShiftLeft') || pressedCodes.has('ShiftRight') || touchState.sprintToggled;
+    frameInput.jumpChargeHeld = isHumanMode() && Boolean(kaiju && typeof kaiju.canChargeJump === 'function' && kaiju.canChargeJump() && (pressedCodes.has('Space') || touchState.flyHeld));
     frameInput.ascend = isHumanMode()
       ? Boolean(kaiju && kaiju.isFlying && (pressedCodes.has('Space') || touchState.ascendHeld))
       : false;
@@ -1707,6 +1780,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       if (typeof soldiers.updateAggregatesOnly === 'function') soldiers.updateAggregatesOnly(dt, kaiju, frameWorld);
     }
     city.update(dt, vfx, kaiju.x, kaiju.z, (isHumanMode() ? 280 : 760) * getEffectiveZoom());
+    if (typeof city.updateThrownCars === 'function') city.updateThrownCars(dt, frameWorld);
     vfx.update(dt);
     sky.update(dt);
     renderer.setAtmosphere(blendSkyAtmosphere(sky.state));
@@ -1803,6 +1877,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (isHumanMode() && typeof soldiers.renderOverlay2D === 'function') soldiers.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
     if (junior && !isHumanMode()) junior.renderOverlay2D(ctx2d, viewProjMat, view.width, view.height);
     drawAimReticle2D(elapsedSec);
+    drawChargeBar2D();
     drawMinimap2D();
 
     updateHUD();
