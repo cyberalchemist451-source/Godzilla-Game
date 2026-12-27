@@ -264,7 +264,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       return true;
     }
 
-    _executeGammaSmash(world, ability, chargeFrac, skipRoar = false) {
+    _executeGammaSmash(world, ability, chargeFrac, skipRoar = false, keepAnim = false) {
       const frac = MathUtil.clamp(chargeFrac || 0, 0, 1);
       const tier = frac >= 0.94 ? 4 : frac >= 0.65 ? 3 : frac >= 0.34 ? 2 : 1;
       const meleeR = (this.def.abilities.melee && this.def.abilities.melee.range) || 2.8;
@@ -344,11 +344,13 @@ window.Kaiju3D.HumanRegistry = (function () {
           }
         }
       }
-      this.gammaSmashTimer = 0.44;
-      this.gammaSmashDuration = 0.44;
-      this.clawKind = 'clap';
-      this.clawTimer = 0.42;
-      this.clawDuration = 0.42;
+      if (!keepAnim) {
+        this.gammaSmashTimer = 0.44;
+        this.gammaSmashDuration = 0.44;
+        this.clawKind = 'clap';
+        this.clawTimer = 0.42;
+        this.clawDuration = 0.42;
+      }
       this.landPoseTimer = Math.max(this.landPoseTimer, tier >= 3 ? 0.58 : 0.36);
       if (world.sfx && typeof world.sfx.playGammaSmash === 'function') {
         world.sfx.playGammaSmash(tier, skipRoar);
@@ -984,7 +986,17 @@ window.Kaiju3D.HumanRegistry = (function () {
       }
 
       if (this.pendingGammaBlast) {
-        this.pendingGammaBlast.delay -= dt;
+        const pb = this.pendingGammaBlast;
+        pb.delay -= dt;
+        if (!pb.smashStarted && pb.delay <= (pb.smashDelay ?? 0.16)) {
+          pb.smashStarted = true;
+          this.roarTimer = 0;
+          this.clawKind = 'clap';
+          this.clawTimer = 0.40;
+          this.clawDuration = 0.40;
+          this.gammaSmashTimer = 0.42;
+          this.gammaSmashDuration = 0.42;
+        }
         if (world && world.vfx && Math.random() < dt * 18) {
           const ang = Math.random() * Math.PI * 2;
           world.vfx.spawnParticle({
@@ -998,10 +1010,9 @@ window.Kaiju3D.HumanRegistry = (function () {
             r: 0.42, g: 1.0, b: 0.36, a: 0.95, emissive: 2.4, life: 0.24
           });
         }
-        if (this.pendingGammaBlast.delay <= 0) {
-          const pb = this.pendingGammaBlast;
+        if (pb.delay <= 0) {
           this.pendingGammaBlast = null;
-          this._executeGammaSmash(world, pb.ability, pb.frac, true);
+          this._executeGammaSmash(world, pb.ability, pb.frac, pb.skipRoar !== false, true);
         }
       }
 
@@ -1014,23 +1025,25 @@ window.Kaiju3D.HumanRegistry = (function () {
             this.chestChargeRatio = 0;
             this.chestAimYaw = null;
             if (frac >= 0.94) {
-              // Maximized Tier 4 release: massive enraged Hulk roar first, followed 0.5s later by the nuclear gamma detonation!
-              this.cooldowns.chest = (ability.cooldown ?? 1.25) + 0.50;
-              this.roarTimer = Math.max(this.roarTimer || 0, 0.56);
-              this.pendingGammaBlast = { delay: 0.50, ability, frac };
+              // Tier 4 sequence: Hulk roars to the sky first (0.46s), then swings fists together into the physical smash (0.16s) which detonates the shockwave on contact!
+              this.cooldowns.chest = (ability.cooldown ?? 1.25) + 0.62;
+              this.roarTimer = 0.46;
+              this.roarDuration = 0.46;
+              this.pendingGammaBlast = { delay: 0.62, smashDelay: 0.16, smashStarted: false, skipRoar: true, ability, frac };
               if (world && world.sfx) {
                 if (typeof world.sfx.playHulkGammaMaxRoar === 'function') world.sfx.playHulkGammaMaxRoar();
                 else if (typeof world.sfx.stopGammaCharge === 'function') world.sfx.stopGammaCharge();
               }
-              if (world && world.vfx) {
-                world.vfx.addShake(4.2, 0.48);
-                if (typeof world.vfx.spawnShockwave === 'function') {
-                  world.vfx.spawnShockwave(this.x, this.y + 0.4, this.z, 6.5, 0.44, 1.0, 0.34, 0.42);
-                }
-              }
             } else {
-              this.cooldowns.chest = ability.cooldown ?? 1.2;
-              this._executeGammaSmash(world, ability, frac);
+              // Lower tiers: snappy physical clap smash whose impact at 0.14s triggers the shockwave (never before arms collide!)
+              this.cooldowns.chest = (ability.cooldown ?? 1.2) + 0.14;
+              this.clawKind = 'clap';
+              this.clawTimer = 0.38;
+              this.clawDuration = 0.38;
+              this.gammaSmashTimer = 0.40;
+              this.gammaSmashDuration = 0.40;
+              if (world && world.sfx && typeof world.sfx.stopGammaCharge === 'function') world.sfx.stopGammaCharge();
+              this.pendingGammaBlast = { delay: 0.14, smashDelay: 0.14, smashStarted: true, skipRoar: false, ability, frac };
             }
           } else {
             this.activeChest.elapsed += dt;

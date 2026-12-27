@@ -48,7 +48,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       jumpSpeed: 11.6,
       minChargeJumpSpeed: 15.0,
       maxChargeJumpSpeed: 40.0,
-      jumpChargeDelay: 1.0,
+      jumpChargeDelay: 0.5,
       jumpChargeSpeed: 1.05,
       jumpSprintDistanceMult: 1.78,
       gravity: 22,
@@ -208,7 +208,8 @@ window.Kaiju3D = window.Kaiju3D || {};
       const punchHipDrop = punchStep > 0.01 ? -0.18 * punchStep : 0;
       const punchHipZ = 0.12 * punchStep;
 
-      const roaring = (human.roarTimer || 0) > 0 ? Math.min(1, Math.sin(Math.min(1, (1.65 - human.roarTimer) / 0.20) * Math.PI * 0.5), Math.min(1, human.roarTimer / 0.28)) : 0;
+      const roarDur = human.roarDuration || 1.65;
+      const roaring = (human.roarTimer || 0) > 0 ? Math.min(1, Math.sin(Math.min(1, (roarDur - human.roarTimer) / Math.min(0.20, roarDur * 0.30)) * Math.PI * 0.5), Math.min(1, human.roarTimer / Math.min(0.28, roarDur * 0.30))) : 0;
       const smashSlam = (human.gammaSmashTimer || 0) > 0 ? Math.min(1, human.gammaSmashTimer / 0.22) : 0;
       const liftP = (human.liftTimer || 0) > 0
         ? Math.max(0, Math.min(1, 1 - human.liftTimer / (human.liftDuration || 0.38)))
