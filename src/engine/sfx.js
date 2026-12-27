@@ -2926,6 +2926,167 @@ window.Kaiju3D.SFX = (function () {
       }
     }
 
+    playHulkStep(sprint = false) {
+      if (!this.isReady() || this.muted) return;
+      const nowMs = performance.now();
+      if (nowMs - (this.lastHulkStepTime || 0) < (sprint ? 145 : 210)) return;
+      this.lastHulkStepTime = nowMs;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Blunt heavy barefoot-on-asphalt THUD (punchy chest-band thump without sub-bass mud)
+      const thud = ctx.createOscillator();
+      const thudLp = ctx.createBiquadFilter();
+      const tG = ctx.createGain();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(sprint ? 116 : 98, now);
+      thud.frequency.exponentialRampToValueAtTime(34, now + (sprint ? 0.14 : 0.12));
+      thudLp.type = 'lowpass';
+      thudLp.frequency.setValueAtTime(sprint ? 340 : 280, now);
+      tG.gain.setValueAtTime(0.001, now);
+      tG.gain.linearRampToValueAtTime(sprint ? 0.28 : 0.20, now + 0.005);
+      tG.gain.exponentialRampToValueAtTime(0.001, now + (sprint ? 0.15 : 0.13));
+      thud.connect(thudLp); thudLp.connect(tG); tG.connect(out);
+      thud.start(now); thud.stop(now + 0.17);
+
+      // Subtle heavy weight body layer
+      const sub = ctx.createOscillator();
+      const sG = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(sprint ? 82 : 70, now);
+      sub.frequency.exponentialRampToValueAtTime(28, now + 0.13);
+      sG.gain.setValueAtTime(0.001, now);
+      sG.gain.linearRampToValueAtTime(sprint ? 0.22 : 0.15, now + 0.005);
+      sG.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      sub.connect(sG); sG.connect(out);
+      sub.start(now); sub.stop(now + 0.16);
+
+      // Gritty asphalt heel-plant scuff
+      if (this.noiseBuffer) {
+        const sc = ctx.createBufferSource();
+        sc.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(sprint ? 380 : 300, now);
+        bp.frequency.exponentialRampToValueAtTime(125, now + 0.065);
+        bp.Q.value = 0.85;
+        const nG = ctx.createGain();
+        nG.gain.setValueAtTime(0.001, now);
+        nG.gain.linearRampToValueAtTime(sprint ? 0.14 : 0.095, now + 0.004);
+        nG.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+        sc.connect(bp); bp.connect(nG); nG.connect(out);
+        sc.start(now, Math.random() * 0.5, 0.09);
+      }
+    }
+
+    playHulkPunch(hit = true) {
+      if (!this.isReady() || this.muted) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Deep muscular air-whoosh swing (zero robotic servo chirp)
+      if (this.noiseBuffer) {
+        const swish = ctx.createBufferSource();
+        swish.buffer = this.noiseBuffer;
+        const sBp = ctx.createBiquadFilter();
+        sBp.type = 'bandpass';
+        sBp.frequency.setValueAtTime(hit ? 460 : 520, now);
+        sBp.frequency.exponentialRampToValueAtTime(170, now + 0.11);
+        sBp.Q.value = 0.75;
+        const sG = ctx.createGain();
+        sG.gain.setValueAtTime(0.001, now);
+        sG.gain.linearRampToValueAtTime(hit ? 0.14 : 0.17, now + 0.012);
+        sG.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        swish.connect(sBp); sBp.connect(sG); sG.connect(out);
+        swish.start(now, Math.random() * 0.4, 0.14);
+      }
+
+      if (!hit) {
+        // Heavy haymaker whiff air-thump
+        const wh = ctx.createOscillator();
+        const wG = ctx.createGain();
+        wh.type = 'triangle';
+        wh.frequency.setValueAtTime(98, now);
+        wh.frequency.exponentialRampToValueAtTime(42, now + 0.10);
+        wG.gain.setValueAtTime(0.001, now);
+        wG.gain.linearRampToValueAtTime(0.11, now + 0.010);
+        wG.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        wh.connect(wG); wG.connect(out);
+        wh.start(now); wh.stop(now + 0.12);
+        return;
+      }
+
+      // Crushing Hulk WHAM impact: thick chest punch + broad kinetic smack + concrete crack (zero metallic bell plunk)
+      const body = ctx.createOscillator();
+      const bodyDrive = this.warmCurve ? ctx.createWaveShaper() : null;
+      const bodyLp = ctx.createBiquadFilter();
+      const bG = ctx.createGain();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(162, now);
+      body.frequency.exponentialRampToValueAtTime(34, now + 0.22);
+      bodyLp.type = 'lowpass';
+      bodyLp.frequency.setValueAtTime(620, now);
+      bodyLp.frequency.exponentialRampToValueAtTime(150, now + 0.24);
+      bG.gain.setValueAtTime(0.001, now);
+      bG.gain.linearRampToValueAtTime(0.46, now + 0.005);
+      bG.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      if (bodyDrive) {
+        bodyDrive.curve = this.warmCurve;
+        body.connect(bodyDrive); bodyDrive.connect(bodyLp);
+      } else {
+        body.connect(bodyLp);
+      }
+      bodyLp.connect(bG); bG.connect(out);
+      if (this.sfxHallSend) bG.connect(this.sfxHallSend);
+      body.start(now); body.stop(now + 0.28);
+
+      const sub = ctx.createOscillator();
+      const subG = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(118, now);
+      sub.frequency.exponentialRampToValueAtTime(26, now + 0.28);
+      subG.gain.setValueAtTime(0.001, now);
+      subG.gain.linearRampToValueAtTime(0.40, now + 0.006);
+      subG.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+      sub.connect(subG); subG.connect(out);
+      sub.start(now); sub.stop(now + 0.32);
+
+      if (this.noiseBuffer) {
+        // Broad kinetic WHAM smack burst (980 -> 240 Hz noise crunch)
+        const wham = ctx.createBufferSource();
+        wham.buffer = this.noiseBuffer;
+        const wBp = ctx.createBiquadFilter();
+        wBp.type = 'bandpass';
+        wBp.frequency.setValueAtTime(1020, now);
+        wBp.frequency.exponentialRampToValueAtTime(250, now + 0.14);
+        wBp.Q.value = 0.72;
+        const wG = ctx.createGain();
+        wG.gain.setValueAtTime(0.001, now);
+        wG.gain.linearRampToValueAtTime(0.46, now + 0.003);
+        wG.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+        wham.connect(wBp); wBp.connect(wG); wG.connect(out);
+        if (this.sfxHallSend) wG.connect(this.sfxHallSend);
+        wham.start(now, Math.random() * 0.4, 0.19);
+
+        // Low debris/impact rumble tail
+        const crunch = ctx.createBufferSource();
+        crunch.buffer = this.noiseBuffer;
+        const cLp = ctx.createBiquadFilter();
+        cLp.type = 'lowpass';
+        cLp.frequency.setValueAtTime(1400, now);
+        cLp.frequency.exponentialRampToValueAtTime(190, now + 0.34);
+        const cG = ctx.createGain();
+        cG.gain.setValueAtTime(0.001, now);
+        cG.gain.linearRampToValueAtTime(0.28, now + 0.006);
+        cG.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+        crunch.connect(cLp); cLp.connect(cG); cG.connect(out);
+        if (this.sfxHallSend) cG.connect(this.sfxHallSend);
+        crunch.start(now, Math.random() * 0.4, 0.38);
+      }
+    }
+
     playHulkImpact(heavy = true) {
       if (!this.isReady()) return;
       const ctx = this.ctx;
