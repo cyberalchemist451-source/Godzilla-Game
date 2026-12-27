@@ -236,37 +236,47 @@ window.Kaiju3D.Renderer = (function () {
           if (d > 0.15) {
             N = normalize(N - vec3(rel.x / d, 0.0, rel.y / d) * rimCurve);
           }
-          baseRgb = mix(baseRgb, vec3(0.028, 0.040, 0.026), scorch * 0.88);
-          float centerVent = exp(-rn * rn * 18.0) * fade * (0.85 + 0.15 * sin(phase));
-          baseRgb = mix(baseRgb, vec3(0.24, 0.94, 0.28), centerVent * 0.72);
-          burnEmissive = max(burnEmissive, centerVent * 0.82);
+          baseRgb = mix(baseRgb, vec3(0.024, 0.034, 0.022), scorch * 0.90);
+          float centerVent = exp(-rn * rn * 36.0) * fade * (0.85 + 0.15 * sin(phase));
+          baseRgb = mix(baseRgb, vec3(0.16, 0.72, 0.22), centerVent * 0.45);
+          burnEmissive = max(burnEmissive, centerVent * 0.48);
         }
 
-        // Branching Voronoi polyhedral rock shatter + zigzag tectonic fault fissures
-        float cellScale = cracksOnly > 0.5 ? 0.16 : 0.062;
-        vec2 wp = rel * cellScale;
-        vec2 warp = vec2(
-          sin(wp.y * 1.45 + 0.42 * cos(wp.x * 1.95)),
-          cos(wp.x * 1.55 - 0.42 * sin(wp.y * 1.75))
-        ) * 0.38;
-        float vEdge = voronoiEdge(wp + warp);
-        float fCount = cracksOnly > 0.5 ? 7.0 : 12.0;
-        float fPhase = ang * fCount + 0.48 * sin(d * (cracksOnly > 0.5 ? 0.24 : 0.095) + 1.2 * sin(ang * 3.0)) + 0.18 * sin(d * (cracksOnly > 0.5 ? 0.55 : 0.23));
-        float rEdge = abs(fract(fPhase / 6.2831853 + 0.5) - 0.5) * clamp(rn * 1.45, 0.16, 1.45);
-        float crackDist = min(vEdge, rEdge * 0.62);
+        // Two-scale domain-warped Voronoi geological fracture network (no polar pinwheel singularity or ring seam)
+        float baseScale = cracksOnly > 0.5 ? 0.15 : 0.046;
+        vec2 wpMajor = rel * baseScale;
+        vec2 warpMajor = vec2(
+          sin(wpMajor.y * 1.42 + 0.45 * cos(wpMajor.x * 1.85)),
+          cos(wpMajor.x * 1.50 - 0.45 * sin(wpMajor.y * 1.65))
+        ) * 0.42;
+        float vMajor = voronoiEdge(wpMajor + warpMajor);
 
-        float taper = smoothstep(1.30, 0.16, rn);
-        float aa = clamp(worldPx * cellScale * 1.5, 0.008, 0.085);
-        float chasmW = (0.048 + 0.042 * (1.0 - smoothstep(0.0, 1.15, rn))) * taper;
-        float coreW = (0.018 + 0.022 * (1.0 - smoothstep(0.0, 1.05, rn))) * taper;
+        vec2 wpMinor = rel * (baseScale * 2.35) + vec2(3.7, -2.1);
+        vec2 warpMinor = vec2(
+          sin(wpMinor.y * 1.6 - 0.35 * cos(wpMinor.x * 1.3)),
+          cos(wpMinor.x * 1.5 + 0.35 * sin(wpMinor.y * 1.4))
+        ) * 0.32;
+        float vMinor = voronoiEdge(wpMinor + warpMinor);
 
-        float chasmMask = smoothstep(chasmW + aa, max(0.0, chasmW - aa), crackDist) * taper * fade;
-        float coreMask = smoothstep(coreW + aa * 0.75, max(0.0, coreW - aa * 0.75), crackDist) * taper * fade;
+        // Inner zone shatters finely with secondary rock slabs; outer zone propagates major tectonic faults cleanly
+        float innerMix = smoothstep(0.92, 0.15, rn);
+        float crackDist = min(vMajor, mix(1.0, vMinor * 1.18, innerMix));
 
-        baseRgb = mix(baseRgb, vec3(0.014, 0.020, 0.014), chasmMask * 0.94);
-        vec3 magmaCol = mix(vec3(0.14, 0.86, 0.22), vec3(0.56, 1.0, 0.40), coreMask);
-        baseRgb = mix(baseRgb, magmaCol, coreMask * 0.96);
-        burnEmissive = max(burnEmissive, coreMask * (0.76 + 0.16 * sin(phase)));
+        float taper = smoothstep(1.26, 0.12, rn);
+        float aa = clamp(worldPx * baseScale * 1.45, 0.008, 0.075);
+        float chasmW = (0.046 + 0.018 * (1.0 - smoothstep(0.0, 1.0, rn))) * taper;
+        float coreW = (0.016 + 0.008 * (1.0 - smoothstep(0.0, 1.0, rn))) * taper;
+
+        // Energy-conserving AA width clamp keeps distant cracks continuous instead of breaking into dashed dots
+        float chasmEffW = max(chasmW, aa * 0.95);
+        float coreEffW = max(coreW, aa * 0.85);
+        float chasmMask = smoothstep(chasmEffW + aa, max(0.0, chasmEffW - aa), crackDist) * min(1.0, chasmW / max(chasmEffW, 0.001)) * taper * fade;
+        float coreMask = smoothstep(coreEffW + aa * 0.8, max(0.0, coreEffW - aa * 0.8), crackDist) * min(1.0, coreW / max(coreEffW, 0.001)) * taper * fade;
+
+        baseRgb = mix(baseRgb, vec3(0.010, 0.016, 0.010), chasmMask * 0.95);
+        vec3 magmaCol = mix(vec3(0.12, 0.82, 0.20), vec3(0.46, 1.0, 0.36), coreMask);
+        baseRgb = mix(baseRgb, magmaCol, coreMask * 0.95);
+        burnEmissive = max(burnEmissive, coreMask * (0.72 + 0.16 * sin(phase)));
       }
     }
 
