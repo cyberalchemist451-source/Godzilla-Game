@@ -74,6 +74,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.liftStart = null;
       this.gammaSmashTimer = 0;
       this.gammaSmashDuration = 0.44;
+      this.pendingGammaBlast = null;
       this.fireArmSide = 1;
       this.blastArmSide = 0;
       this.fireArmTimer = 0;
@@ -260,7 +261,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       return true;
     }
 
-    _executeGammaSmash(world, ability, chargeFrac) {
+    _executeGammaSmash(world, ability, chargeFrac, skipRoar = false) {
       const frac = MathUtil.clamp(chargeFrac || 0, 0, 1);
       const tier = frac >= 0.94 ? 4 : frac >= 0.65 ? 3 : frac >= 0.34 ? 2 : 1;
       const meleeR = (this.def.abilities.melee && this.def.abilities.melee.range) || 2.8;
@@ -347,7 +348,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.clawDuration = 0.42;
       this.landPoseTimer = Math.max(this.landPoseTimer, tier >= 3 ? 0.58 : 0.36);
       if (world.sfx && typeof world.sfx.playGammaSmash === 'function') {
-        world.sfx.playGammaSmash(tier);
+        world.sfx.playGammaSmash(tier, skipRoar);
       }
     }
 
@@ -356,7 +357,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (!ability) return { ok: false, reason: 'No ability' };
       if (!ability.restartable && (this.cooldowns[slotKey] ?? 0) > 0) return { ok: false, reason: 'Cooldown' };
       if (this.activeBeam && slotKey === 'beam') return { ok: false, reason: 'Active' };
-      if (this.activeChest && slotKey === 'chest') return { ok: false, reason: 'Active' };
+      if ((this.activeChest || this.pendingGammaBlast) && slotKey === 'chest') return { ok: false, reason: 'Active' };
       const cost = ability.energyCost ?? 0;
       if (this.energy < cost) return { ok: false, reason: 'Low energy' };
       return { ok: true };
@@ -973,6 +974,28 @@ window.Kaiju3D.HumanRegistry = (function () {
         }
       }
 
+      if (this.pendingGammaBlast) {
+        this.pendingGammaBlast.delay -= dt;
+        if (world && world.vfx && Math.random() < dt * 18) {
+          const ang = Math.random() * Math.PI * 2;
+          world.vfx.spawnParticle({
+            x: this.x + Math.cos(ang) * 1.4,
+            y: this.y + 0.9 + Math.random() * 1.6,
+            z: this.z + Math.sin(ang) * 1.4,
+            vx: -Math.cos(ang) * 2.2,
+            vy: 2.2,
+            vz: -Math.sin(ang) * 2.2,
+            size: 0.22, endSize: 0.08,
+            r: 0.42, g: 1.0, b: 0.36, a: 0.95, emissive: 2.4, life: 0.24
+          });
+        }
+        if (this.pendingGammaBlast.delay <= 0) {
+          const pb = this.pendingGammaBlast;
+          this.pendingGammaBlast = null;
+          this._executeGammaSmash(world, pb.ability, pb.frac, true);
+        }
+      }
+
       if (this.activeChest) {
         const ability = this.activeChest.ability;
         if (ability.kind === 'gammaSmash') {
@@ -981,8 +1004,25 @@ window.Kaiju3D.HumanRegistry = (function () {
             this.activeChest = null;
             this.chestChargeRatio = 0;
             this.chestAimYaw = null;
-            this.cooldowns.chest = ability.cooldown ?? 1.2;
-            this._executeGammaSmash(world, ability, frac);
+            if (frac >= 0.94) {
+              // Maximized Tier 4 release: massive enraged Hulk roar first, followed 0.5s later by the nuclear gamma detonation!
+              this.cooldowns.chest = (ability.cooldown ?? 1.25) + 0.50;
+              this.roarTimer = Math.max(this.roarTimer || 0, 0.56);
+              this.pendingGammaBlast = { delay: 0.50, ability, frac };
+              if (world && world.sfx) {
+                if (typeof world.sfx.playHulkGammaMaxRoar === 'function') world.sfx.playHulkGammaMaxRoar();
+                else if (typeof world.sfx.stopGammaCharge === 'function') world.sfx.stopGammaCharge();
+              }
+              if (world && world.vfx) {
+                world.vfx.addShake(4.2, 0.48);
+                if (typeof world.vfx.spawnShockwave === 'function') {
+                  world.vfx.spawnShockwave(this.x, this.y + 0.4, this.z, 6.5, 0.44, 1.0, 0.34, 0.42);
+                }
+              }
+            } else {
+              this.cooldowns.chest = ability.cooldown ?? 1.2;
+              this._executeGammaSmash(world, ability, frac);
+            }
           } else {
             this.activeChest.elapsed += dt;
             if (this.chestChargeRatio < 1.0) {

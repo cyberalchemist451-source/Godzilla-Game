@@ -165,9 +165,11 @@ window.Kaiju3D = window.Kaiju3D || {};
       const airborneJump = !pose.landPose && !pose.slamDive && ((human.y - (human.groundY || 0)) > 0.22);
 
       // Pure 2D shaded vascular veins baked directly into skin shader (-4.0 at calm rest -> -5.35 max green glow)
-      const gammaFrac = (human.activeChest && human.activeChest.ability && human.activeChest.ability.kind === 'gammaSmash')
-        ? Math.min(1, human.chestChargeRatio || 0)
-        : 0;
+      const gammaFrac = human.pendingGammaBlast
+        ? 1.0
+        : (human.activeChest && human.activeChest.ability && human.activeChest.ability.kind === 'gammaSmash')
+          ? Math.min(1, human.chestChargeRatio || 0)
+          : 0;
       const isPeakGamma = gammaFrac >= 0.92;
       const gammaTier = gammaFrac >= 0.94 ? 4 : gammaFrac >= 0.65 ? 3 : gammaFrac >= 0.34 ? 2 : (gammaFrac > 0.02 ? 1 : 0);
       const hulkEm = flash > 0 ? 0 : (-4.0 - gammaFrac * 1.35);

@@ -2914,11 +2914,81 @@ window.Kaiju3D.SFX = (function () {
       } catch (_) {}
     }
 
-    playGammaSmash(tier = 1) {
+    playHulkGammaMaxRoar() {
       this.stopGammaCharge();
       if (!this.isReady()) return;
-      // Big primal Hulk audio roar fires whenever the clap/smash detonates at ANY tier (1-4)
-      this._playHulkCreatureRoar(1.25 + tier * 0.10, tier >= 4 ? 0.26 : 0.34);
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      const dur = 1.95;
+      const level = 0.56;
+      this._duckMusic(0.22, dur - 0.15, 0.72);
+
+      const bus = ctx.createGain();
+      bus.gain.setValueAtTime(0.001, now);
+      bus.gain.linearRampToValueAtTime(level, now + 0.035);
+      bus.gain.setValueAtTime(level, now + 0.55);
+      bus.gain.linearRampToValueAtTime(level * 0.76, now + dur * 0.62);
+      bus.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1080, now);
+      lp.frequency.exponentialRampToValueAtTime(360, now + dur - 0.1);
+      lp.Q.value = 1.5;
+      bus.connect(lp);
+      lp.connect(out);
+      if (this.roarEchoIn) lp.connect(this.roarEchoIn);
+      if (this.sfxHallSend) lp.connect(this.sfxHallSend);
+
+      const lfo = ctx.createOscillator();
+      const lfoG = ctx.createGain();
+      lfo.type = 'sine';
+      lfo.frequency.value = 34;
+      lfoG.gain.value = 22;
+      lfo.connect(lfoG);
+      lfo.start(now); lfo.stop(now + dur + 0.05);
+
+      for (const [type, f0, f1, gVal, det] of [
+        ['sine', 74, 40, 0.56, 0],
+        ['sawtooth', 108, 56, 0.44, -10],
+        ['sawtooth', 168, 86, 0.34, 11],
+        ['sawtooth', 238, 128, 0.22, -6]
+      ]) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = type;
+        osc.detune.value = det;
+        osc.frequency.setValueAtTime(f0, now);
+        osc.frequency.exponentialRampToValueAtTime(f1, now + dur - 0.06);
+        if (type === 'sawtooth') lfoG.connect(osc.frequency);
+        g.gain.value = gVal;
+        osc.connect(g); g.connect(bus);
+        osc.start(now); osc.stop(now + dur + 0.05);
+      }
+
+      if (this.noiseBuffer) {
+        const breath = ctx.createBufferSource();
+        breath.buffer = this.noiseBuffer; breath.loop = true;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.setValueAtTime(580, now); bp.Q.value = 1.1;
+        const bG = ctx.createGain();
+        bG.gain.setValueAtTime(0.001, now);
+        bG.gain.linearRampToValueAtTime(level * 0.62, now + 0.05);
+        bG.gain.exponentialRampToValueAtTime(0.001, now + dur - 0.06);
+        breath.connect(bp); bp.connect(bG); bG.connect(out);
+        if (this.sfxHallSend) bG.connect(this.sfxHallSend);
+        breath.start(now, 0.12); breath.stop(now + dur);
+      }
+    }
+
+    playGammaSmash(tier = 1, skipRoar = false) {
+      this.stopGammaCharge();
+      if (!this.isReady()) return;
+      // Big primal Hulk audio roar fires whenever the clap/smash detonates (unless the Tier-4 0.5s windup roar already fired)
+      if (!skipRoar) {
+        this._playHulkCreatureRoar(1.25 + tier * 0.10, tier >= 4 ? 0.26 : 0.34);
+      }
       if (tier >= 4 && typeof this.playNuclearDetonation === 'function') {
         this.playNuclearDetonation();
         return;
