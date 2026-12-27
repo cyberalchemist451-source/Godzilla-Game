@@ -169,6 +169,7 @@ window.Kaiju3D.City = (function () {
       this.cars = [];
       this.thrownCars = [];
       this.activeHeldCar = null;
+      this.deathcoaster = null;
       this.spawnedCrystals = [];
       this.carLanes = [];
       this.carMemory = {};
@@ -191,6 +192,7 @@ window.Kaiju3D.City = (function () {
       this.cars = [];
       this.thrownCars = [];
       this.activeHeldCar = null;
+      this.deathcoaster = null;
       this.spawnedCrystals = [];
       this.carLanes = [];
       this.carMemory = {};
@@ -2013,6 +2015,7 @@ window.Kaiju3D.City = (function () {
       for (let i = 0; i < this.cars.length; i++) {
         const car = this.cars[i];
         if (!car.alive) continue;
+        if (car.driver) continue;
         if (car.hitFlash > 0) car.hitFlash = Math.max(0, car.hitFlash - dt);
         if (car.avoidCooldown > 0) car.avoidCooldown = Math.max(0, car.avoidCooldown - dt);
         if (car.parked) {
@@ -2153,6 +2156,300 @@ window.Kaiju3D.City = (function () {
         }
       }
       if (lanesDirty) this._rebuildCarLanes();
+
+      if (this.deathcoaster && this.deathcoaster.alive && !this.deathcoaster.driver) {
+        this._updateParkedOrFallingCar(this.deathcoaster, dt, vfx, focusX, focusZ);
+      }
+    }
+
+    summonDeathcoaster(x, z, yaw = 0, dropHeight = 16.5, onLand = null) {
+      const clear = this.resolveCircleCollision(x, z, 2.2);
+      const groundY = typeof this.getStreetGroundY === 'function' ? this.getStreetGroundY(clear.x, clear.z) : 0;
+      const dc = this.deathcoaster || {
+        id: 'deathcoaster',
+        isDeathcoaster: true,
+        custom: true
+      };
+      dc.x = clear.x;
+      dc.z = clear.z;
+      dc.y = groundY + dropHeight;
+      dc.yaw = yaw;
+      dc.vx = 0;
+      dc.vy = -5.5;
+      dc.vz = 0;
+      dc.speed = 0;
+      dc.steerAngle = 0;
+      dc.wheelSpin = 0;
+      dc.bladeSpin = 0;
+      dc.pitch = 0.14;
+      dc.roll = 0.14;
+      dc.suspY = 0;
+      dc.suspVy = 0;
+      dc.suspPitch = 0.14;
+      dc.suspPitchVel = 0;
+      dc.suspRoll = 0.14;
+      dc.suspRollVel = 0;
+      dc.falling = true;
+      dc.driver = null;
+      dc.parked = true;
+      dc.alive = true;
+      dc.hp = 2400;
+      dc.maxHp = 2400;
+      dc.smokeTimer = 0;
+      dc.hitFlash = 0;
+      dc.onLandCallback = onLand;
+      this.deathcoaster = dc;
+      return dc;
+    }
+
+    findNearestDrivableCar(x, z, maxDist = 4.6) {
+      let best = null;
+      let bestD = maxDist;
+      if (this.deathcoaster && this.deathcoaster.alive && !this.deathcoaster.falling && !this.deathcoaster.driver) {
+        const d = Math.hypot(this.deathcoaster.x - x, this.deathcoaster.z - z);
+        if (d <= bestD) {
+          bestD = d;
+          best = this.deathcoaster;
+        }
+      }
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.alive || car.driver) continue;
+        const d = Math.hypot(car.x - x, car.z - z);
+        if (d <= bestD) {
+          bestD = d;
+          best = car;
+        }
+      }
+      return best;
+    }
+
+    _stepCarSuspension(car, dt) {
+      const kY = 58;
+      const cY = 4.2;
+      const kRot = 46;
+      const cRot = 4.6;
+      car.suspVy = (car.suspVy || 0) + (-kY * (car.suspY || 0) - cY * (car.suspVy || 0)) * dt;
+      car.suspY = MathUtil.clamp((car.suspY || 0) + car.suspVy * dt, -0.36, 0.42);
+      car.suspPitchVel = (car.suspPitchVel || 0) + (-kRot * (car.suspPitch || 0) - cRot * (car.suspPitchVel || 0)) * dt;
+      car.suspPitch = MathUtil.clamp((car.suspPitch || 0) + car.suspPitchVel * dt, -0.34, 0.34);
+      car.suspRollVel = (car.suspRollVel || 0) + (-kRot * (car.suspRoll || 0) - cRot * (car.suspRollVel || 0)) * dt;
+      car.suspRoll = MathUtil.clamp((car.suspRoll || 0) + car.suspRollVel * dt, -0.34, 0.34);
+      car.pitch = car.suspPitch;
+      car.roll = car.suspRoll;
+    }
+
+    _updateParkedOrFallingCar(car, dt, vfx, focusX, focusZ) {
+      if (car.hitFlash > 0) car.hitFlash = Math.max(0, car.hitFlash - dt);
+      const groundY = typeof this.getStreetGroundY === 'function' ? this.getStreetGroundY(car.x, car.z) : 0;
+      if (car.falling) {
+        car.vy = (car.vy || 0) - 28 * dt;
+        car.y += car.vy * dt;
+        car.bladeSpin = (car.bladeSpin || 0) + dt * 14;
+        if (car.y <= groundY) {
+          car.y = groundY;
+          car.vy = 0;
+          car.falling = false;
+          // Comically violent suspension bounce upon slamming onto street from 50ft portal!
+          car.suspY = -0.32;
+          car.suspVy = 7.6;
+          car.suspPitch = -0.22;
+          car.suspPitchVel = 4.6;
+          car.suspRoll = (Math.random() > 0.5 ? 1 : -1) * 0.24;
+          car.suspRollVel = -5.2;
+          if (vfx) {
+            vfx.addShake(4.2, 0.28);
+            if (typeof vfx.spawnShockwave === 'function') {
+              vfx.spawnShockwave(car.x, groundY + 0.14, car.z, 7.2, 0.92, 0.78, 0.42, 0.38, 1.4);
+            }
+            for (let k = 0; k < 12; k++) {
+              const a = (k / 12) * Math.PI * 2;
+              vfx.spawnParticle({
+                x: car.x + Math.cos(a) * 1.4,
+                y: groundY + 0.2,
+                z: car.z + Math.sin(a) * 1.4,
+                vx: Math.cos(a) * (4.2 + Math.random() * 2.5),
+                vy: 1.8 + Math.random() * 2.2,
+                vz: Math.sin(a) * (4.2 + Math.random() * 2.5),
+                size: 0.26, endSize: 0.62,
+                r: k % 3 === 0 ? 1.0 : 0.58, g: k % 3 === 0 ? 0.78 : 0.54, b: k % 3 === 0 ? 0.32 : 0.48,
+                a: 0.85, emissive: k % 3 === 0 ? 1.2 : 0, life: 0.42
+              });
+            }
+          }
+          if (typeof car.onLandCallback === 'function') {
+            const cb = car.onLandCallback;
+            car.onLandCallback = null;
+            cb(car);
+          }
+        }
+        return;
+      }
+
+      this._stepCarSuspension(car, dt);
+      car.y = groundY;
+      car.bladeSpin = (car.bladeSpin || 0) + dt * 4.5;
+      if (car.isDeathcoaster && vfx && Math.hypot(car.x - focusX, car.z - focusZ) < 120) {
+        car.smokeTimer -= dt;
+        if (car.smokeTimer <= 0) {
+          car.smokeTimer = 0.24;
+          const stk = this._carLocal(car, 0.32, -1.48);
+          vfx.spawnParticle({
+            x: stk.x, y: groundY + 1.55 + (car.suspY || 0), z: stk.z,
+            vx: (Math.random() - 0.5) * 0.8, vy: 2.2 + Math.random() * 1.0, vz: (Math.random() - 0.5) * 0.8,
+            size: 0.22, endSize: 0.54,
+            r: 0.82, g: 0.84, b: 0.88, a: 0.45, life: 0.55, drag: 0.96
+          });
+        }
+      }
+    }
+
+    updateDrivenCar(car, dt, input, world) {
+      if (!car || !car.alive) return;
+      car.parked = true;
+      if (car.hitFlash > 0) car.hitFlash = Math.max(0, car.hitFlash - dt);
+
+      const sinY = Math.sin(car.yaw);
+      const cosY = Math.cos(car.yaw);
+      let fwd = (car.vx || 0) * sinY + (car.vz || 0) * cosY;
+      let lat = (car.vx || 0) * cosY - (car.vz || 0) * sinY;
+
+      const gasInput = MathUtil.clamp(input.forward || 0, -1, 1);
+      const steerInput = MathUtil.clamp(input.turn || 0, -1, 1);
+      const handbrake = Boolean(input.handbrake);
+      const isDC = Boolean(car.isDeathcoaster);
+      const maxFwd = isDC ? 33 : 25;
+      const maxRev = -12;
+
+      let braking = false;
+      if (gasInput > 0.05) {
+        fwd += (isDC ? 28 : 21) * gasInput * dt;
+        car.suspPitchVel = (car.suspPitchVel || 0) - 0.72 * gasInput * dt;
+      } else if (gasInput < -0.05) {
+        if (fwd > 1.2) {
+          braking = true;
+          fwd = Math.max(0, fwd - 40 * (-gasInput) * dt);
+          car.suspPitchVel = (car.suspPitchVel || 0) + 1.55 * (-gasInput) * dt;
+        } else {
+          fwd += 16 * gasInput * dt;
+          car.suspPitchVel = (car.suspPitchVel || 0) + 0.5 * (-gasInput) * dt;
+        }
+      } else {
+        const drag = Math.exp(-2.1 * dt);
+        fwd *= drag;
+      }
+      if (handbrake && Math.abs(fwd) > 0.5) {
+        braking = true;
+        fwd *= Math.exp(-2.8 * dt);
+      }
+      fwd = MathUtil.clamp(fwd, maxRev, maxFwd);
+
+      const targetSteer = steerInput * 0.52;
+      car.steerAngle = MathUtil.lerp(car.steerAngle || 0, targetSteer, Math.min(1, dt * 11));
+
+      const speedAbs = Math.abs(fwd);
+      const driftTurn = Math.abs(steerInput) > 0.45 && speedAbs > 11;
+      const isDrifting = (handbrake || driftTurn) && speedAbs > 6.5;
+
+      if (speedAbs > 0.45) {
+        const revSign = fwd >= -0.2 ? 1 : -1;
+        const speedScale = Math.min(1, speedAbs / 5.2);
+        const turnRate = (isDC ? 2.45 : 2.2) * (isDrifting ? 1.28 : 1.0) * speedScale;
+        const dYaw = steerInput * turnRate * revSign * dt;
+        car.yaw = Math.atan2(Math.sin(car.yaw + dYaw), Math.cos(car.yaw + dYaw));
+        // Build sideways drift inertia when tossing the wheel cleanly
+        if (Math.abs(steerInput) > 0.15) {
+          lat += -steerInput * revSign * (isDrifting ? 8.5 : 3.2) * speedScale * dt;
+          car.suspRollVel = (car.suspRollVel || 0) + steerInput * revSign * speedScale * (isDrifting ? 2.4 : 1.15) * dt;
+        }
+      }
+
+      const latGrip = handbrake ? 2.2 : (isDrifting ? 3.8 : 9.2);
+      lat *= Math.exp(-latGrip * dt);
+
+      const nSinY = Math.sin(car.yaw);
+      const nCosY = Math.cos(car.yaw);
+      car.vx = nSinY * fwd + nCosY * lat;
+      car.vz = nCosY * fwd - nSinY * lat;
+      car.speed = fwd;
+      car.wheelSpin = (car.wheelSpin || 0) + fwd * dt * 2.8;
+      car.bladeSpin = (car.bladeSpin || 0) + dt * (isDC ? (6.5 + speedAbs * 1.45) : 0);
+
+      const nextX = car.x + car.vx * dt;
+      const nextZ = car.z + car.vz * dt;
+      const hitB = this.findBuildingAtCircle(nextX, nextZ, 1.45);
+      const resolved = this.resolveCircleCollision(nextX, nextZ, 1.45);
+      if (hitB || Math.hypot(resolved.x - nextX, resolved.z - nextZ) > 0.04) {
+        if (speedAbs > 7.5) {
+          car.suspPitchVel = (car.suspPitchVel || 0) + 2.8;
+          if (world && world.sfx && typeof world.sfx.playCarImpact === 'function') world.sfx.playCarImpact(true);
+          if (world && world.vfx) world.vfx.addShake(Math.min(2.2, speedAbs * 0.09), 0.16);
+          if (hitB && isDC && speedAbs > 10) this.damageBuilding(hitB, 14 + speedAbs * 1.2, world ? world.vfx : null);
+        }
+        car.vx *= 0.45;
+        car.vz *= 0.45;
+      }
+      car.x = MathUtil.clamp(resolved.x, 4, this.width - 4);
+      car.z = MathUtil.clamp(resolved.z, 4, this.depth - this.bayDepth - 4);
+      const groundY = typeof this.getStreetGroundY === 'function' ? this.getStreetGroundY(car.x, car.z) : 0;
+      car.y = groundY;
+      this._stepCarSuspension(car, dt);
+
+      const slipRatio = Math.abs(lat) / Math.max(5.5, speedAbs);
+      if (world && world.sfx && typeof world.sfx.updateCarEngine === 'function') {
+        world.sfx.updateCarEngine(speedAbs, gasInput, slipRatio, braking || isDrifting);
+      }
+
+      // Tire smoke & asphalt skid trails when drifting or hard braking!
+      if (world && world.vfx && (slipRatio > 0.24 || (braking && speedAbs > 7.0))) {
+        if (Math.random() < dt * 28) {
+          for (const side of [-0.95, 0.95]) {
+            const wPos = this._carLocal(car, side, -1.35);
+            world.vfx.spawnParticle({
+              x: wPos.x, y: groundY + 0.18, z: wPos.z,
+              vx: -car.vx * 0.08 + (Math.random() - 0.5) * 1.2,
+              vy: 0.9 + Math.random() * 0.8,
+              vz: -car.vz * 0.08 + (Math.random() - 0.5) * 1.2,
+              size: 0.24, endSize: 0.68,
+              r: 0.78, g: 0.78, b: 0.80, a: 0.46, life: 0.42, drag: 0.94
+            });
+            if (typeof world.vfx.spawnSurfaceMark === 'function') {
+              world.vfx.spawnSurfaceMark({
+                kind: 'scuff',
+                x: wPos.x, y: groundY + 0.03, z: wPos.z,
+                nx: 0, ny: 1, nz: 0, life: 7.5
+              });
+            }
+          }
+        }
+      }
+
+      // Boiler steam plume from Deathcoaster stack
+      if (isDC && world && world.vfx && Math.random() < dt * 8) {
+        const stk = this._carLocal(car, 0.32, -1.48);
+        world.vfx.spawnParticle({
+          x: stk.x, y: groundY + 1.55 + (car.suspY || 0), z: stk.z,
+          vx: car.vx * 0.18 + (Math.random() - 0.5) * 0.8,
+          vy: 2.2 + Math.random() * 1.2,
+          vz: car.vz * 0.18 + (Math.random() - 0.5) * 0.8,
+          size: 0.18, endSize: 0.48,
+          r: 0.86, g: 0.88, b: 0.90, a: 0.40, life: 0.48, drag: 0.95
+        });
+      }
+
+      // Massive vehicular ram & Deathcoaster front blade shredding vs enemies
+      if (speedAbs > 3.2 && world && world.soldiers && typeof world.soldiers.damageInRadius === 'function') {
+        const frontPos = this._carLocal(car, 0, isDC ? 1.85 : 1.45);
+        const hitRad = isDC ? 2.65 : 1.85;
+        const dmg = (isDC ? 150 : 90) + speedAbs * 8.5;
+        const hits = world.soldiers.damageInRadius(frontPos.x, groundY + 0.7, frontPos.z, hitRad, dmg, world, Math.max(18, speedAbs * 1.35));
+        const bodyHits = world.soldiers.damageInRadius(car.x, groundY + 0.7, car.z, isDC ? 1.95 : 1.65, dmg * 0.75, world, Math.max(14, speedAbs));
+        if (hits > 0 || bodyHits > 0) {
+          car.suspPitchVel = (car.suspPitchVel || 0) + 0.85;
+          if (world.sfx && typeof world.sfx.playCarImpact === 'function') world.sfx.playCarImpact(true);
+          if (world.vfx) world.vfx.addShake(0.85, 0.12);
+        }
+      }
     }
 
     update(dt, vfx, focusX, focusZ, cullRadius) {
@@ -2306,7 +2603,7 @@ window.Kaiju3D.City = (function () {
       }
 
       if (streetDetail) this._renderStreetProps3D(renderer, focusX, focusZ, cullRadius);
-      this._renderCars3D(renderer, focusX, focusZ, cullRadius, streetDetail);
+      this._renderCars3D(renderer, focusX, focusZ, cullRadius, streetDetail, time);
       this._renderSpawnedCrystals3D(renderer, time, focusX, focusZ, Math.max(cullRadius, silRadius));
 
       // Bay water + seawall
@@ -2414,7 +2711,7 @@ window.Kaiju3D.City = (function () {
       }
     }
 
-    _renderCars3D(renderer, focusX, focusZ, cullRadius, streetDetail) {
+    _renderCars3D(renderer, focusX, focusZ, cullRadius, streetDetail, time = 0) {
       const cullSq = cullRadius * cullRadius;
       const detailSq = (streetDetail ? cullRadius : Math.min(cullRadius, 180)) * (streetDetail ? cullRadius : Math.min(cullRadius, 180));
       const carColors = [
@@ -2433,16 +2730,24 @@ window.Kaiju3D.City = (function () {
         const dz = car.z - focusZ;
         const dSq = dx * dx + dz * dz;
         if (dSq > cullSq) continue;
-        this._renderCar3D(renderer, car, carColors[(car.hue || 0) % carColors.length], dSq <= detailSq, streetDetail);
+        this._renderCar3D(renderer, car, carColors[(car.hue || 0) % carColors.length], dSq <= detailSq, streetDetail, time);
+      }
+      if (this.deathcoaster && this.deathcoaster.alive) {
+        const dc = this.deathcoaster;
+        const dx = dc.x - focusX;
+        const dz = dc.z - focusZ;
+        if (dx * dx + dz * dz <= cullSq) {
+          this._renderDeathcoaster3D(renderer, dc, time);
+        }
       }
       if (this.activeHeldCar) {
         const hc = this.activeHeldCar;
-        this._renderCar3D(renderer, hc, carColors[(hc.hue || 0) % carColors.length], true, true);
+        this._renderCar3D(renderer, hc, carColors[(hc.hue || 0) % carColors.length], true, true, time);
       }
       if (this.thrownCars && this.thrownCars.length > 0) {
         for (let i = 0; i < this.thrownCars.length; i++) {
           const tc = this.thrownCars[i];
-          this._renderCar3D(renderer, tc, carColors[(tc.hue || 0) % carColors.length], true, true);
+          this._renderCar3D(renderer, tc, carColors[(tc.hue || 0) % carColors.length], true, true, time);
         }
       }
     }
@@ -2656,21 +2961,25 @@ window.Kaiju3D.City = (function () {
       };
     }
 
-    _pushCarWheel(renderer, car, ox, oz, yaw, y, dmg) {
+    _pushCarWheel(renderer, car, ox, oz, yaw, y, dmg, steer = 0) {
       const pitch = car.pitch || 0;
       const roll = car.roll || 0;
+      const wy0 = yaw + steer;
       const p = (!pitch && !roll) ? (() => {
         const l = this._carLocal(car, ox, oz);
-        return { x: l.x, y: y + 0.30, z: l.z };
-      })() : this._carLocal3D(car, ox, 0.30, oz, y);
-      const tire = dmg > 0.7 ? 0.04 : 0.07;
-      let wy = yaw, wp = 0, wr = Math.PI * 0.5;
+        return { x: l.x, y: y + 0.32, z: l.z };
+      })() : this._carLocal3D(car, ox, 0.32, oz, y);
+      const tire = dmg > 0.7 ? 0.04 : 0.08;
+      let wy = wy0, wp = 0, wr = Math.PI * 0.5;
       if (pitch || roll) {
+        const cs = Math.cos(steer), ss = Math.sin(steer);
         const rotCar = (vx, vy, vz) => {
+          const sx1 = vx * cs + vz * ss;
+          const sz1 = -vx * ss + vz * cs;
           const sinR = Math.sin(roll), cosR = Math.cos(roll);
-          const x1 = vx * cosR - vy * sinR, y1 = vx * sinR + vy * cosR;
+          const x1 = sx1 * cosR - vy * sinR, y1 = sx1 * sinR + vy * cosR;
           const sinP = Math.sin(pitch), cosP = Math.cos(pitch);
-          const y2 = y1 * cosP - vz * sinP, z2 = y1 * sinP + vz * cosP;
+          const y2 = y1 * cosP - sz1 * sinP, z2 = y1 * sinP + sz1 * cosP;
           const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
           return { x: x1 * cosY + z2 * sinY, y: y2, z: -x1 * sinY + z2 * cosY };
         };
@@ -2686,11 +2995,16 @@ window.Kaiju3D.City = (function () {
           wr = fW.y > 0 ? Math.atan2(-uW.x, -uW.z) : Math.atan2(-uW.x, uW.z);
         }
       }
-      renderer.pushCylinder(p.x, p.y, p.z, wy, wp, wr, 0.30, 0.22, 0.30, tire, tire, tire, 1, 0);
-      renderer.pushCylinder(p.x, p.y, p.z, wy, wp, wr, 0.13, 0.24, 0.13, 0.58, 0.58, 0.60, 1, 0);
+      renderer.pushCylinder(p.x, p.y, p.z, wy, wp, wr, 0.62, 0.24, 0.62, tire, tire, tire, 1, 0);
+      renderer.pushCylinder(p.x, p.y, p.z, wy, wp, wr, 0.34, 0.26, 0.34, 0.64, 0.62, 0.56, 1, 0);
+      // Rotating wheel spoke bar to show visible wheel rolling!
+      const spin = car.wheelSpin || 0;
+      const sxDir = ox < 0 ? -0.14 : 0.14;
+      const spPos = this._carLocal(car, ox + sxDir, oz);
+      renderer.pushBox(spPos.x, p.y, spPos.z, 0.04, 0.28, 0.06, 0.20, 0.20, 0.22, 1, 0, wy, spin, wr - Math.PI * 0.5);
     }
 
-    _renderCar3D(renderer, car, color, detailed, streetDetail = false) {
+    _renderCar3D(renderer, car, color, detailed, streetDetail = false, time = 0) {
       const dmg = 1 - car.hp / Math.max(1, car.maxHp);
       const flash = car.hitFlash > 0 ? 0.42 : 0;
       const char = 1 - dmg * 0.52;
@@ -2700,8 +3014,10 @@ window.Kaiju3D.City = (function () {
       const yaw = car.yaw;
       const pitch = car.pitch || 0;
       const roll = car.roll || 0;
-      const y = car.y ?? 0.4;
-      const s = 1.18;
+      const wheelY = car.y ?? 0.4;
+      const y = wheelY + (car.suspY || 0);
+      const s = 1.04;
+      const steer = car.steerAngle || 0;
       const pos3D = (ox, oy, oz) => {
         if (!pitch && !roll) {
           const l = this._carLocal(car, ox, oz);
@@ -2720,20 +3036,20 @@ window.Kaiju3D.City = (function () {
       renderer.pushBox(glass.x, glass.y, glass.z, 1.32 * s, 0.36, 1.74 * s, glassR, glassG, 0.62, glassA, dmg > 0.62 ? 0 : 0.12, yaw, pitch, roll);
       if (!detailed) {
         if (!streetDetail) return;
-        this._pushCarWheel(renderer, car, -1.08, 1.38, yaw, y, dmg);
-        this._pushCarWheel(renderer, car, 1.08, 1.38, yaw, y, dmg);
-        this._pushCarWheel(renderer, car, -1.08, -1.38, yaw, y, dmg);
-        this._pushCarWheel(renderer, car, 1.08, -1.38, yaw, y, dmg);
+        this._pushCarWheel(renderer, car, -0.96, 1.24, yaw, wheelY, dmg, steer);
+        this._pushCarWheel(renderer, car, 0.96, 1.24, yaw, wheelY, dmg, steer);
+        this._pushCarWheel(renderer, car, -0.96, -1.24, yaw, wheelY, dmg, 0);
+        this._pushCarWheel(renderer, car, 0.96, -1.24, yaw, wheelY, dmg, 0);
         return;
       }
 
-      const hood = pos3D(0, 0.82, 1.38);
-      const trunk = pos3D(0, 0.80, -1.50);
-      const roof = pos3D(0, 1.30, -0.20 * s);
-      const frontBumper = pos3D(0, 0.46, 2.28);
-      const rearBumper = pos3D(0, 0.46, -2.28);
-      const grille = pos3D(0, 0.62, 2.18);
-      const plate = pos3D(0, 0.54, -2.32);
+      const hood = pos3D(0, 0.82, 1.26);
+      const trunk = pos3D(0, 0.80, -1.36);
+      const roof = pos3D(0, 1.30, -0.18 * s);
+      const frontBumper = pos3D(0, 0.46, 2.06);
+      const rearBumper = pos3D(0, 0.46, -2.06);
+      const grille = pos3D(0, 0.62, 1.98);
+      const plate = pos3D(0, 0.54, -2.08);
       renderer.pushBox(hood.x, hood.y, hood.z, 1.58 * s, 0.12, 1.18 * s, r * 0.92, g * 0.92, b * 0.94, 1, 0, yaw, pitch, roll);
       renderer.pushBox(trunk.x, trunk.y, trunk.z, 1.52 * s, 0.12, 0.92 * s, r * 0.88, g * 0.88, b * 0.90, 1, 0, yaw, pitch, roll);
       renderer.pushBox(roof.x, roof.y, roof.z, 1.38 * s, 0.10, 1.42 * s, r * 0.74, g * 0.74, b * 0.78, 1, 0, yaw, pitch, roll);
@@ -2742,30 +3058,30 @@ window.Kaiju3D.City = (function () {
       renderer.pushBox(grille.x, grille.y, grille.z, 0.72 * s, 0.18, 0.07, 0.08, 0.08, 0.09, 1, 0, yaw, pitch, roll);
       renderer.pushBox(plate.x, plate.y, plate.z, 0.48, 0.14, 0.05, 0.86, 0.84, 0.72, 1, 0, yaw, pitch, roll);
 
-      const headL = pos3D(-0.66, 0.64, 2.14);
-      const headR = pos3D(0.66, 0.64, 2.14);
-      const tailL = pos3D(-0.68, 0.64, -2.18);
-      const tailR = pos3D(0.68, 0.64, -2.18);
+      const headL = pos3D(-0.62, 0.64, 1.96);
+      const headR = pos3D(0.62, 0.64, 1.96);
+      const tailL = pos3D(-0.64, 0.64, -1.98);
+      const tailR = pos3D(0.64, 0.64, -1.98);
       const lamp = dmg > 0.48 ? 0.28 : 0.95;
-      renderer.pushBox(headL.x, headL.y, headL.z, 0.32, 0.14, 0.09, lamp, lamp * 0.96, lamp * 0.72, 1, dmg > 0.48 ? 0.08 : 0.72, yaw, pitch, roll);
-      renderer.pushBox(headR.x, headR.y, headR.z, 0.32, 0.14, 0.09, lamp, lamp * 0.96, lamp * 0.72, 1, dmg > 0.48 ? 0.08 : 0.72, yaw, pitch, roll);
-      renderer.pushBox(tailL.x, tailL.y, tailL.z, 0.34, 0.12, 0.09, 0.82, 0.10, 0.08, 1, dmg > 0.7 ? 0.12 : 0.48, yaw, pitch, roll);
-      renderer.pushBox(tailR.x, tailR.y, tailR.z, 0.34, 0.12, 0.09, 0.82, 0.10, 0.08, 1, dmg > 0.7 ? 0.12 : 0.48, yaw, pitch, roll);
+      renderer.pushBox(headL.x, headL.y, headL.z, 0.30, 0.14, 0.09, lamp, lamp * 0.96, lamp * 0.72, 1, dmg > 0.48 ? 0.08 : 0.72, yaw, pitch, roll);
+      renderer.pushBox(headR.x, headR.y, headR.z, 0.30, 0.14, 0.09, lamp, lamp * 0.96, lamp * 0.72, 1, dmg > 0.48 ? 0.08 : 0.72, yaw, pitch, roll);
+      renderer.pushBox(tailL.x, tailL.y, tailL.z, 0.32, 0.12, 0.09, 0.82, 0.10, 0.08, 1, dmg > 0.7 ? 0.12 : 0.48, yaw, pitch, roll);
+      renderer.pushBox(tailR.x, tailR.y, tailR.z, 0.32, 0.12, 0.09, 0.82, 0.10, 0.08, 1, dmg > 0.7 ? 0.12 : 0.48, yaw, pitch, roll);
 
-      const mirrorL = pos3D(-1.02, 1.04, 0.48);
-      const mirrorR = pos3D(1.02, 1.04, 0.48);
+      const mirrorL = pos3D(-0.92, 1.04, 0.42);
+      const mirrorR = pos3D(0.92, 1.04, 0.42);
       renderer.pushBox(mirrorL.x, mirrorL.y, mirrorL.z, 0.09, 0.12, 0.18, 0.10, 0.10, 0.11, 1, 0, yaw, pitch, roll);
       renderer.pushBox(mirrorR.x, mirrorR.y, mirrorR.z, 0.09, 0.12, 0.18, 0.10, 0.10, 0.11, 1, 0, yaw, pitch, roll);
 
-      const sideL = pos3D(-0.88, 1.04, -0.10);
-      const sideR = pos3D(0.88, 1.04, -0.10);
-      renderer.pushBox(sideL.x, sideL.y, sideL.z, 0.06, 0.32, 1.66, glassR, glassG, 0.62, glassA, 0.08, yaw, pitch, roll);
-      renderer.pushBox(sideR.x, sideR.y, sideR.z, 0.06, 0.32, 1.66, glassR, glassG, 0.62, glassA, 0.08, yaw, pitch, roll);
+      const sideL = pos3D(-0.79, 1.04, -0.10);
+      const sideR = pos3D(0.79, 1.04, -0.10);
+      renderer.pushBox(sideL.x, sideL.y, sideL.z, 0.06, 0.32, 1.56, glassR, glassG, 0.62, glassA, 0.08, yaw, pitch, roll);
+      renderer.pushBox(sideR.x, sideR.y, sideR.z, 0.06, 0.32, 1.56, glassR, glassG, 0.62, glassA, 0.08, yaw, pitch, roll);
 
-      this._pushCarWheel(renderer, car, -1.08, 1.38, yaw, y, dmg);
-      this._pushCarWheel(renderer, car, 1.08, 1.38, yaw, y, dmg);
-      this._pushCarWheel(renderer, car, -1.08, -1.38, yaw, y, dmg);
-      this._pushCarWheel(renderer, car, 1.08, -1.38, yaw, y, dmg);
+      this._pushCarWheel(renderer, car, -0.96, 1.24, yaw, wheelY, dmg, steer);
+      this._pushCarWheel(renderer, car, 0.96, 1.24, yaw, wheelY, dmg, steer);
+      this._pushCarWheel(renderer, car, -0.96, -1.24, yaw, wheelY, dmg, 0);
+      this._pushCarWheel(renderer, car, 0.96, -1.24, yaw, wheelY, dmg, 0);
 
       if (dmg > 0.18) {
         const dent = pos3D(0.48, 0.76, 0.64);
@@ -2789,6 +3105,118 @@ window.Kaiju3D.City = (function () {
         renderer.pushBox(burn2.x, burn2.y, burn2.z, 0.38, 0.36, 0.38, 1.0, 0.42, 0.08, 0.9, 0.95, yaw, pitch, roll);
         renderer.pushBox(burn3.x, burn3.y, burn3.z, 0.26, 0.32, 0.26, 1.0, 0.72, 0.18, 0.75, 1.0, yaw, pitch, roll);
       }
+    }
+
+    _renderDeathcoaster3D(renderer, car, time = 0) {
+      // Army of Darkness Deathcoaster: Classic yellow 1973 Oldsmobile Delta 88 Royale body underneath medieval wood/iron war rig!
+      const yaw = car.yaw;
+      const pitch = car.pitch || 0;
+      const roll = car.roll || 0;
+      const groundY = typeof this.getStreetGroundY === 'function' ? this.getStreetGroundY(car.x, car.z) : 0;
+      const wheelY = car.falling ? car.y : groundY;
+      const y = (car.y ?? 0) + (car.suspY || 0);
+      const steer = car.steerAngle || 0;
+      const dmg = 1 - car.hp / Math.max(1, car.maxHp);
+      const pos3D = (ox, oy, oz) => {
+        if (!pitch && !roll) {
+          const l = this._carLocal(car, ox, oz);
+          return { x: l.x, y: y + oy, z: l.z };
+        }
+        return this._carLocal3D(car, ox, oy, oz, y);
+      };
+
+      const oldsmobileYel = [0.85, 0.70, 0.27];
+      const yelDark = [0.66, 0.52, 0.19];
+      const oakWood = [0.36, 0.23, 0.12];
+      const darkOak = [0.24, 0.14, 0.08];
+      const forgedIron = [0.20, 0.21, 0.23];
+      const bladeSteel = [0.76, 0.79, 0.82];
+      const copper = [0.68, 0.38, 0.18];
+
+      // 1. Classic 1973 Delta 88 lower chassis, wide yellow fenders, hood & trunk
+      const hull = pos3D(0, 0.60, 0);
+      const hood = pos3D(0, 0.83, 1.32);
+      const trunkRim = pos3D(0, 0.82, -1.52);
+      renderer.pushBox(hull.x, hull.y, hull.z, 1.84, 0.44, 4.18, oldsmobileYel[0], oldsmobileYel[1], oldsmobileYel[2], 1, 0, yaw, pitch, roll);
+      renderer.pushBox(hood.x, hood.y, hood.z, 1.66, 0.12, 1.38, oldsmobileYel[0], oldsmobileYel[1], oldsmobileYel[2], 1, 0, yaw, pitch, roll);
+      renderer.pushBox(trunkRim.x, trunkRim.y, trunkRim.z, 1.72, 0.14, 0.86, yelDark[0], yelDark[1], yelDark[2], 1, 0, yaw, pitch, roll);
+
+      // Chrome Delta 88 bumper trim, twin round quad headlamps & red tail lights
+      const fBump = pos3D(0, 0.42, 2.12);
+      const rBump = pos3D(0, 0.44, -2.14);
+      renderer.pushBox(fBump.x, fBump.y, fBump.z, 1.82, 0.16, 0.16, 0.68, 0.70, 0.72, 1, 0, yaw, pitch, roll);
+      renderer.pushBox(rBump.x, rBump.y, rBump.z, 1.82, 0.16, 0.16, 0.62, 0.64, 0.66, 1, 0, yaw, pitch, roll);
+      for (const sx of [-0.68, -0.52, 0.52, 0.68]) {
+        const hl = pos3D(sx, 0.64, 2.09);
+        renderer.pushCylinder(hl.x, hl.y, hl.z, yaw, pitch + Math.PI * 0.5, roll, 0.14, 0.08, 0.14, 1.0, 0.96, 0.78, 1, 0.75);
+      }
+      for (const sx of [-0.70, 0.70]) {
+        const tl = pos3D(sx, 0.64, -2.10);
+        renderer.pushBox(tl.x, tl.y, tl.z, 0.34, 0.12, 0.08, 0.88, 0.10, 0.08, 1, 0.48, yaw, pitch, roll);
+      }
+
+      // 2. Chopped open-air cockpit: windshield frame, bucket seat, steering wheel & throttle/blade levers
+      const cowl = pos3D(0, 0.98, 0.56);
+      const seatBack = pos3D(0, 1.06, -0.32);
+      const seatPan = pos3D(0, 0.72, -0.02);
+      const dash = pos3D(0, 0.96, 0.42);
+      const stWheel = pos3D(-0.32, 1.04, 0.24);
+      renderer.pushBox(cowl.x, cowl.y, cowl.z, 1.62, 0.16, 0.14, forgedIron[0], forgedIron[1], forgedIron[2], 1, 0, yaw, pitch, roll);
+      renderer.pushBox(seatPan.x, seatPan.y, seatPan.z, 1.38, 0.16, 0.68, darkOak[0], darkOak[1], darkOak[2], 1, 0, yaw, pitch, roll);
+      renderer.pushBox(seatBack.x, seatBack.y, seatBack.z, 1.36, 0.54, 0.16, darkOak[0], darkOak[1], darkOak[2], 1, 0, yaw, pitch - 0.18, roll);
+      renderer.pushBox(dash.x, dash.y, dash.z, 1.48, 0.22, 0.20, forgedIron[0], forgedIron[1], forgedIron[2], 1, 0, yaw, pitch, roll);
+      renderer.pushCylinder(stWheel.x, stWheel.y, stWheel.z, yaw, pitch + 0.55, roll + steer * 1.4, 0.32, 0.06, 0.32, oakWood[0], oakWood[1], oakWood[2], 1, 0);
+      for (const lx of [0.16, 0.30]) {
+        const lvr = pos3D(lx, 1.06, 0.18);
+        renderer.pushCylinder(lvr.x, lvr.y, lvr.z, yaw, pitch - 0.24, roll, 0.04, 0.42, 0.04, forgedIron[0], forgedIron[1], forgedIron[2], 1, 0);
+      }
+
+      // 3. Medieval Oak Timber Beams & Forged Iron Armor Plating bolted to side doors/fenders
+      for (const side of [-1, 1]) {
+        const doorArm = pos3D(side * 0.94, 0.64, -0.04);
+        const plank = pos3D(side * 0.98, 0.72, -0.08);
+        const rail = pos3D(side * 0.86, 0.94, -0.10);
+        renderer.pushBox(doorArm.x, doorArm.y, doorArm.z, 0.10, 0.38, 3.45, forgedIron[0], forgedIron[1], forgedIron[2], 1, 0, yaw, pitch, roll);
+        renderer.pushBox(plank.x, plank.y, plank.z, 0.08, 0.18, 3.25, oakWood[0], oakWood[1], oakWood[2], 1, 0, yaw, pitch, roll);
+        renderer.pushBox(rail.x, rail.y, rail.z, 0.12, 0.14, 1.75, darkOak[0], darkOak[1], darkOak[2], 1, 0, yaw, pitch, roll);
+      }
+
+      // 4. Rear-deck Medieval Iron Steam Boiler, brass bands & smokestack pipes
+      const boiler = pos3D(0, 1.18, -1.26);
+      const bandA = pos3D(0, 1.18, -1.04);
+      const bandB = pos3D(0, 1.18, -1.48);
+      const stackL = pos3D(-0.28, 1.56, -1.44);
+      const stackR = pos3D(0.32, 1.62, -1.48);
+      renderer.pushCylinder(boiler.x, boiler.y, boiler.z, yaw, pitch + Math.PI * 0.5, roll, 0.72, 0.96, 0.72, forgedIron[0], forgedIron[1], forgedIron[2], 1, 0);
+      renderer.pushCylinder(bandA.x, bandA.y, bandA.z, yaw, pitch + Math.PI * 0.5, roll, 0.76, 0.08, 0.76, copper[0], copper[1], copper[2], 1, 0);
+      renderer.pushCylinder(bandB.x, bandB.y, bandB.z, yaw, pitch + Math.PI * 0.5, roll, 0.76, 0.08, 0.76, copper[0], copper[1], copper[2], 1, 0);
+      renderer.pushCylinder(stackL.x, stackL.y, stackL.z, yaw, pitch, roll, 0.14, 0.64, 0.14, forgedIron[0], forgedIron[1], forgedIron[2], 1, 0);
+      renderer.pushCylinder(stackR.x, stackR.y, stackR.z, yaw, pitch, roll, 0.15, 0.72, 0.15, copper[0], copper[1], copper[2], 1, 0);
+
+      // 5. Front Medieval Cowcatcher Ram, Spikes & Spinning Scythe "Death Blade" Rotor!
+      const ramFrame = pos3D(0, 0.44, 2.34);
+      const plowL = pos3D(-0.56, 0.42, 2.38);
+      const plowR = pos3D(0.56, 0.42, 2.38);
+      renderer.pushBox(ramFrame.x, ramFrame.y, ramFrame.z, 1.88, 0.24, 0.34, oakWood[0], oakWood[1], oakWood[2], 1, 0, yaw, pitch, roll);
+      renderer.pushBox(plowL.x, plowL.y, plowL.z, 0.76, 0.22, 0.32, forgedIron[0], forgedIron[1], forgedIron[2], 1, 0, yaw - 0.34, pitch, roll);
+      renderer.pushBox(plowR.x, plowR.y, plowR.z, 0.76, 0.22, 0.32, forgedIron[0], forgedIron[1], forgedIron[2], 1, 0, yaw + 0.34, pitch, roll);
+      for (const sx of [-0.72, -0.36, 0, 0.36, 0.72]) {
+        const spk = pos3D(sx, 0.44, 2.66);
+        renderer.pushCylinder(spk.x, spk.y, spk.z, yaw, pitch + Math.PI * 0.5, roll, 0.10, 0.58, 0.10, bladeSteel[0], bladeSteel[1], bladeSteel[2], 1, 0);
+      }
+
+      // Massive spinning steel horizontal Death Blade rotor mounted ahead of cowcatcher!
+      const bSpin = car.bladeSpin || time * 6;
+      const hub = pos3D(0, 0.56, 2.52);
+      renderer.pushCylinder(hub.x, hub.y, hub.z, yaw, pitch, roll, 0.28, 0.26, 0.28, copper[0], copper[1], copper[2], 1, 0);
+      renderer.pushBox(hub.x, hub.y + 0.04, hub.z, 2.68, 0.06, 0.22, bladeSteel[0], bladeSteel[1], bladeSteel[2], 1, 0.08, yaw + bSpin, pitch, roll);
+      renderer.pushBox(hub.x, hub.y + 0.04, hub.z, 0.22, 0.06, 2.68, bladeSteel[0], bladeSteel[1], bladeSteel[2], 1, 0.08, yaw + bSpin, pitch, roll);
+
+      // 4 rugged steel-rimmed wheels cleanly touching road below sprung suspension body
+      this._pushCarWheel(renderer, car, -1.04, 1.30, yaw, wheelY, dmg, steer);
+      this._pushCarWheel(renderer, car, 1.04, 1.30, yaw, wheelY, dmg, steer);
+      this._pushCarWheel(renderer, car, -1.04, -1.30, yaw, wheelY, dmg, 0);
+      this._pushCarWheel(renderer, car, 1.04, -1.30, yaw, wheelY, dmg, 0);
     }
 
     _renderMoltenScars3D(renderer, time, b) {

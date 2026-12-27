@@ -97,6 +97,15 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.clawSide = 1;
       this.clawKind = 'punch';
       this.roarTimer = 0;
+      this.ashWeapon = 'shotgun';
+      this.drivingCar = null;
+      this.swapTimer = 0;
+      this.groovyTimer = 0;
+      this.beamRecoil = 0;
+      this.necroTimer = 0;
+      this.meleeTimer = 0;
+      this.pendingPortalCar = null;
+      this.portalEffect = null;
       this.jumpQueued = false;
       this.gunTick = 0;
       this.hurtFlash = 0;
@@ -121,15 +130,16 @@ window.Kaiju3D.HumanRegistry = (function () {
     canBurn() { return false; }
     canBloom() { return false; }
     canGrab() { return Boolean(this.def.capabilities && this.def.capabilities.canGrab); }
+    canDrive() { return Boolean(this.def.capabilities && this.def.capabilities.drivingCapable); }
     canDamageBuildings() { return Boolean(this.def.capabilities && this.def.capabilities.canDamageBuildings); }
     isPoweredArmor() { return Boolean(this.def.capabilities && this.def.capabilities.poweredArmor) || this.id === 'ironman' || this.id === 'ironmonger'; }
-    isArticulatedHuman() { return this.isPoweredArmor() || Boolean(this.def.capabilities && this.def.capabilities.gammaHulk); }
+    isArticulatedHuman() { return this.isPoweredArmor() || Boolean(this.def.capabilities && (this.def.capabilities.gammaHulk || this.def.capabilities.normalHuman)); }
 
     _playStepSfx(world, sprint = false) {
       if (!world || !world.sfx) return;
       if (this.isPoweredArmor() && typeof world.sfx.playArmorStep === 'function') world.sfx.playArmorStep(sprint);
       else if (this.id === 'hulk' && typeof world.sfx.playHulkStep === 'function') world.sfx.playHulkStep(sprint);
-      else if (this.id === 'hulk' && typeof world.sfx.playFootstep === 'function') world.sfx.playFootstep();
+      else if ((this.id === 'hulk' || this.id === 'ash') && typeof world.sfx.playFootstep === 'function') world.sfx.playFootstep();
     }
 
     _playPunchSfx(world, hit = true) {
@@ -142,6 +152,7 @@ window.Kaiju3D.HumanRegistry = (function () {
     isBurrowedNow() { return false; }
 
     jump(world) {
+      if (this.drivingCar) return false;
       if (this.canChargeJump()) return false;
       if (this.isFlying || this.landing || this.slamState) return false;
       if (this.y > (this.groundY ?? 0) + 0.08 || this.vy > 0.4) return false;
@@ -386,8 +397,57 @@ window.Kaiju3D.HumanRegistry = (function () {
 
     triggerAbility(slotKey, world) {
       if (slotKey === 'grab') {
-        if (!this.canGrab()) return false;
         if ((this.cooldowns.grab || 0) > 0) return false;
+        if (this.canDrive() && world && world.city) {
+          if (this.drivingCar) {
+            const car = this.drivingCar;
+            const exitX = car.x - Math.cos(car.yaw) * 1.65;
+            const exitZ = car.z + Math.sin(car.yaw) * 1.65;
+            const safe = typeof world.city.resolveHumanoidBuildingCollision === 'function'
+              ? world.city.resolveHumanoidBuildingCollision(exitX, exitZ, this.radius, car.y, car.y)
+              : world.city.resolveCircleCollision(exitX, exitZ, this.radius);
+            car.driver = null;
+            this.drivingCar = null;
+            this.x = MathUtil.clamp(safe.x, 1, world.city.width - 1);
+            this.z = MathUtil.clamp(safe.z, 1, world.city.depth - 1);
+            this.groundY = typeof world.city.getHumanoidSupportY === 'function'
+              ? world.city.getHumanoidSupportY(this.x, this.z, this.radius, car.y + 0.5, car.y + 0.5)
+              : 0;
+            this.y = this.groundY;
+            this.vx = 0;
+            this.vy = 0;
+            this.vz = 0;
+            this.yaw = car.yaw;
+            this.cooldowns.grab = 0.28;
+            if (world.sfx && typeof world.sfx.stopCarEngine === 'function') world.sfx.stopCarEngine();
+            return true;
+          }
+          const nearCar = typeof world.city.findNearestDrivableCar === 'function'
+            ? world.city.findNearestDrivableCar(this.x, this.z, 5.4)
+            : null;
+          if (nearCar) {
+            this.drivingCar = nearCar;
+            nearCar.driver = this;
+            this.x = nearCar.x;
+            this.y = nearCar.y;
+            this.z = nearCar.z;
+            this.yaw = nearCar.yaw;
+            this.vx = 0;
+            this.vy = 0;
+            this.vz = 0;
+            this.activeBeam = null;
+            this.beamFiring = false;
+            this.necroTimer = 0;
+            this.cooldowns.grab = 0.28;
+            if (world.sfx && typeof world.sfx.startCarEngine === 'function') world.sfx.startCarEngine();
+            return true;
+          }
+          if (world.vfx && typeof world.vfx.spawnFloatingText === 'function') {
+            world.vfx.spawnFloatingText(this.x, this.y + 2.1, this.z, 'No car nearby', '#94a3b8', 1.15, 0.9);
+          }
+          return false;
+        }
+        if (!this.canGrab()) return false;
         if (this.canGrabCars() && world && world.city) {
           if (this.heldCar) {
             const throwSpeed = this.def.stats.throwSpeed ?? 34;
@@ -453,6 +513,175 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (!check.ok) return false;
       const ability = this.def.abilities[slotKey];
       if (!ability) return false;
+      if (this.drivingCar && ability.kind !== 'groovy') return false;
+
+      if (ability.kind === 'weaponSwap') {
+        this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
+        this.cooldowns[slotKey] = ability.cooldown ?? 0.36;
+        this.ashWeapon = this.ashWeapon === 'chainsaw' ? 'shotgun' : 'chainsaw';
+        this.swapTimer = 0.36;
+        if (world && world.sfx) {
+          if (this.ashWeapon === 'shotgun' && typeof world.sfx.playShotgunCock === 'function') world.sfx.playShotgunCock(0.04);
+          else if (this.ashWeapon === 'chainsaw' && typeof world.sfx.playChainsawRev === 'function') world.sfx.playChainsawRev(0.45, 0.04);
+        }
+        if (world && world.vfx && typeof world.vfx.spawnFloatingText === 'function') {
+          world.vfx.spawnFloatingText(this.x, this.y + 2.15, this.z, this.ashWeapon === 'chainsaw' ? 'CHAINSAW!' : 'BOOMSTICK!', '#f59e0b', 1.3, 0.95);
+        }
+        return true;
+      }
+
+      if (ability.kind === 'necronomicon') {
+        this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
+        this.cooldowns[slotKey] = ability.cooldown ?? 7.0;
+        this.necroTimer = 1.65;
+        if (world && world.aim) {
+          const adx = world.aim.x - this.x;
+          const adz = world.aim.z - this.z;
+          if (Math.hypot(adx, adz) > 0.4) this.yaw = Math.atan2(adx, adz);
+        }
+        let dist = 7.2;
+        if (world && world.aim) {
+          dist = MathUtil.clamp(Math.hypot(world.aim.x - this.x, world.aim.z - this.z), 4.5, 15.0);
+        }
+        let px = this.x + Math.sin(this.yaw) * dist;
+        let pz = this.z + Math.cos(this.yaw) * dist;
+        if (world && world.city && typeof world.city.resolveCircleCollision === 'function') {
+          const safe = world.city.resolveCircleCollision(px, pz, 2.7);
+          px = MathUtil.clamp(safe.x, 4, world.city.width - 4);
+          pz = MathUtil.clamp(safe.z, 4, world.city.depth - 4);
+        }
+        const groundAtDrop = (world && world.city && typeof world.city.getStreetGroundY === 'function') ? world.city.getStreetGroundY(px, pz) : 0;
+        this.portalEffect = { x: px, y: groundAtDrop + 16.5, z: pz, radius: 3.6, timer: 2.4 };
+        this.pendingPortalCar = { delay: 0.92, x: px, z: pz, yaw: this.yaw + 0.35 };
+        if (world && world.sfx) {
+          if (typeof world.sfx.playAshSummonLine === 'function') world.sfx.playAshSummonLine();
+          if (typeof world.sfx.playNecronomiconPortal === 'function') world.sfx.playNecronomiconPortal();
+        }
+        if (world && world.vfx && typeof world.vfx.spawnFloatingText === 'function') {
+          world.vfx.spawnFloatingText(this.x, this.y + 2.25, this.z, 'Klaatu... Barada... Nikto!', '#6ee7b7', 1.55, 1.45);
+        }
+        return true;
+      }
+
+      if (ability.kind === 'ashAttack') {
+        this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
+        if (world && world.aim) {
+          const adx = world.aim.x - this.x;
+          const adz = world.aim.z - this.z;
+          if (Math.hypot(adx, adz) > 0.35) this.yaw = Math.atan2(adx, adz);
+        }
+        if (this.ashWeapon === 'chainsaw') {
+          this.cooldowns[slotKey] = 0.32;
+          this.clawSide *= -1;
+          this.meleeTimer = 0.34;
+          this.clawTimer = 0.34;
+          this.clawDuration = 0.34;
+          this.clawKind = 'chainsaw';
+          const range = ability.slashRange ?? 4.1;
+          const arc = ability.slashConeHalfAngle ?? 1.08;
+          let hitCount = 0;
+          if (world && world.soldiers && typeof world.soldiers.damageInArc === 'function') {
+            hitCount = world.soldiers.damageInArc(this.x, this.z, this.yaw, range, arc, ability.slashDamage ?? 125, world, 11);
+          }
+          if (world && world.city && typeof world.city.damageCarsInArc === 'function') {
+            if (world.city.damageCarsInArc(this.x, this.z, this.yaw, range, arc, 24, world.vfx) > 0) hitCount++;
+          }
+          if (world && world.vfx && typeof world.vfx.spawnParticle === 'function') {
+            for (let k = 0; k < 10; k++) {
+              const t = -0.85 + (k / 9) * 1.7;
+              const ang = this.yaw + t * arc;
+              const rr = range * (0.45 + Math.random() * 0.45);
+              world.vfx.spawnParticle({
+                x: this.x + Math.sin(ang) * rr,
+                y: this.y + 1.05 + (Math.random() - 0.5) * 0.35,
+                z: this.z + Math.cos(ang) * rr,
+                vx: Math.sin(ang) * 4.5, vy: 1.5 + Math.random() * 1.8, vz: Math.cos(ang) * 4.5,
+                size: 0.09, endSize: 0.02,
+                r: 1.0, g: hitCount > 0 ? 0.35 : 0.78, b: 0.16, a: 0.95, emissive: 2.2, life: 0.18
+              });
+            }
+            world.vfx.addShake(hitCount > 0 ? 0.55 : 0.22, 0.09);
+          }
+          if (world && world.sfx && typeof world.sfx.playChainsawSlash === 'function') {
+            world.sfx.playChainsawSlash(hitCount > 0);
+          }
+          return true;
+        }
+
+        // Boomstick double-barrel buckshot cone blast (damage & knockback scale cleanly with range)
+        this.cooldowns[slotKey] = ability.cooldown ?? 0.38;
+        this.beamRecoil = 0.38;
+        this.clawTimer = 0.22;
+        this.clawDuration = 0.22;
+        this.clawKind = 'punch';
+        const range = ability.range ?? 14.5;
+        const halfCone = ability.coneHalfAngle ?? 0.44;
+        const baseDmg = ability.damage ?? 96;
+        let hitSomething = false;
+        if (world && world.soldiers && Array.isArray(world.soldiers.units)) {
+          for (let i = 0; i < world.soldiers.units.length; i++) {
+            const u = world.soldiers.units[i];
+            if (!u.active || u.state === 'ragdoll') continue;
+            const dx = u.x - this.x;
+            const dz = u.z - this.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > range + (u.radius || 0.4)) continue;
+            const diff = Math.abs(MathUtil.angleDiff(this.yaw, Math.atan2(dx, dz)));
+            const angPad = Math.atan2((u.radius || 0.4) + 0.35, Math.max(1, dist));
+            if (diff <= halfCone + angPad) {
+              const t = MathUtil.clamp(1 - dist / range, 0, 1);
+              const dmg = baseDmg * (0.35 + 0.65 * t * t);
+              const knock = (6 + 18 * t);
+              const nx = dist > 0.05 ? dx / dist : Math.sin(this.yaw);
+              const nz = dist > 0.05 ? dz / dist : Math.cos(this.yaw);
+              world.soldiers.damage(u, dmg, world, nx * knock, nz * knock);
+              hitSomething = true;
+            }
+          }
+        }
+        if (world && world.city && typeof world.city.damageCarsInArc === 'function') {
+          if (world.city.damageCarsInArc(this.x, this.z, this.yaw, range * 0.72, halfCone * 2, 22, world.vfx) > 0) hitSomething = true;
+        }
+        if (world && world.city && this.canDamageBuildings() && typeof world.city.damageInCone3D === 'function') {
+          world.city.damageInCone3D(this.x, this.y + 1.0, this.z, this.yaw, halfCone, range * 0.55, 10, 6, world.vfx);
+        }
+        if (world && world.vfx && typeof world.vfx.spawnParticle === 'function') {
+          const mx = this.x + Math.sin(this.yaw) * 0.92;
+          const my = this.y + 1.32;
+          const mz = this.z + Math.cos(this.yaw) * 0.92;
+          world.vfx.spawnGlowSphere && world.vfx.spawnGlowSphere(mx, my, mz, 0.35, 1.0, 0.78, 0.32, 0.08);
+          for (let k = 0; k < 11; k++) {
+            const spreadA = this.yaw + (Math.random() - 0.5) * halfCone * 1.85;
+            const spreadY = (Math.random() - 0.45) * 0.28;
+            const spd = 28 + Math.random() * 14;
+            world.vfx.spawnParticle({
+              x: mx, y: my, z: mz,
+              vx: Math.sin(spreadA) * spd, vy: spreadY * spd * 0.35, vz: Math.cos(spreadA) * spd,
+              size: 0.14, endSize: 0.05,
+              r: 1.0, g: 0.84, b: 0.38, a: 0.96, emissive: 2.6, life: 0.14 + Math.random() * 0.08
+            });
+          }
+          world.vfx.addShake(hitSomething ? 0.82 : 0.55, 0.12);
+        }
+        if (world && world.sfx && typeof world.sfx.playShotgunBlast === 'function') {
+          world.sfx.playShotgunBlast();
+        }
+        return true;
+      }
+
+      if (ability.kind === 'groovy') {
+        this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
+        this.cooldowns[slotKey] = ability.cooldown ?? 1.25;
+        this.roarTimer = 0.85;
+        this.groovyTimer = 0.75;
+        if (world && world.sfx && typeof world.sfx.playAshGroovy === 'function') {
+          world.sfx.playAshGroovy(this.ashWeapon);
+        }
+        if (world && world.vfx && typeof world.vfx.spawnFloatingText === 'function') {
+          world.vfx.spawnFloatingText(this.x, this.y + 2.2, this.z, 'Groovy.', '#60a5fa', 1.7, 1.25);
+        }
+        return true;
+      }
 
       if (ability.kind === 'thunderclap') {
         this.energy = Math.max(0, this.energy - (ability.energyCost ?? 0));
@@ -756,6 +985,11 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.hurtFlash = 0.16;
       if (world && world.vfx) world.vfx.addShake(0.7, 0.1);
       if (this.hp <= 0 && world && world.city) {
+        if (this.drivingCar) {
+          this.drivingCar.driver = null;
+          this.drivingCar = null;
+          if (world.sfx && typeof world.sfx.stopCarEngine === 'function') world.sfx.stopCarEngine();
+        }
         const spawn = world.city.getSpawnPoint();
         this.x = spawn.x;
         this.z = spawn.z;
@@ -947,11 +1181,58 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (this.landSquashTimer > 0) this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
       if (this.fireArmTimer > 0) this.fireArmTimer = Math.max(0, this.fireArmTimer - dt);
       if (this.beamRecoverTimer > 0) this.beamRecoverTimer = Math.max(0, this.beamRecoverTimer - dt);
+      if (this.swapTimer > 0) this.swapTimer = Math.max(0, this.swapTimer - dt);
+      if (this.groovyTimer > 0) this.groovyTimer = Math.max(0, this.groovyTimer - dt);
+      if (this.beamRecoil > 0) this.beamRecoil = Math.max(0, this.beamRecoil - dt);
+      if (this.necroTimer > 0) this.necroTimer = Math.max(0, this.necroTimer - dt);
+      if (this.meleeTimer > 0) this.meleeTimer = Math.max(0, this.meleeTimer - dt);
+      if (this.portalEffect) {
+        this.portalEffect.timer -= dt;
+        if (this.portalEffect.timer <= 0) this.portalEffect = null;
+      }
+      if (this.pendingPortalCar) {
+        this.pendingPortalCar.delay -= dt;
+        if (this.pendingPortalCar.delay <= 0) {
+          const pc = this.pendingPortalCar;
+          this.pendingPortalCar = null;
+          if (world && world.city && typeof world.city.summonDeathcoaster === 'function') {
+            world.city.summonDeathcoaster(pc.x, pc.z, pc.yaw, 16.5, () => {
+              if (world.sfx && typeof world.sfx.playAshDropLine === 'function') {
+                world.sfx.playAshDropLine();
+              }
+            });
+          }
+        }
+      }
       if (!this.beamFiring && this.fireArmTimer <= 0) this.palmBeam = null;
 
       const regen = this.def.stats.energyRegen ?? 12;
       this.energy = Math.min(this.maxEnergy, this.energy + regen * dt);
       if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + (this.def.stats.hpRegen ?? 3) * dt);
+
+      if (this.drivingCar) {
+        const car = this.drivingCar;
+        if (!car.alive) {
+          car.driver = null;
+          this.drivingCar = null;
+          if (world && world.sfx && typeof world.sfx.stopCarEngine === 'function') world.sfx.stopCarEngine();
+        } else {
+          if (world && world.city && typeof world.city.updateDrivenCar === 'function') {
+            world.city.updateDrivenCar(car, dt, input, world);
+          }
+          this.x = car.x;
+          this.y = car.y;
+          this.z = car.z;
+          this.yaw = car.yaw;
+          this.vx = car.vx;
+          this.vz = car.vz;
+          this.vy = 0;
+          this.groundY = car.y;
+          this.walkIntensity = 0;
+          this.sprintIntensity = 0;
+          return;
+        }
+      }
 
       const turn = MathUtil.clamp(input.turn || 0, -1, 1);
       const rawStrafe = MathUtil.clamp(input.strafe || 0, -1, 1);

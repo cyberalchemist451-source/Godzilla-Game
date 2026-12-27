@@ -282,6 +282,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       if (typeof sfx.stopFlightThruster === 'function') sfx.stopFlightThruster();
       if (typeof sfx.stopRepulsorCharge === 'function') sfx.stopRepulsorCharge();
       if (typeof sfx.stopRepulsorSustain === 'function') sfx.stopRepulsorSustain(true);
+      if (typeof sfx.stopCarEngine === 'function') sfx.stopCarEngine();
     }
   }
 
@@ -340,12 +341,16 @@ window.Kaiju3D = window.Kaiju3D || {};
     ui.controlsMoveList.innerHTML = '';
     const moveRows = [];
     if (isHuman) {
-      moveRows.push(['W / S', 'Move', 'Walk forward or step backward.']);
-      moveRows.push(['A / D', 'Turn', 'Turn character heading left or right.']);
+      const canDrive = Boolean(def.capabilities && def.capabilities.drivingCapable);
+      const canFly = !(def.capabilities && def.capabilities.canFly === false);
+      moveRows.push(['W / S', canDrive ? 'Walk / Gas & Brake' : 'Move', canDrive ? 'Walk on foot, or accelerate / brake / reverse when driving a car.' : 'Walk forward or step backward.']);
+      moveRows.push(['A / D', canDrive ? 'Turn / Steer' : 'Turn', canDrive ? 'Turn heading on foot, or steer front wheels when driving.' : 'Turn character heading left or right.']);
       moveRows.push(['Q / E', 'Strafe', 'Sidestep on the ground; bank and steer while flying.']);
       moveRows.push(['Shift', 'Sprint / Boost', kaiju.canChargeJump() ? 'Feral sprint; greatly increases Space jump distance.' : 'Hold while moving or flying to boost speed.']);
       if (kaiju.canChargeJump()) {
         moveRows.push(['Space', 'Jump / Super Leap', 'Tap for a 10 ft jump; hold 1s+ to charge a super leap.']);
+      } else if (!canFly) {
+        moveRows.push(['Space', canDrive ? 'Jump / Drift Brake' : 'Jump', canDrive ? 'Jump on foot, or hold while turning in a car to handbrake drift.' : 'Regular jump over street obstacles.']);
       } else {
         moveRows.push(['Space', 'Jump / Fly', 'Tap to jump; double-tap to fly and hold to climb.']);
         moveRows.push(['X', 'Descend / Land', 'Hold while airborne to drop altitude and land.']);
@@ -387,7 +392,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const metaText = isBeamSlot
         ? (cost > 0 ? `Hold · ${cost} EN` : 'Hold')
         : slotKey === 'grab'
-          ? 'Grab / Throw'
+          ? (ability.kind === 'driveVehicle' ? 'Enter / Exit' : 'Grab / Throw')
           : cost > 0
             ? `${cost} EN`
             : 'Emote';
@@ -419,7 +424,7 @@ window.Kaiju3D = window.Kaiju3D || {};
   function applyStreetHud(isHuman, def) {
     syncCamLockButton();
     if (ui.camLockBtn) ui.camLockBtn.classList.toggle('hidden', !isHuman);
-    if (ui.touchBtnGrab) ui.touchBtnGrab.classList.toggle('hidden', !isHuman || !(def.capabilities && def.capabilities.canGrab));
+    if (ui.touchBtnGrab) ui.touchBtnGrab.classList.toggle('hidden', !isHuman || !(def.capabilities && (def.capabilities.canGrab || def.capabilities.drivingCapable)));
     if (ui.touchBtnChest) ui.touchBtnChest.classList.toggle('hidden', !isHuman || !(def.abilities && def.abilities.chest));
     if (ui.touchStrafeRow) ui.touchStrafeRow.classList.toggle('hidden', !isHuman);
     if (ui.humanSelect) ui.humanSelect.value = isHuman ? def.id : '';
@@ -430,12 +435,18 @@ window.Kaiju3D = window.Kaiju3D || {};
     clearHeldInputs(true);
     const def = KaijuRegistry.get(kaijuId) || KaijuRegistry.list()[0];
     if (!def) throw new Error('No Kaiju registered');
+    if (kaiju && kaiju.drivingCar) {
+      kaiju.drivingCar.driver = null;
+      kaiju.drivingCar = null;
+    }
     const switchingFromHuman = playScale === 'human';
     playScale = 'kaiju';
     currentKaijuId = def.id;
     currentHumanId = '';
-    soldiers.clear();
+    if (typeof soldiers.setUndeadMode === 'function') soldiers.setUndeadMode(false, true);
+    else soldiers.clear();
     if (city) city.activeHeldCar = null;
+    if (sfx && typeof sfx.stopCarEngine === 'function') sfx.stopCarEngine();
     if (sfx && typeof sfx.stopGammaCharge === 'function') sfx.stopGammaCharge();
     if (sfx && typeof sfx.setMusicTheme === 'function') sfx.setMusicTheme('godzilla');
     const spawn = preservePosition && kaiju ? { x: kaiju.x, z: kaiju.z } : city.getSpawnPoint();
@@ -526,8 +537,13 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
     playScale = 'human';
     currentHumanId = def.id;
+    if (kaiju && kaiju.drivingCar) {
+      kaiju.drivingCar.driver = null;
+      kaiju.drivingCar = null;
+    }
     military.clear();
     if (city) city.activeHeldCar = null;
+    if (sfx && typeof sfx.stopCarEngine === 'function') sfx.stopCarEngine();
     if (sfx && typeof sfx.stopGammaCharge === 'function') sfx.stopGammaCharge();
     if (junior) junior.active = false;
     if (sfx && typeof sfx.setMusicTheme === 'function') sfx.setMusicTheme('avengers');
@@ -542,7 +558,11 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
     if (switchingFromKaiju) setHumanCamLocked(true);
     else if (humanCamLocked) humanCamYaw = kaiju.yaw;
-    soldiers.clear();
+    if (typeof soldiers.setUndeadMode === 'function') {
+      soldiers.setUndeadMode(Boolean(def.capabilities && def.capabilities.spawnsUndead), true);
+    } else {
+      soldiers.clear();
+    }
     if (switchingFromKaiju) beginScaleTransition(true);
     else {
       scaleBlend = 1;
@@ -565,18 +585,24 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.touchBtnChest.classList.toggle('hidden', !(def.abilities && def.abilities.chest));
       ui.touchBtnChest.textContent = (def.abilities && def.abilities.chest && def.abilities.chest.kind === 'gammaSmash') ? 'SMASH' : 'CHEST';
     }
-    if (ui.touchBtnGrab && def.capabilities && def.capabilities.canGrab) {
-      ui.touchBtnGrab.textContent = def.capabilities.canGrabCars ? 'CAR' : 'GRAB';
+    if (ui.touchBtnGrab && def.capabilities) {
+      if (def.capabilities.drivingCapable) ui.touchBtnGrab.textContent = 'DRIVE';
+      else if (def.capabilities.canGrab) ui.touchBtnGrab.textContent = def.capabilities.canGrabCars ? 'CAR' : 'GRAB';
     }
     if (ui.touchStrafeRow) ui.touchStrafeRow.classList.remove('hidden');
     if (ui.touchLabelSweep && def.abilities.sweep) {
+      const sKind = def.abilities.sweep.kind || '';
       const sweepName = def.abilities.sweep.name || 'Kick';
-      ui.touchLabelSweep.textContent = sweepName.length > 10 ? 'Slam' : sweepName;
+      ui.touchLabelSweep.textContent = sKind === 'weaponSwap' ? 'Swap' : sweepName.length > 10 ? 'Slam' : sweepName;
     }
-    if (ui.touchLabelMelee && def.abilities.melee) ui.touchLabelMelee.textContent = def.abilities.melee.name || 'Fight';
+    if (ui.touchLabelMelee && def.abilities.melee) {
+      const mKind = def.abilities.melee.kind || '';
+      ui.touchLabelMelee.textContent = mKind === 'necronomicon' ? 'Book' : (def.abilities.melee.name || 'Fight');
+    }
     if (ui.touchLabelBeam && def.abilities.beam) {
+      const bKind = def.abilities.beam.kind || '';
       const beamName = def.abilities.beam.name || 'Rifle';
-      ui.touchLabelBeam.textContent = beamName.length > 10 ? 'Beam' : beamName;
+      ui.touchLabelBeam.textContent = bKind === 'ashAttack' ? 'Boom' : beamName.length > 10 ? 'Beam' : beamName;
     }
     if (ui.touchBtnRoar && def.abilities.roar) {
       const roarName = def.abilities.roar.name || 'ROAR';
@@ -667,6 +693,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     frameInput.forward = MathUtil.clamp(frameInput.forward, -1, 1);
     frameInput.turn = MathUtil.clamp(frameInput.turn, -1, 1);
     frameInput.strafe = MathUtil.clamp(frameInput.strafe, -1, 1);
+    frameInput.handbrake = Boolean(pressedCodes.has('Space') || touchState.flyHeld || touchState.ascendHeld);
     frameInput.moveX = 0;
     frameInput.moveY = 0;
   }
@@ -680,9 +707,10 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   function getBlendedCameraRig() {
     const blend = easeInOut(MathUtil.clamp(scaleBlend, 0, 1));
-    const humanY = (isHumanMode() ? kaiju.def.stats.cameraDistanceY : 2.35) ?? 2.35;
-    const humanZ = (isHumanMode() ? kaiju.def.stats.cameraDistanceZ : 5.1) ?? 5.1;
-    const humanTarget = (isHumanMode() ? kaiju.def.stats.cameraTargetY : 1.42) ?? 1.42;
+    const isDriving = Boolean(isHumanMode() && kaiju && kaiju.drivingCar);
+    const humanY = isDriving ? 3.85 : ((isHumanMode() ? kaiju.def.stats.cameraDistanceY : 2.35) ?? 2.35);
+    const humanZ = isDriving ? 9.8 : ((isHumanMode() ? kaiju.def.stats.cameraDistanceZ : 5.1) ?? 5.1);
+    const humanTarget = isDriving ? 1.65 : ((isHumanMode() ? kaiju.def.stats.cameraTargetY : 1.42) ?? 1.42);
     const kaijuY = isHumanMode() ? lastKaijuCam.y : (kaiju.def.stats.cameraDistanceY ?? 420);
     const kaijuZ = isHumanMode() ? lastKaijuCam.z : (kaiju.def.stats.cameraDistanceZ ?? 370);
     const kaijuTarget = isHumanMode() ? lastKaijuCam.targetY : (kaiju.def.stats.cameraTargetY ?? 42);
@@ -914,7 +942,15 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
     if (ui.touchBtnGrab && isHumanMode()) {
       const carrying = Boolean(kaiju.heldCar || soldiers.held);
-      ui.touchBtnGrab.textContent = carrying ? 'THROW' : (typeof kaiju.canGrabCars === 'function' && kaiju.canGrabCars() ? 'CAR' : 'GRAB');
+      if (typeof kaiju.canDrive === 'function' && kaiju.canDrive()) {
+        ui.touchBtnGrab.textContent = kaiju.drivingCar ? 'EXIT' : 'DRIVE';
+      } else {
+        ui.touchBtnGrab.textContent = carrying ? 'THROW' : (typeof kaiju.canGrabCars === 'function' && kaiju.canGrabCars() ? 'CAR' : 'GRAB');
+      }
+    }
+    if (isHumanMode() && kaiju && kaiju.id === 'ash') {
+      if (ui.touchBtnFly) ui.touchBtnFly.textContent = kaiju.drivingCar ? 'DRIFT' : 'JUMP';
+      if (ui.touchLabelBeam) ui.touchLabelBeam.textContent = (kaiju.ashWeapon === 'chainsaw') ? 'Slash' : 'Boom';
     }
 
     if (kaiju.canFly() || (typeof kaiju.canChargeJump === 'function' && kaiju.canChargeJump())) {

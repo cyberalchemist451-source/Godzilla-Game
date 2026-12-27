@@ -12,9 +12,14 @@ window.Kaiju3D.Soldiers = (function () {
   const MAX_SOLDIERS = 28;
   const MAX_CRABS = 18;
   const MAX_AGGREGATES = 4;
-  const MAX_UNITS = MAX_SOLDIERS + MAX_CRABS + MAX_AGGREGATES;
-  const MAX_SHOTS = 36;
-  const DESPAWN_AFTER = 5.4;
+  const MAX_UNDEAD = 54;
+  const MAX_UNITS = MAX_SOLDIERS + MAX_CRABS + MAX_AGGREGATES + MAX_UNDEAD;
+  const MAX_SHOTS = 54;
+  const DESPAWN_AFTER = 4.2;
+
+  function isUndeadKind(kind) {
+    return kind === 'deadite' || kind === 'skeleton' || kind === 'archer';
+  }
   const POST_SPACING = 108;
   const CRAB_POST_SPACING = 128;
   const AGGREGATE_POST_SPACING = 340;
@@ -75,6 +80,8 @@ window.Kaiju3D.Soldiers = (function () {
   function makeRagdoll(s) {
     const isAgg = s.kind === 'aggregate';
     const isCrab = s.kind === 'crab';
+    const isSkeleton = s.kind === 'skeleton' || s.kind === 'archer';
+    const isDeadite = s.kind === 'deadite';
     const sc = s.scale || 1;
     const parts = isAgg
       ? [
@@ -94,6 +101,24 @@ window.Kaiju3D.Soldiers = (function () {
         { name: 'clawR', ox: 0.34 * sc, oy: 0.36 * sc, oz: 0.34 * sc, sx: 0.16 * sc, sy: 0.16 * sc, sz: 0.42 * sc },
         { name: 'tail', ox: 0, oy: 0.40 * sc, oz: -0.44 * sc, sx: 0.16 * sc, sy: 0.16 * sc, sz: 0.48 * sc }
       ]
+      : isSkeleton
+      ? [
+        { name: 'ribcage', ox: 0, oy: 1.05, oz: 0, sx: 0.28, sy: 0.38, sz: 0.16 },
+        { name: 'skull', ox: 0, oy: 1.50, oz: 0, sx: 0.20, sy: 0.22, sz: 0.20 },
+        { name: 'boneL', ox: -0.24, oy: 1.10, oz: 0, sx: 0.08, sy: 0.42, sz: 0.08 },
+        { name: 'boneR', ox: 0.24, oy: 1.10, oz: 0, sx: 0.08, sy: 0.42, sz: 0.08 },
+        { name: 'femurL', ox: -0.10, oy: 0.46, oz: 0, sx: 0.09, sy: 0.52, sz: 0.09 },
+        { name: 'femurR', ox: 0.10, oy: 0.46, oz: 0, sx: 0.09, sy: 0.52, sz: 0.09 }
+      ]
+      : isDeadite
+      ? [
+        { name: 'torso', ox: 0, oy: 1.02, oz: 0, sx: 0.34, sy: 0.50, sz: 0.20 },
+        { name: 'head', ox: 0, oy: 1.48, oz: 0, sx: 0.22, sy: 0.22, sz: 0.22 },
+        { name: 'armL', ox: -0.26, oy: 1.10, oz: 0, sx: 0.11, sy: 0.44, sz: 0.11 },
+        { name: 'armR', ox: 0.26, oy: 1.10, oz: 0, sx: 0.11, sy: 0.44, sz: 0.11 },
+        { name: 'legL', ox: -0.12, oy: 0.42, oz: 0, sx: 0.13, sy: 0.68, sz: 0.13 },
+        { name: 'legR', ox: 0.12, oy: 0.42, oz: 0, sx: 0.13, sy: 0.68, sz: 0.13 }
+      ]
       : [
         { name: 'torso', ox: 0, oy: 1.05, oz: 0, sx: 0.34, sy: 0.52, sz: 0.22 },
         { name: 'head', ox: 0, oy: 1.52, oz: 0, sx: 0.22, sy: 0.22, sz: 0.22 },
@@ -102,8 +127,8 @@ window.Kaiju3D.Soldiers = (function () {
         { name: 'legL', ox: -0.12, oy: 0.42, oz: 0, sx: 0.14, sy: 0.72, sz: 0.14 },
         { name: 'legR', ox: 0.12, oy: 0.42, oz: 0, sx: 0.14, sy: 0.72, sz: 0.14 }
       ];
-    const spread = isAgg ? 9.5 : 3.4;
-    const lift = isAgg ? 6.5 : 2.2;
+    const spread = isAgg ? 9.5 : (isSkeleton || isDeadite) ? 5.6 : 3.4;
+    const lift = isAgg ? 6.5 : (isSkeleton || isDeadite) ? 3.4 : 2.2;
     return parts.map((p) => ({
       ...p,
       x: s.x + p.ox,
@@ -128,17 +153,55 @@ window.Kaiju3D.Soldiers = (function () {
       this.posts = [];
       this.crabPosts = [];
       this.aggPosts = [];
+      this.undeadSpawnEnabled = false;
+      this.undeadPatrolCooldown = 0;
       this._projScratch = { x: 0, y: 0, visible: false };
       this._city = null;
     }
 
-    clear() {
+    hasActiveUndead() {
       for (let i = 0; i < this.units.length; i++) {
+        const u = this.units[i];
+        if (u.active && isUndeadKind(u.kind)) return true;
+      }
+      return false;
+    }
+
+    setUndeadMode(spawnEnabled, keepExisting = true) {
+      this.undeadSpawnEnabled = Boolean(spawnEnabled);
+      this.undeadPatrolCooldown = 0;
+      if (keepExisting) {
+        for (let i = 0; i < this.units.length; i++) {
+          const u = this.units[i];
+          if (!u.active) continue;
+          if (!isUndeadKind(u.kind)) {
+            u.active = false;
+            u.ragdoll = null;
+            u.state = 'idle';
+          }
+        }
+        for (let i = 0; i < this.shots.length; i++) {
+          if (this.shots[i].kind !== 'arrow') this.shots[i].active = false;
+        }
+        for (let i = 0; i < this.posts.length; i++) this.posts[i].live = false;
+        for (let i = 0; i < this.crabPosts.length; i++) this.crabPosts[i].live = false;
+        for (let i = 0; i < this.aggPosts.length; i++) this.aggPosts[i].live = false;
+      } else {
+        this.clear();
+      }
+    }
+
+    clear(preserveUndead = false) {
+      for (let i = 0; i < this.units.length; i++) {
+        if (preserveUndead && this.units[i].active && isUndeadKind(this.units[i].kind)) continue;
         this.units[i].active = false;
         this.units[i].ragdoll = null;
         this.units[i].state = 'idle';
       }
-      for (let i = 0; i < this.shots.length; i++) this.shots[i].active = false;
+      for (let i = 0; i < this.shots.length; i++) {
+        if (preserveUndead && this.shots[i].active && this.shots[i].kind === 'arrow') continue;
+        this.shots[i].active = false;
+      }
       if (this._holder) {
         this._holder.heldEnemy = null;
         this._holder.grabHandLocal = null;
@@ -148,16 +211,29 @@ window.Kaiju3D.Soldiers = (function () {
       this.posts = [];
       this.crabPosts = [];
       this.aggPosts = [];
-      this._city = null;
+      if (!preserveUndead) {
+        this.undeadSpawnEnabled = false;
+        this._city = null;
+      }
     }
 
     _alloc(kind = 'soldier') {
-      const limit = kind === 'aggregate' ? MAX_AGGREGATES : kind === 'crab' ? MAX_CRABS : MAX_SOLDIERS;
-      if (this._countActive(kind) >= limit) return null;
+      const limit = kind === 'aggregate' ? MAX_AGGREGATES : kind === 'crab' ? MAX_CRABS : isUndeadKind(kind) ? MAX_UNDEAD : MAX_SOLDIERS;
+      const activeCount = isUndeadKind(kind) ? this._countUndeadActive() : this._countActive(kind);
+      if (activeCount >= limit) return null;
       for (let i = 0; i < this.units.length; i++) {
         if (!this.units[i].active) return this.units[i];
       }
       return null;
+    }
+
+    _countUndeadActive() {
+      let n = 0;
+      for (let i = 0; i < this.units.length; i++) {
+        const u = this.units[i];
+        if (u.active && u.state !== 'ragdoll' && isUndeadKind(u.kind)) n++;
+      }
+      return n;
     }
 
     _countActive(kind = null) {
@@ -188,7 +264,66 @@ window.Kaiju3D.Soldiers = (function () {
       slot.vx = vx;
       slot.vy = vy;
       slot.vz = vz;
-      slot.life = kind === 'microOxygenBoss' ? 1.55 : kind === 'microOxygen' ? 1.15 : 0.85;
+      slot.life = kind === 'microOxygenBoss' ? 1.55 : kind === 'microOxygen' ? 1.15 : kind === 'arrow' ? 1.45 : 0.85;
+    }
+
+    _spawnUndeadPatrol(city, focusX, focusZ, count = 8, minDist = 20, maxDist = 52) {
+      if (!city) return 0;
+      const landDepth = city.depth - (city.bayDepth || 0) - 16;
+      let anchor = null;
+      for (let t = 0; t < 16; t++) {
+        const ang = Math.random() * Math.PI * 2;
+        const r = minDist + Math.random() * (maxDist - minDist);
+        const cx = MathUtil.clamp(focusX + Math.cos(ang) * r, 10, city.width - 10);
+        const cz = MathUtil.clamp(focusZ + Math.sin(ang) * r, 10, landDepth);
+        const clear = city.resolveCircleCollision(cx, cz, 1.4);
+        if (!city.findBuildingAtCircle(clear.x, clear.z, 2.0)) {
+          anchor = clear;
+          break;
+        }
+      }
+      if (!anchor) anchor = { x: MathUtil.clamp(focusX + 24, 12, city.width - 12), z: MathUtil.clamp(focusZ + 18, 12, landDepth) };
+      const kinds = ['deadite', 'deadite', 'skeleton', 'skeleton', 'deadite', 'archer', 'skeleton', 'deadite', 'archer'];
+      let spawned = 0;
+      for (let i = 0; i < count; i++) {
+        const kind = kinds[i % kinds.length];
+        const u = this._alloc(kind);
+        if (!u) break;
+        const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
+        const rad = 1.4 + Math.random() * 4.8;
+        const pos = city.resolveCircleCollision(anchor.x + Math.cos(ang) * rad, anchor.z + Math.sin(ang) * rad, 0.55);
+        u.active = true;
+        u.kind = kind;
+        u.scale = 0.96 + Math.random() * 0.08;
+        u.state = 'idle';
+        u.x = pos.x;
+        u.y = typeof city.getStreetGroundY === 'function' ? city.getStreetGroundY(pos.x, pos.z) : 0;
+        u.z = pos.z;
+        u.homeX = anchor.x;
+        u.homeZ = anchor.z;
+        u.vx = 0;
+        u.vy = 0;
+        u.vz = 0;
+        u.yaw = Math.atan2(focusX - pos.x, focusZ - pos.z);
+        u.maxHp = kind === 'deadite' ? 24 : 16;
+        u.hp = u.maxHp;
+        u.radius = 0.40;
+        u.height = 1.78;
+        u.speed = kind === 'deadite' ? 4.35 : kind === 'skeleton' ? 5.05 : 3.9;
+        u.fireCooldown = 0.6 + Math.random() * 1.1;
+        u.lungeTimer = 0;
+        u.walkPhase = Math.random() * Math.PI * 2;
+        u.hitFlash = 0;
+        u.despawnTimer = 0;
+        u.ragdoll = null;
+        u.postId = -1;
+        u.aggro = true;
+        u.alerted = true;
+        u.alertTimer = 18;
+        this._pickPatrolTarget(u, city);
+        spawned++;
+      }
+      return spawned;
     }
 
     _ensurePosts(city) {
@@ -382,8 +517,10 @@ window.Kaiju3D.Soldiers = (function () {
       u.despawnTimer = DESPAWN_AFTER;
       const isAgg = u.kind === 'aggregate';
       const isCrab = u.kind === 'crab';
-      if (isAgg && world && world.city) {
-        world.city.score += 150;
+      const isUndead = isUndeadKind(u.kind);
+      const isSkeleton = u.kind === 'skeleton' || u.kind === 'archer';
+      if ((isAgg || isUndead) && world && world.city) {
+        world.city.score += isAgg ? 150 : 12;
       }
       if (world && world.vfx) {
         if (isAgg) {
@@ -395,12 +532,17 @@ window.Kaiju3D.Soldiers = (function () {
           x: u.x, y: isAgg ? u.y + 3.0 : isCrab ? u.y + 0.48 : 1.1, z: u.z,
           vx: 0, vy: isAgg ? 3.8 : 1.5, vz: 0,
           size: isAgg ? 1.4 : isCrab ? 0.22 : 0.18, endSize: isAgg ? 3.6 : isCrab ? 0.56 : 0.42,
-          r: (isCrab || isAgg) ? 0.92 : 0.72, g: (isCrab || isAgg) ? 0.16 : 0.12, b: (isCrab || isAgg) ? 0.52 : 0.1, a: 0.84,
+          r: (isCrab || isAgg) ? 0.92 : isSkeleton ? 0.90 : 0.72,
+          g: (isCrab || isAgg) ? 0.16 : isSkeleton ? 0.88 : 0.12,
+          b: (isCrab || isAgg) ? 0.52 : isSkeleton ? 0.78 : 0.1,
+          a: 0.84,
           life: isAgg ? 0.45 : 0.30
         });
       }
       if ((isCrab || isAgg) && world && world.sfx && typeof world.sfx.playCrabChitter === 'function') {
         world.sfx.playCrabChitter(true);
+      } else if (isUndead && world && world.sfx && typeof world.sfx.playUndeadDeath === 'function') {
+        world.sfx.playUndeadDeath(isSkeleton);
       }
     }
 
@@ -674,6 +816,21 @@ window.Kaiju3D.Soldiers = (function () {
         else if (post.live && dist >= AGGREGATE_RENDER_RANGE + 48) this._despawnPost(post);
       }
 
+      if (this.undeadSpawnEnabled) {
+        this.undeadPatrolCooldown = Math.max(0, (this.undeadPatrolCooldown || 0) - dt);
+        const curUndead = this._countUndeadActive();
+        if (curUndead < 14) {
+          // Initial multi-pack horde flood within Ash's render range
+          this._spawnUndeadPatrol(city, player.x, player.z, 8, 22, 46);
+          this._spawnUndeadPatrol(city, player.x, player.z, 8, 26, 52);
+          this._spawnUndeadPatrol(city, player.x, player.z, 7, 28, 56);
+          this.undeadPatrolCooldown = 3.2;
+        } else if (curUndead < 36 && this.undeadPatrolCooldown <= 0) {
+          this._spawnUndeadPatrol(city, player.x, player.z, 8, 24, 54);
+          this.undeadPatrolCooldown = 3.4;
+        }
+      }
+
       if (this.held) {
         if (!this.held.active || this.held.state !== 'held') {
           this.held = null;
@@ -762,14 +919,37 @@ window.Kaiju3D.Soldiers = (function () {
         const dx = player.x - u.x;
         const dz = player.z - u.z;
         const dist = Math.hypot(dx, dz) || 1;
-        const aggroDist = u.kind === 'aggregate' ? AGGREGATE_AGGRO_RANGE : AGGRO_RANGE;
+        if (this.undeadSpawnEnabled && isUndeadKind(u.kind) && dist > DESPAWN_RANGE + 6) {
+          u.active = false;
+          u.ragdoll = null;
+          continue;
+        }
+        const aggroDist = u.kind === 'aggregate' ? AGGREGATE_AGGRO_RANGE : isUndeadKind(u.kind) ? 58 : AGGRO_RANGE;
         if (u.alertTimer > 0) u.alertTimer = Math.max(0, u.alertTimer - dt);
         else u.alerted = false;
-        u.aggro = u.alerted || dist <= aggroDist;
+        u.aggro = isUndeadKind(u.kind) ? (dist <= aggroDist) : (u.alerted || dist <= aggroDist);
 
         if (u.aggro) {
           u.yaw = Math.atan2(dx, dz);
-          if (u.kind === 'aggregate') {
+          if (u.kind === 'deadite' || u.kind === 'skeleton' || u.kind === 'archer') {
+            const stopDist = u.kind === 'archer' ? 14.5 : 1.75;
+            if (dist > stopDist) {
+              const weave = Math.sin(u.walkPhase * 0.45 + i * 0.7) * 0.28;
+              const inv = 1 / dist;
+              const dirX = dx * inv;
+              const dirZ = dz * inv;
+              const spd = u.speed || 4.4;
+              u.vx = (dirX - dirZ * weave) * spd;
+              u.vz = (dirZ + dirX * weave) * spd;
+              u.x += u.vx * dt;
+              u.z += u.vz * dt;
+              u.walkPhase += dt * (u.kind === 'skeleton' ? 12.5 : 9.5);
+            } else {
+              u.vx = MathUtil.lerp(u.vx, 0, Math.min(1, dt * 10));
+              u.vz = MathUtil.lerp(u.vz, 0, Math.min(1, dt * 10));
+              u.walkPhase += dt * 4.5;
+            }
+          } else if (u.kind === 'aggregate') {
             if (dist > 3.6) {
               const sway = Math.sin(u.walkPhase * 0.4) * 0.24;
               const inv = 1 / dist;
@@ -850,10 +1030,31 @@ window.Kaiju3D.Soldiers = (function () {
         }
         if (typeof city.getStreetGroundY === 'function') u.y = city.getStreetGroundY(u.x, u.z);
 
-        const fireRange = u.alerted ? ALERT_FIRE_RANGE : aggroDist;
+        const fireRange = isUndeadKind(u.kind) ? 34 : (u.alerted ? ALERT_FIRE_RANGE : aggroDist);
         if (u.aggro && dist <= fireRange) {
           u.fireCooldown -= dt;
-          if (u.kind === 'aggregate') {
+          if (u.kind === 'archer') {
+            if (u.fireCooldown <= 0 && player.hp > 0 && dist <= 32) {
+              u.lungeTimer = 0.24;
+              u.fireCooldown = 1.65 + Math.random() * 0.9;
+              const sinY = Math.sin(u.yaw);
+              const cosY = Math.cos(u.yaw);
+              const muzzleX = u.x + sinY * 0.65;
+              const muzzleY = u.y + 1.28;
+              const muzzleZ = u.z + cosY * 0.65;
+              const aimY = player.y + 1.15;
+              const spd = 29;
+              const inv = 1 / dist;
+              this._spawnShot(muzzleX, muzzleY, muzzleZ, dx * inv * spd, (aimY - muzzleY) * inv * spd + 0.4, dz * inv * spd, 'arrow');
+              if (world.sfx && typeof world.sfx.playArrowTwang === 'function') world.sfx.playArrowTwang();
+            }
+          } else if (u.kind === 'deadite' || u.kind === 'skeleton') {
+            if (u.fireCooldown <= 0 && player.hp > 0 && dist <= 2.35 && Math.abs((player.y + 0.8) - (u.y + 0.8)) < 2.2) {
+              u.lungeTimer = 0.26;
+              u.fireCooldown = 1.05 + Math.random() * 0.45;
+              if (typeof player.applyDamage === 'function') player.applyDamage(u.kind === 'deadite' ? 4 : 3, world);
+            }
+          } else if (u.kind === 'aggregate') {
             if (u.fireCooldown <= 0 && player.hp > 0) {
               const playerHeightDiff = Math.abs((player.y + 0.9) - (u.y + 2.6));
               if (dist <= 4.3 && playerHeightDiff < 4.5) {
@@ -938,7 +1139,7 @@ window.Kaiju3D.Soldiers = (function () {
         const pdx = s.x - player.x;
         const pdz = s.z - player.z;
         const pdy = s.y - (player.y + 1.05);
-        const hitRad = s.kind === 'microOxygenBoss' ? 0.62 : 0.42;
+        const hitRad = s.kind === 'microOxygenBoss' ? 0.62 : s.kind === 'arrow' ? 0.48 : 0.42;
         if (pdx * pdx + pdz * pdz < hitRad * hitRad && Math.abs(pdy) < (s.kind === 'microOxygenBoss' ? 1.35 : 1.05)) {
           s.active = false;
           if (typeof player.applyDamage === 'function') player.applyDamage(s.kind === 'microOxygenBoss' ? 10 : 4, world);
@@ -958,7 +1159,8 @@ window.Kaiju3D.Soldiers = (function () {
 
       for (let i = 0; i < this.units.length; i++) {
         const u = this.units[i];
-        if (!u.active || u.kind !== 'aggregate') continue;
+        const isUndead = isUndeadKind(u.kind);
+        if (!u.active || (u.kind !== 'aggregate' && !isUndead)) continue;
         if (u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - dt);
         if (u.lungeTimer > 0) u.lungeTimer = Math.max(0, u.lungeTimer - dt);
 
@@ -991,6 +1193,37 @@ window.Kaiju3D.Soldiers = (function () {
         const dx = kaiju.x - u.x;
         const dz = kaiju.z - u.z;
         const dist = Math.hypot(dx, dz) || 1;
+        if (isUndead) {
+          if (dist < (kaiju.radius || 7) + 2.2) {
+            const inv = 1 / dist;
+            this.kill(u, world, -dx * inv * 16, -dz * inv * 16);
+            continue;
+          }
+          u.yaw = Math.atan2(dx, dz);
+          const stopD = u.kind === 'archer' ? 28 : 6;
+          if (dist <= 165 && dist > stopD) {
+            const inv = 1 / dist;
+            const spd = u.speed || 4.4;
+            u.vx = dx * inv * spd;
+            u.vz = dz * inv * spd;
+            u.x += u.vx * dt;
+            u.z += u.vz * dt;
+            u.walkPhase += dt * (u.kind === 'skeleton' ? 11.5 : 8.5);
+          } else if (u.kind === 'archer' && dist <= 46) {
+            u.fireCooldown -= dt;
+            if (u.fireCooldown <= 0) {
+              u.fireCooldown = 1.9 + Math.random() * 0.9;
+              const spd = 29;
+              const inv = 1 / dist;
+              this._spawnShot(u.x, u.y + 1.28, u.z, dx * inv * spd, (kaiju.y + 8 - u.y) * inv * spd, dz * inv * spd, 'arrow');
+            }
+          }
+          const clear = city.resolveCircleCollision(u.x, u.z, u.radius);
+          u.x = clear.x;
+          u.z = clear.z;
+          if (typeof city.getStreetGroundY === 'function') u.y = city.getStreetGroundY(u.x, u.z);
+          continue;
+        }
         if (dist <= 165) {
           u.yaw = Math.atan2(dx, dz);
           if (dist > 38) {
@@ -1307,6 +1540,76 @@ window.Kaiju3D.Soldiers = (function () {
       }
     }
 
+    _renderDeadite3D(renderer, u, time) {
+      const f = u.hitFlash > 0 ? 0.45 : 0;
+      const yaw = u.yaw;
+      const sinY = Math.sin(yaw);
+      const cosY = Math.cos(yaw);
+      const y = u.y;
+      const stride = Math.sin(u.walkPhase) * 0.24;
+      const lunge = u.lungeTimer > 0 ? Math.sin((u.lungeTimer / 0.26) * Math.PI) : 0;
+      const skinR = Math.min(1, 0.42 + f), skinG = Math.min(1, 0.49 + f * 0.3), skinB = Math.min(1, 0.36 + f * 0.2);
+      const ragR = Math.min(1, 0.22 + f * 0.3), ragG = 0.24, ragB = 0.20;
+      const swayRoll = Math.sin(u.walkPhase * 0.5) * 0.14;
+      // Slumped zombie torso & torn grime vest
+      renderer.pushBox(u.x, y + 1.00, u.z, 0.34, 0.48, 0.20, ragR, ragG, ragB, 1, 0, yaw, 0.22, swayRoll);
+      renderer.pushBox(u.x + sinY * 0.08, y + 1.06, u.z + cosY * 0.08, 0.18, 0.22, 0.08, 0.48, 0.07, 0.07, 1, 0, yaw);
+      // Pale rotting skull-ish head & glowing possessed yellow eyes
+      renderer.pushHiSphere(u.x + sinY * 0.08, y + 1.46, u.z + cosY * 0.08, 0.20, 0.22, 0.20, skinR, skinG, skinB, 1, 0, yaw, 0.15, swayRoll);
+      renderer.pushSphere(u.x + sinY * 0.16 + cosY * 0.05, y + 1.48, u.z + cosY * 0.16 - sinY * 0.05, 0.036, 0.028, 0.036, 1.0, 0.96, 0.55, 1, 2.2);
+      renderer.pushSphere(u.x + sinY * 0.16 - cosY * 0.05, y + 1.48, u.z + cosY * 0.16 + sinY * 0.05, 0.036, 0.028, 0.036, 1.0, 0.96, 0.55, 1, 2.2);
+      // Outstretched clawing zombie arms
+      for (const side of [-1, 1]) {
+        const reach = 0.22 + lunge * 0.30 + Math.sin(u.walkPhase + side) * 0.08;
+        renderer.pushCylinder(
+          u.x + cosY * side * 0.22 + sinY * reach, y + 1.16 + lunge * 0.14, u.z - sinY * side * 0.22 + cosY * reach,
+          yaw, 1.24 - lunge * 0.25, swayRoll, 0.062, 0.46, 0.062, skinR, skinG, skinB, 1, 0
+        );
+      }
+      // Shambling tattered trousers legs
+      renderer.pushCylinder(u.x + cosY * 0.10 + sinY * stride, y + 0.44, u.z - sinY * 0.10 + cosY * stride, yaw, 0, 0, 0.075, 0.52, 0.075, 0.18, 0.15, 0.14, 1, 0);
+      renderer.pushCylinder(u.x - cosY * 0.10 - sinY * stride, y + 0.44, u.z + sinY * 0.10 - cosY * stride, yaw, 0, 0, 0.075, 0.52, 0.075, 0.18, 0.15, 0.14, 1, 0);
+    }
+
+    _renderSkeleton3D(renderer, u, time, isArcher) {
+      const f = u.hitFlash > 0 ? 0.35 : 0;
+      const yaw = u.yaw;
+      const sinY = Math.sin(yaw);
+      const cosY = Math.cos(yaw);
+      const y = u.y;
+      const stride = Math.sin(u.walkPhase) * 0.26;
+      const lunge = u.lungeTimer > 0 ? Math.sin((u.lungeTimer / 0.26) * Math.PI) : 0;
+      const boneR = Math.min(1, 0.86 + f), boneG = Math.min(1, 0.82 + f * 0.3), boneB = Math.min(1, 0.72 + f * 0.3);
+      // Spine & stacked ribcage
+      renderer.pushCylinder(u.x, y + 1.04, u.z, yaw, 0, 0, 0.042, 0.54, 0.042, boneR, boneG, boneB, 1, 0);
+      for (let rb = 0; rb < 3; rb++) {
+        renderer.pushBox(u.x, y + 0.94 + rb * 0.12, u.z, 0.28 - rb * 0.02, 0.045, 0.16, boneR, boneG, boneB, 1, 0, yaw);
+      }
+      renderer.pushBox(u.x, y + 0.74, u.z, 0.24, 0.08, 0.15, boneR, boneG, boneB, 1, 0, yaw);
+      // Skull with hollowed eye sockets & jawbone
+      renderer.pushHiSphere(u.x + sinY * 0.02, y + 1.48, u.z + cosY * 0.02, 0.19, 0.21, 0.20, boneR, boneG, boneB, 1, 0, yaw);
+      renderer.pushBox(u.x + sinY * 0.08, y + 1.37, u.z + cosY * 0.08, 0.12, 0.06, 0.12, boneR, boneG, boneB, 1, 0, yaw);
+      renderer.pushSphere(u.x + sinY * 0.12 + cosY * 0.045, y + 1.49, u.z + cosY * 0.12 - sinY * 0.045, 0.036, 0.032, 0.036, 0.08, 0.06, 0.05, 1, 0);
+      renderer.pushSphere(u.x + sinY * 0.12 - cosY * 0.045, y + 1.49, u.z + cosY * 0.12 + sinY * 0.045, 0.036, 0.032, 0.036, 0.08, 0.06, 0.05, 1, 0);
+      // Slender bone arms & femurs
+      renderer.pushCylinder(u.x + cosY * 0.09 + sinY * stride, y + 0.40, u.z - sinY * 0.09 + cosY * stride, yaw, 0, 0, 0.038, 0.56, 0.038, boneR, boneG, boneB, 1, 0);
+      renderer.pushCylinder(u.x - cosY * 0.09 - sinY * stride, y + 0.40, u.z + sinY * 0.09 - cosY * stride, yaw, 0, 0, 0.038, 0.56, 0.038, boneR, boneG, boneB, 1, 0);
+      renderer.pushCylinder(u.x + cosY * 0.21 + sinY * 0.14, y + 1.12, u.z - sinY * 0.21 + cosY * 0.14, yaw, 1.10, 0, 0.036, 0.42, 0.036, boneR, boneG, boneB, 1, 0);
+      renderer.pushCylinder(u.x - cosY * 0.21 + sinY * 0.20, y + 1.14 + lunge * 0.16, u.z + sinY * 0.21 + cosY * 0.20, yaw, 1.18 - lunge * 0.35, 0, 0.036, 0.44, 0.036, boneR, boneG, boneB, 1, 0);
+      if (isArcher) {
+        // Curved wooden bow in left hand + drawn arrow!
+        const bx = u.x + cosY * 0.08 + sinY * 0.38;
+        const bz = u.z - sinY * 0.08 + cosY * 0.38;
+        renderer.pushBox(bx, y + 1.38, bz, 0.045, 0.46, 0.075, 0.44, 0.25, 0.11, 1, 0, yaw, 0.28, 0);
+        renderer.pushBox(bx, y + 1.00, bz, 0.045, 0.46, 0.075, 0.44, 0.25, 0.11, 1, 0, yaw, -0.28, 0);
+        renderer.pushCylinder(u.x + sinY * 0.50, y + 1.22, u.z + cosY * 0.50, yaw, Math.PI * 0.5, 0, 0.016, 0.58, 0.016, 0.62, 0.46, 0.22, 1, 0);
+      } else {
+        // Rusty medieval broadsword/shield skeleton warrior
+        renderer.pushBox(u.x - cosY * 0.18 + sinY * (0.44 + lunge * 0.22), y + 1.16 + lunge * 0.18, u.z + sinY * 0.18 + cosY * (0.44 + lunge * 0.22), 0.035, 0.52, 0.09, 0.55, 0.58, 0.62, 1, 0, yaw, 0.85 - lunge * 0.6, 0);
+        renderer.pushCylinder(u.x + cosY * 0.26 + sinY * 0.22, y + 1.12, u.z - sinY * 0.26 + cosY * 0.22, yaw + 0.5, Math.PI * 0.5, 0, 0.24, 0.05, 0.24, 0.36, 0.28, 0.20, 1, 0);
+      }
+    }
+
     _renderSoldier3D(renderer, u) {
       const flash = u.hitFlash > 0 ? 0.55 : 0;
       const stride = Math.sin(u.walkPhase) * 0.16;
@@ -1384,12 +1687,17 @@ window.Kaiju3D.Soldiers = (function () {
         if (u.state === 'ragdoll' && u.ragdoll) {
           const fade = MathUtil.clamp(u.despawnTimer / 1.2, 0.15, 1);
           const isCrab = u.kind === 'crab' || u.kind === 'aggregate';
+          const isSkel = u.kind === 'skeleton' || u.kind === 'archer';
+          const isDead = u.kind === 'deadite';
+          const rr = isCrab ? 0.36 : isSkel ? 0.86 : isDead ? 0.38 : 0.28;
+          const rg = isCrab ? 0.045 : isSkel ? 0.82 : isDead ? 0.42 : 0.34;
+          const rb = isCrab ? 0.08 : isSkel ? 0.72 : isDead ? 0.32 : 0.22;
           for (let p = 0; p < u.ragdoll.length; p++) {
             const part = u.ragdoll[p];
             renderer.pushBox(
               part.x, part.y, part.z,
               part.sx, part.sy, part.sz,
-              isCrab ? 0.36 : 0.28, isCrab ? 0.045 : 0.34, isCrab ? 0.08 : 0.22, fade, 0,
+              rr, rg, rb, fade, 0,
               part.yaw, part.pitch, part.roll
             );
           }
@@ -1398,13 +1706,22 @@ window.Kaiju3D.Soldiers = (function () {
 
         if (u.kind === 'aggregate') this._renderDestoroyahAggregate3D(renderer, u, time);
         else if (u.kind === 'crab') this._renderDestoroyahCrab3D(renderer, u, time);
+        else if (u.kind === 'deadite') this._renderDeadite3D(renderer, u, time);
+        else if (u.kind === 'skeleton' || u.kind === 'archer') this._renderSkeleton3D(renderer, u, time, u.kind === 'archer');
         else this._renderSoldier3D(renderer, u);
       }
 
       for (let i = 0; i < this.shots.length; i++) {
         const s = this.shots[i];
         if (!s.active) continue;
-        if (s.kind === 'microOxygenBoss') {
+        if (s.kind === 'arrow') {
+          const aYaw = Math.atan2(s.vx, s.vz);
+          const aPitch = Math.atan2(Math.hypot(s.vx, s.vz), s.vy);
+          renderer.pushCylinder(s.x, s.y, s.z, aYaw, aPitch, 0, 0.022, 0.72, 0.022, 0.56, 0.36, 0.16, 1, 0);
+          const sp = Math.hypot(s.vx, s.vy, s.vz) || 1;
+          const tx = s.x + (s.vx / sp) * 0.36, ty = s.y + (s.vy / sp) * 0.36, tz = s.z + (s.vz / sp) * 0.36;
+          renderer.pushBox(tx, ty, tz, 0.055, 0.055, 0.11, 0.78, 0.80, 0.84, 1, 0, aYaw, aPitch - Math.PI * 0.5, 0);
+        } else if (s.kind === 'microOxygenBoss') {
           renderer.pushGlowSphere(s.x, s.y, s.z, 0.38, 0.38, 0.38, 0.86, 0.10, 0.96, 0.60, 2.4);
           renderer.pushGlowSphere(s.x, s.y, s.z, 0.20, 0.20, 0.20, 1.0, 0.48, 0.84, 0.98, 3.0);
         } else if (s.kind === 'microOxygen') {
@@ -1420,25 +1737,39 @@ window.Kaiju3D.Soldiers = (function () {
       const cullSq = cullRadius * cullRadius;
       for (let i = 0; i < this.units.length; i++) {
         const u = this.units[i];
-        if (!u.active || u.kind !== 'aggregate') continue;
+        const isUndead = isUndeadKind(u.kind);
+        if (!u.active || (u.kind !== 'aggregate' && !isUndead)) continue;
         const dx = u.x - camX;
         const dz = u.z - camZ;
         if (dx * dx + dz * dz > cullSq) continue;
 
         if (u.state === 'ragdoll' && u.ragdoll) {
           const fade = MathUtil.clamp(u.despawnTimer / 1.2, 0.15, 1);
+          const isSkel = u.kind === 'skeleton' || u.kind === 'archer';
+          const rr = isUndead ? (isSkel ? 0.86 : 0.38) : 0.38;
+          const rg = isUndead ? (isSkel ? 0.82 : 0.42) : 0.05;
+          const rb = isUndead ? (isSkel ? 0.72 : 0.32) : 0.09;
           for (let p = 0; p < u.ragdoll.length; p++) {
             const part = u.ragdoll[p];
             renderer.pushBox(
               part.x, part.y, part.z,
               part.sx, part.sy, part.sz,
-              0.38, 0.05, 0.09, fade, 0.12,
+              rr, rg, rb, fade, isUndead ? 0 : 0.12,
               part.yaw, part.pitch, part.roll
             );
           }
           continue;
         }
-        this._renderDestoroyahAggregate3D(renderer, u, time);
+        if (u.kind === 'deadite') this._renderDeadite3D(renderer, u, time);
+        else if (u.kind === 'skeleton' || u.kind === 'archer') this._renderSkeleton3D(renderer, u, time, u.kind === 'archer');
+        else this._renderDestoroyahAggregate3D(renderer, u, time);
+      }
+      for (let i = 0; i < this.shots.length; i++) {
+        const s = this.shots[i];
+        if (!s.active || s.kind !== 'arrow') continue;
+        const aYaw = Math.atan2(s.vx, s.vz);
+        const aPitch = Math.atan2(Math.hypot(s.vx, s.vz), s.vy);
+        renderer.pushCylinder(s.x, s.y, s.z, aYaw, aPitch, 0, 0.022, 0.72, 0.022, 0.56, 0.36, 0.16, 1, 0);
       }
     }
 
