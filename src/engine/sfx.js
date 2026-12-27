@@ -2768,6 +2768,7 @@ window.Kaiju3D.SFX = (function () {
       if (key === 'ashHail') return 'assets/audio/ash-hail.mp3?v=ash1';
       if (key === 'ashSmart') return 'assets/audio/ash-smart.mp3?v=ash1';
       if (key === 'ashKlaatu') return 'assets/audio/ash-klaatu.mp3?v=ash1';
+      if (key === 'skeletonCar') return 'assets/audio/skeleton-car.mp3?v=ash1';
       return null;
     }
 
@@ -2801,6 +2802,7 @@ window.Kaiju3D.SFX = (function () {
       this._preloadVoiceClip('ashHail');
       this._preloadVoiceClip('ashSmart');
       this._preloadVoiceClip('ashKlaatu');
+      this._preloadVoiceClip('skeletonCar');
     }
 
     _stopActiveVoiceClip() {
@@ -3579,6 +3581,17 @@ window.Kaiju3D.SFX = (function () {
         duck: 0.34
       });
       return useHail ? 'Hail to the king, baby!' : 'Shop smart! Shop S-Mart!';
+    }
+
+    playSkeletonCarShout() {
+      if (this.muted) return;
+      this._playVoiceClip('skeletonCar', {
+        gain: 1.04,
+        playbackRate: 0.96 + Math.random() * 0.08,
+        grit: false,
+        hallSend: 0.24,
+        duck: 0.20
+      });
     }
 
     playShotgunCock(delay = 0) {
