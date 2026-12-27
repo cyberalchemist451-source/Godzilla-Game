@@ -3059,72 +3059,135 @@ window.Kaiju3D.SFX = (function () {
       } catch (_) {}
     }
 
+    _fadeVoiceKey(key, fadeSec = 0.05) {
+      const prev = this._activeVoiceClip;
+      if (!prev || prev.key !== key || !this.ctx) return;
+      this._activeVoiceClip = null;
+      const now = this.ctx.currentTime;
+      try { prev.gain.gain.setTargetAtTime(0, now, Math.max(0.008, fadeSec * 0.32)); } catch (_) {}
+      try { prev.src.stop(now + Math.max(0.03, fadeSec + 0.04)); } catch (_) {}
+    }
+
+    playHulkQuickRoar(frac = 0.2) {
+      this.stopGammaCharge();
+      if (!this.isReady()) return;
+      const playedRoar = this._playVoiceClip('hulkRoar', {
+        gain: 1.16,
+        playbackRate: 1.22,
+        grit: false,
+        roarEcho: true,
+        hallSend: 0.38,
+        duck: 0.32
+      });
+      this._playHulkCreatureRoar(0.42, playedRoar ? 0.18 : 0.32);
+    }
+
     playHulkGammaMaxRoar() {
       this.stopGammaCharge();
       if (!this.isReady()) return;
       const playedRoar = this._playVoiceClip('hulkRoar', {
-        gain: 1.32,
-        playbackRate: 0.96,
+        gain: 1.28,
+        playbackRate: 0.98,
         grit: false,
         roarEcho: true,
-        hallSend: 0.50,
-        duck: 0.22
+        hallSend: 0.46,
+        duck: 0.26
       });
-      // Human "RAAAAAH!" formant backing layer (eliminates kaiju low-bass rumble)
-      this._playHulkCreatureRoar(1.44, playedRoar ? 0.20 : 0.38);
+      // Human "RAAAAAH!" formant backing layer sized to lead right into the 0.72s clap boom
+      this._playHulkCreatureRoar(0.86, playedRoar ? 0.20 : 0.38);
     }
 
     playGammaSmash(tier = 1, skipRoar = false) {
       this.stopGammaCharge();
       if (!this.isReady()) return;
-      // Big primal human Hulk "RAAAAAA!" roar fires whenever the clap/smash detonates (unless Tier-4 0.5s windup roar already fired)
-      if (!skipRoar) {
-        const playedRoar = this._playVoiceClip('hulkRoar', {
-          gain: tier >= 3 ? 1.24 : 1.12,
-          playbackRate: 1.03 - tier * 0.015,
-          grit: false,
-          roarEcho: true,
-          hallSend: 0.42,
-          duck: 0.30
-        });
-        this._playHulkCreatureRoar(1.22 + tier * 0.08, playedRoar ? 0.16 : 0.30);
-      }
-      if (tier >= 4 && typeof this.playNuclearDetonation === 'function') {
-        this.playNuclearDetonation();
-        return;
-      }
       const ctx = this.ctx;
       const now = ctx.currentTime;
       const out = this.sfxBus || this.masterGain;
-      const scale = tier >= 3 ? 1.35 : tier === 2 ? 1.12 : 0.90;
-      const dur = tier >= 3 ? 0.88 : tier === 2 ? 0.62 : 0.42;
 
+      // Clear any lingering roar tail cleanly at impact so the explosion boom bursts at full headroom
+      if (skipRoar) {
+        this._fadeVoiceKey('hulkRoar', 0.06);
+      } else {
+        const playedRoar = this._playVoiceClip('hulkRoar', {
+          gain: tier >= 3 ? 1.18 : 1.06,
+          playbackRate: 1.14 - tier * 0.02,
+          grit: false,
+          roarEcho: true,
+          hallSend: 0.38,
+          duck: 0.32
+        });
+        this._playHulkCreatureRoar(0.68, playedRoar ? 0.16 : 0.28);
+      }
+
+      const scale = tier >= 4 ? 1.65 : tier === 3 ? 1.38 : tier === 2 ? 1.18 : 0.98;
+      const dur = tier >= 4 ? 1.95 : tier === 3 ? 1.28 : tier === 2 ? 0.92 : 0.65;
+      this._duckMusic(tier >= 4 ? 0.16 : 0.26, dur * 0.85, 0.75);
+
+      // 1. Supersonic palm-clap transient snap + punch kick (cuts cleanly through on every speaker size)
+      const kick = ctx.createOscillator();
+      const kG = ctx.createGain();
+      kick.type = 'triangle';
+      kick.frequency.setValueAtTime(165 + tier * 18, now);
+      kick.frequency.exponentialRampToValueAtTime(38, now + Math.min(0.45, dur * 0.45));
+      kG.gain.setValueAtTime(0.001, now);
+      kG.gain.linearRampToValueAtTime(Math.min(0.68, 0.42 * scale), now + 0.005);
+      kG.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.65, dur * 0.62));
+      kick.connect(kG); kG.connect(out);
+      if (this.sfxHallSend) kG.connect(this.sfxHallSend);
+      kick.start(now); kick.stop(now + Math.min(0.68, dur * 0.65));
+
+      // 2. Deep seismic sub boom (stays clear above 34Hz highpass during the primary body)
       const sub = ctx.createOscillator();
       const sG = ctx.createGain();
       sub.type = 'sine';
-      sub.frequency.setValueAtTime(118 + tier * 22, now);
-      sub.frequency.exponentialRampToValueAtTime(22, now + dur * 0.82);
+      sub.frequency.setValueAtTime(124 + tier * 16, now);
+      sub.frequency.exponentialRampToValueAtTime(28, now + dur * 0.85);
       sG.gain.setValueAtTime(0.001, now);
-      sG.gain.linearRampToValueAtTime(0.28 * scale, now + 0.008);
+      sG.gain.linearRampToValueAtTime(Math.min(0.64, 0.36 * scale), now + 0.012);
       sG.gain.exponentialRampToValueAtTime(0.001, now + dur);
       sub.connect(sG); sG.connect(out);
       if (this.sfxHallSend) sG.connect(this.sfxHallSend);
-      sub.start(now); sub.stop(now + dur + 0.02);
+      sub.start(now); sub.stop(now + dur + 0.04);
 
       if (this.noiseBuffer) {
-        const cr = ctx.createBufferSource();
-        cr.buffer = this.noiseBuffer;
-        const lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.setValueAtTime(620 + tier * 240, now);
-        lp.frequency.exponentialRampToValueAtTime(140, now + dur);
-        const cG = ctx.createGain();
-        cG.gain.setValueAtTime(0.001, now);
-        cG.gain.linearRampToValueAtTime(0.20 * scale, now + 0.006);
-        cG.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.9);
-        cr.connect(lp); lp.connect(cG); cG.connect(out);
-        if (this.sfxHallSend) cG.connect(this.sfxHallSend);
-        cr.start(now, Math.random() * 0.6, dur);
+        // 3. Sharp supersonic clap crack right at fist collision (400-3400 Hz)
+        const snap = ctx.createBufferSource();
+        snap.buffer = this.noiseBuffer;
+        const bpSnap = ctx.createBiquadFilter();
+        bpSnap.type = 'bandpass';
+        bpSnap.frequency.setValueAtTime(1850, now);
+        bpSnap.frequency.exponentialRampToValueAtTime(420, now + 0.22);
+        bpSnap.Q.value = 0.85;
+        const snG = ctx.createGain();
+        snG.gain.setValueAtTime(0.001, now);
+        snG.gain.linearRampToValueAtTime(Math.min(0.62, 0.40 * scale), now + 0.003);
+        snG.gain.exponentialRampToValueAtTime(0.001, now + 0.24 + tier * 0.04);
+        snap.connect(bpSnap); bpSnap.connect(snG); snG.connect(out);
+        if (this.sfxHallSend) snG.connect(this.sfxHallSend);
+        snap.start(now, Math.random() * 0.4, 0.35 + tier * 0.04);
+
+        // 4. Rolling thunderous fireball explosion & crumbling pavement debris roar
+        const boom = ctx.createBufferSource();
+        boom.buffer = this.noiseBuffer;
+        boom.loop = true;
+        const bLp = ctx.createBiquadFilter();
+        bLp.type = 'lowpass';
+        bLp.frequency.setValueAtTime(1950 + tier * 380, now);
+        bLp.frequency.exponentialRampToValueAtTime(165, now + dur * 0.92);
+        bLp.Q.value = 0.95;
+        const bG = ctx.createGain();
+        bG.gain.setValueAtTime(0.001, now);
+        bG.gain.linearRampToValueAtTime(Math.min(0.65, 0.38 * scale), now + 0.008);
+        bG.gain.setValueAtTime(Math.min(0.55, 0.30 * scale), now + Math.min(0.18, dur * 0.16));
+        bG.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        boom.connect(bLp); bLp.connect(bG); bG.connect(out);
+        if (this.roarEchoIn) bG.connect(this.roarEchoIn);
+        if (this.sfxHallSend) bG.connect(this.sfxHallSend);
+        boom.start(now, Math.random() * 0.5, dur + 0.04);
+      }
+
+      if (tier >= 4 && typeof this.playNuclearDetonation === 'function') {
+        this.playNuclearDetonation();
       }
     }
 

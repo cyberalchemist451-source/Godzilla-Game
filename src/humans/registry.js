@@ -1112,25 +1112,25 @@ window.Kaiju3D.HumanRegistry = (function () {
             this.chestChargeRatio = 0;
             this.chestAimYaw = null;
             if (frac >= 0.94) {
-              // Tier 4 sequence: Hulk roars to the sky first (0.46s), then swings fists together into the physical smash (0.16s) which detonates the shockwave on contact!
-              this.cooldowns.chest = (ability.cooldown ?? 1.25) + 0.62;
-              this.roarTimer = 0.46;
-              this.roarDuration = 0.46;
-              this.pendingGammaBlast = { delay: 0.62, smashDelay: 0.16, smashStarted: false, skipRoar: true, ability, frac };
+              // Tier 4 sequence: Hulk roars ("RAAAAAAAAH!") to the sky first (0.56s), then slams fists together (0.16s) -> unleashes massive explosion boom!
+              this.cooldowns.chest = (ability.cooldown ?? 1.25) + 0.72;
+              this.roarTimer = 0.56;
+              this.roarDuration = 0.56;
+              this.pendingGammaBlast = { delay: 0.72, smashDelay: 0.16, smashStarted: false, skipRoar: true, ability, frac };
               if (world && world.sfx) {
                 if (typeof world.sfx.playHulkGammaMaxRoar === 'function') world.sfx.playHulkGammaMaxRoar();
                 else if (typeof world.sfx.stopGammaCharge === 'function') world.sfx.stopGammaCharge();
               }
             } else {
-              // Lower tiers: snappy physical clap smash whose impact at 0.14s triggers the shockwave (never before arms collide!)
-              this.cooldowns.chest = (ability.cooldown ?? 1.2) + 0.14;
-              this.clawKind = 'clap';
-              this.clawTimer = 0.38;
-              this.clawDuration = 0.38;
-              this.gammaSmashTimer = 0.40;
-              this.gammaSmashDuration = 0.40;
-              if (world && world.sfx && typeof world.sfx.stopGammaCharge === 'function') world.sfx.stopGammaCharge();
-              this.pendingGammaBlast = { delay: 0.14, smashDelay: 0.14, smashStarted: true, skipRoar: false, ability, frac };
+              // Lower tiers: punchy "RAAA!" roar first (~0.20s), then physical palm clap -> crisp explosion boom at 0.34s!
+              this.cooldowns.chest = (ability.cooldown ?? 1.2) + 0.34;
+              this.roarTimer = 0.20;
+              this.roarDuration = 0.20;
+              if (world && world.sfx) {
+                if (typeof world.sfx.playHulkQuickRoar === 'function') world.sfx.playHulkQuickRoar(frac);
+                else if (typeof world.sfx.stopGammaCharge === 'function') world.sfx.stopGammaCharge();
+              }
+              this.pendingGammaBlast = { delay: 0.34, smashDelay: 0.16, smashStarted: false, skipRoar: true, ability, frac };
             }
           } else {
             this.activeChest.elapsed += dt;
