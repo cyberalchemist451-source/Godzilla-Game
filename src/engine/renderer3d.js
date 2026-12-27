@@ -38,8 +38,8 @@ window.Kaiju3D.Renderer = (function () {
     vec3 skinPos = aPos * modelScale;
 
     // Subtle organic lumpy silhouette displacement on large hide volumes (aEmissive < -0.5)
-    // Kept calm on small facial features (<14 units) so close-set eyes/brows stay symmetric
-    if (aEmissive < -0.5) {
+    // Kept calm on small facial features (<14 units) and smooth Hulk muscle skin (aEmissive <= -3.8)
+    if (aEmissive < -0.5 && aEmissive > -3.8) {
       float lumpAmp = clamp((modelScale.x - 14.0) * 0.05, 0.0, 1.35);
       float lump = sin(skinPos.x * 0.24 + 0.9 * cos(skinPos.z * 0.22)) * sin(skinPos.y * 0.26 + 0.8 * sin(skinPos.x * 0.20));
       worldPos.xyz += wNorm * (lump * lumpAmp);
@@ -98,7 +98,29 @@ window.Kaiju3D.Renderer = (function () {
     // Apply fixed part-locked bumpy scale normal perturbation & crease darkening on hide (vEmissive < -0.5)
     float burnEmissive = 0.0;
     vec3 rimCol = vec3(0.24, 0.30, 0.40);
-    if (vEmissive < -0.5) {
+    if (vEmissive <= -3.8) {
+      // Hulk 2D surface-shaded muscle vasculature: subtle shaded veins at rest -> glowing green on B charge
+      float gammaLvl = clamp(-vEmissive - 4.0, 0.0, 1.5);
+      vec3 hp = vSkinPos * 14.5;
+      vec3 warp = vec3(
+        sin(hp.y * 1.4 + hp.z * 0.9),
+        sin(hp.z * 1.3 - hp.x * 1.1),
+        cos(hp.x * 1.2 + hp.y * 1.0)
+      ) * 0.65;
+      float v1 = abs(sin((hp.x + warp.x) * 1.55 + 0.85 * sin((hp.y + warp.y) * 1.75)));
+      float v2 = abs(cos((hp.y + warp.y) * 1.65 - 0.80 * sin((hp.z + warp.z) * 1.45)));
+      float dMin = min(v1, v2 * 1.12);
+      float vein = smoothstep(0.11 + 0.06 * min(1.0, gammaLvl), 0.014, dMin);
+      float muscleTone = 0.94 + 0.09 * sin(vSkinPos.y * 10.0 + sin(vSkinPos.x * 12.0));
+      baseRgb *= muscleTone;
+      vec3 calmVein = baseRgb * vec3(0.58, 0.72, 0.56);
+      vec3 gammaGreen = mix(vec3(0.18, 0.96, 0.24), vec3(0.68, 1.0, 0.48), clamp(gammaLvl, 0.0, 1.0));
+      vec3 veinColor = mix(calmVein, gammaGreen, clamp(gammaLvl * 1.15, 0.0, 1.0));
+      baseRgb = mix(baseRgb, veinColor, vein * (0.68 + 0.32 * min(1.0, gammaLvl)));
+      burnEmissive = vein * clamp(gammaLvl, 0.0, 1.35);
+      rimCol = mix(rimCol, vec3(0.28, 0.95, 0.32), clamp(gammaLvl * 0.8, 0.0, 1.0));
+      rimStr = 0.08 + 0.08 * min(1.0, gammaLvl);
+    } else if (vEmissive < -0.5) {
       float eps = 0.28;
       float h0 = keloidScale(vSkinPos);
       float hx = keloidScale(vSkinPos + vec3(eps, 0.0, 0.0)) - h0;
@@ -668,6 +690,49 @@ window.Kaiju3D.Renderer = (function () {
     return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
   }
 
+  // High-poly organic curved muscle capsule (height 1.0 centered at 0, diameter 1.0, spherical endcaps)
+  function createCapsuleGeometry(segs = 28, hemiRings = 6, bodyRings = 6) {
+    const verts = [];
+    const indices = [];
+    const cylHalf = 0.34;
+    const capH = 0.5 - cylHalf;
+    const profile = [];
+
+    for (let i = 0; i <= hemiRings; i++) {
+      const a = -Math.PI * 0.5 + (i / hemiRings) * (Math.PI * 0.5);
+      profile.push({ y: -cylHalf + Math.sin(a) * capH, r: Math.cos(a) * 0.5, ny: Math.sin(a), nr: Math.cos(a) });
+    }
+    for (let i = 1; i < bodyRings; i++) {
+      const t = i / bodyRings;
+      const swell = 1.0 + 0.07 * Math.sin(t * Math.PI);
+      profile.push({ y: -cylHalf + t * (cylHalf * 2), r: 0.5 * swell, ny: 0.0, nr: 1.0 });
+    }
+    for (let i = 0; i <= hemiRings; i++) {
+      const a = (i / hemiRings) * (Math.PI * 0.5);
+      profile.push({ y: cylHalf + Math.sin(a) * capH, r: Math.cos(a) * 0.5, ny: Math.sin(a), nr: Math.cos(a) });
+    }
+
+    for (let r = 0; r < profile.length; r++) {
+      const p = profile[r];
+      for (let s = 0; s <= segs; s++) {
+        const phi = (s / segs) * Math.PI * 2;
+        const c = Math.cos(phi), sn = Math.sin(phi);
+        verts.push(c * p.r, p.y, sn * p.r, c * p.nr, p.ny, sn * p.nr);
+      }
+    }
+    const stride = segs + 1;
+    for (let r = 0; r < profile.length - 1; r++) {
+      for (let s = 0; s < segs; s++) {
+        const a = r * stride + s;
+        const b = a + 1;
+        const c = (r + 1) * stride + s + 1;
+        const d = (r + 1) * stride + s;
+        indices.push(a, b, c, a, c, d);
+      }
+    }
+    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
   // Smooth indexed sphere builder (shared vertices = 4x less vertex work & RAM)
   function createSphereGeometry(rings = 12, segs = 20) {
     const verts = [];
@@ -974,8 +1039,9 @@ window.Kaiju3D.Renderer = (function () {
         box: new InstancedBatch(gl, createBoxGeometry(), 12288),
         wedge: new InstancedBatch(gl, createWedgeGeometry(), 1280),
         cylinder: new InstancedBatch(gl, createCylinderGeometry(18), 1792),
+        capsule: new InstancedBatch(gl, createCapsuleGeometry(28, 6, 6), 384),
         sphere: new InstancedBatch(gl, createSphereGeometry(10, 16), 2048),
-        hiSphere: new InstancedBatch(gl, createSphereGeometry(20, 32), 384),
+        hiSphere: new InstancedBatch(gl, createSphereGeometry(20, 32), 512),
         tohoFin: new InstancedBatch(gl, createTohoFinGeometry(), 320),
         showaFin: new InstancedBatch(gl, createShowaFinGeometry(), 320),
         elytron: new InstancedBatch(gl, createElytronGeometry(), 128),
@@ -1040,6 +1106,7 @@ window.Kaiju3D.Renderer = (function () {
       this.batches.box.reset();
       this.batches.wedge.reset();
       this.batches.cylinder.reset();
+      this.batches.capsule.reset();
       this.batches.sphere.reset();
       this.batches.hiSphere.reset();
       this.batches.tohoFin.reset();
@@ -1106,6 +1173,10 @@ window.Kaiju3D.Renderer = (function () {
 
     pushCylinder(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
       this.pushShape('cylinder', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
+    }
+
+    pushCapsule(tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a = 1, emissive = 0) {
+      this.pushShape('capsule', tx, ty, tz, yaw, pitch, roll, sx, sy, sz, r, g, b, a, emissive);
     }
 
     pushSphere(tx, ty, tz, sx, sy, sz, r, g, b, a = 1, emissive = 0, yaw = 0, pitch = 0, roll = 0) {
@@ -1175,6 +1246,7 @@ window.Kaiju3D.Renderer = (function () {
       this.batches.box.flush();
       this.batches.wedge.flush();
       this.batches.cylinder.flush();
+      this.batches.capsule.flush();
       this.batches.sphere.flush();
       this.batches.hiSphere.flush();
       this.batches.tohoFin.flush();

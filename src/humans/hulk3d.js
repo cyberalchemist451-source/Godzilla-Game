@@ -4,16 +4,16 @@ window.Kaiju3D = window.Kaiju3D || {};
   const HumanRegistry = window.Kaiju3D.HumanRegistry;
   const Rig = window.Kaiju3D.HumanRig;
 
-  // 2008 Incredible Hulk organic olive/jade musculature, tattered purple shorts & radioactive gamma veins
-  const SKIN = [0.22, 0.46, 0.18];
-  const SKIN_LIT = [0.29, 0.56, 0.23];
-  const SKIN_DARK = [0.14, 0.31, 0.12];
-  const HAIR = [0.06, 0.08, 0.06];
-  const SHORTS = [0.34, 0.18, 0.44];
-  const SHORTS_DARK = [0.22, 0.11, 0.30];
-  const TEETH = [0.92, 0.91, 0.84];
-  const EYE_CALM = [0.80, 0.96, 0.72];
-  const EYE_GAMMA = [0.42, 1.0, 0.34];
+  // Avengers 2012 organic muscle skin, torn purple shorts, & pure shader-driven 2D vascularity
+  const SKIN = [0.22, 0.44, 0.18];
+  const SKIN_LIT = [0.28, 0.53, 0.23];
+  const SKIN_DARK = [0.15, 0.31, 0.13];
+  const HAIR = [0.06, 0.07, 0.06];
+  const SHORTS = [0.33, 0.18, 0.42];
+  const SHORTS_DARK = [0.21, 0.11, 0.29];
+  const TEETH = [0.92, 0.90, 0.83];
+  const EYE_CALM = [0.76, 0.94, 0.68];
+  const EYE_GAMMA = [0.40, 1.0, 0.32];
 
   function mixRgb(a, b, t) {
     return [
@@ -36,11 +36,11 @@ window.Kaiju3D = window.Kaiju3D || {};
       gammaHulk: true
     },
     stats: {
-      speed: 7.4,
-      sprintSpeedMultiplier: 2.05,
+      speed: 7.6,
+      sprintSpeedMultiplier: 2.08,
       turnSpeed: 2.7,
-      radius: 0.70,
-      height: 2.95,
+      radius: 0.72,
+      height: 2.68,
       maxEnergy: 160,
       energyRegen: 20,
       maxHp: 340,
@@ -50,12 +50,12 @@ window.Kaiju3D = window.Kaiju3D || {};
       jumpChargeSpeed: 1.05,
       jumpSprintDistanceMult: 1.78,
       gravity: 22,
-      grabRange: 3.4,
+      grabRange: 3.5,
       carGrabRange: 5.0,
       throwSpeed: 36,
-      cameraDistanceY: 3.4,
-      cameraDistanceZ: 7.5,
-      cameraTargetY: 2.15
+      cameraDistanceY: 3.15,
+      cameraDistanceZ: 7.1,
+      cameraTargetY: 1.85
     },
     theme: {
       primaryColor: '#3a8c2f',
@@ -67,12 +67,12 @@ window.Kaiju3D = window.Kaiju3D || {};
         key: 'Click',
         id: 'hulk-heavy-swing',
         name: 'Heavy Smash',
-        description: 'Alternating bone-crushing left & right swings that shred enemies and buildings.',
-        cooldown: 0.38,
+        description: 'Wind up behind and unleash alternating overhead smashing haymakers.',
+        cooldown: 0.52,
         energyCost: 2,
-        animDuration: 0.40,
-        range: 5.2,
-        radius: 1.8,
+        animDuration: 0.54,
+        range: 5.4,
+        radius: 1.85,
         arcRadians: 1.55,
         damage: 118,
         knock: 22,
@@ -109,13 +109,13 @@ window.Kaiju3D = window.Kaiju3D || {};
         kind: 'punch',
         key: 'F',
         id: 'hulk-punch',
-        name: 'Heavy Punch',
-        description: 'Alternating ferocious heavyweight fists into soldiers, cars, and buildings.',
-        cooldown: 0.36,
+        name: 'Overhead Slam',
+        description: 'Wind up wide and hammer enemies, cars, and buildings with alternating fists.',
+        cooldown: 0.50,
         energyCost: 2,
-        animDuration: 0.38,
-        range: 4.5,
-        radius: 1.6,
+        animDuration: 0.52,
+        range: 4.8,
+        radius: 1.7,
         arcRadians: 1.45,
         damage: 98,
         knock: 18,
@@ -147,8 +147,8 @@ window.Kaiju3D = window.Kaiju3D || {};
     render3D(renderer, human, time) {
       const {
         tint, makeXform, localDir, poseOf,
-        drawBox, drawCyl, drawSph, drawHi, drawGlow,
-        drawBoneSeg, basisYXZ, drawPlateOnBone, limbStep
+        drawHi, drawGlow, drawCapSeg,
+        basisYXZ, drawPlateOnBone, limbStep
       } = Rig;
 
       const flash = human.hurtFlash > 0 ? 0.5 : 0;
@@ -162,32 +162,42 @@ window.Kaiju3D = window.Kaiju3D || {};
         : 0;
       const airborneJump = !pose.landPose && !pose.slamDive && ((human.y - (human.groundY || 0)) > 0.22);
 
-      // Escalating B-charge gamma state (0 -> 1)
+      // Pure 2D shaded vascular veins baked directly into skin shader (-4.0 at calm rest -> -5.35 max green glow)
       const gammaFrac = (human.activeChest && human.activeChest.ability && human.activeChest.ability.kind === 'gammaSmash')
         ? Math.min(1, human.chestChargeRatio || 0)
         : 0;
       const isPeakGamma = gammaFrac >= 0.92;
       const gammaTier = gammaFrac >= 0.94 ? 4 : gammaFrac >= 0.65 ? 3 : gammaFrac >= 0.34 ? 2 : (gammaFrac > 0.02 ? 1 : 0);
-      const veinRgb = mixRgb([0.11, 0.27, 0.11], [0.42, 1.0, 0.38], Math.min(1, gammaFrac * 1.15));
-      const veinEm = gammaFrac > 0.02 ? (0.35 + gammaFrac * 2.45 + Math.sin(time * 18) * 0.15 * gammaFrac) : 0;
+      const hulkEm = flash > 0 ? 0 : (-4.0 - gammaFrac * 1.35);
       const eyeRgb = mixRgb(EYE_CALM, EYE_GAMMA, Math.min(1, gammaFrac * 1.4));
-      const eyeEm = isPeakGamma ? 3.5 : gammaFrac > 0.25 ? (0.8 + gammaFrac * 2.0) : 0.28;
+      const eyeEm = isPeakGamma ? 3.5 : gammaFrac > 0.25 ? (0.8 + gammaFrac * 2.0) : 0.22;
 
       const punch = human.clawTimer > 0
-        ? Math.max(0, Math.min(1, 1 - human.clawTimer / (human.clawDuration || 0.38)))
+        ? Math.max(0, Math.min(1, 1 - human.clawTimer / (human.clawDuration || 0.52)))
         : 0;
       const isClap = human.clawKind === 'clap';
       const isThrow = human.clawKind === 'throw';
-      const punchEnv = punch <= 0 ? 0 : punch < 0.12 ? Math.sin((punch / 0.12) * Math.PI * 0.5) : punch < 0.58 ? 1 : 0.5 + 0.5 * Math.cos(((punch - 0.58) / 0.42) * Math.PI);
-      const punchDrive = punch <= 0.12 ? 0 : punch < 0.36 ? Math.sin(((punch - 0.12) / 0.24) * Math.PI * 0.5) : punch < 0.62 ? 1 : 0.5 + 0.5 * Math.cos(((punch - 0.62) / 0.38) * Math.PI);
-      const punchChamber = punchEnv * (1 - punchDrive);
-      const punchStep = punch <= 0 ? 0 : punch < 0.20 ? Math.sin((punch / 0.20) * Math.PI * 0.5) : punch < 0.60 ? 1 : 0.5 + 0.5 * Math.cos(((punch - 0.60) / 0.40) * Math.PI);
+      // 3-stage Avengers 2012 haymaker: deep windup behind him (0..0.38) -> high overhead arc (0.38..0.62) -> crushing smash down + recover (0.62..1.0)
+      const punchWind = punch <= 0 ? 0
+        : punch < 0.38 ? Math.sin((punch / 0.38) * Math.PI * 0.5)
+          : punch < 0.58 ? Math.cos(((punch - 0.38) / 0.20) * Math.PI * 0.5)
+            : 0;
+      const punchArc = punch <= 0.30 ? 0
+        : punch < 0.72 ? Math.sin(((punch - 0.30) / 0.42) * Math.PI * 0.5)
+          : Math.cos(((punch - 0.72) / 0.28) * Math.PI * 0.5);
+      const punchEnv = punch <= 0 ? 0
+        : punch < 0.14 ? Math.sin((punch / 0.14) * Math.PI * 0.5)
+          : punch < 0.74 ? 1
+            : 0.5 + 0.5 * Math.cos(((punch - 0.74) / 0.26) * Math.PI);
+      const punchOverPeak = (punch > 0.26 && punch < 0.66) ? Math.sin(((punch - 0.26) / 0.40) * Math.PI) : 0;
+      const punchStep = punch <= 0 ? 0
+        : punch < 0.36 ? (punch / 0.36) * 0.45
+          : punch < 0.68 ? 0.45 + Math.sin(((punch - 0.36) / 0.32) * Math.PI * 0.5) * 0.55
+            : Math.cos(((punch - 0.68) / 0.32) * Math.PI * 0.5);
       const punchSide = human.clawSide || 1;
       const punchHipDrop = punchStep > 0.01 ? -0.18 * punchStep : 0;
-      const punchHipZ = 0.11 * punchStep;
+      const punchHipZ = 0.12 * punchStep;
 
-      const roarAmt = (human.roarTimer || 0) > 0 ? Math.sin(Math.min(1, (human.roarTimer / 1.65)) * Math.PI) : 0;
-      const roarLift = (human.roarTimer || 0) > 0 ? Math.min(1, Math.min(1, human.roarTimer / 0.22) * Math.min(1, (1.65 - Math.max(0, 1.65 - human.roarTimer)) > 0 ? 1 : 1)) : 0;
       const roaring = (human.roarTimer || 0) > 0 ? Math.min(1, Math.sin(Math.min(1, (1.65 - human.roarTimer) / 0.20) * Math.PI * 0.5), Math.min(1, human.roarTimer / 0.28)) : 0;
       const smashSlam = (human.gammaSmashTimer || 0) > 0 ? Math.min(1, human.gammaSmashTimer / 0.22) : 0;
       const liftP = (human.liftTimer || 0) > 0
@@ -197,32 +207,33 @@ window.Kaiju3D = window.Kaiju3D || {};
       const liftDown = lifting ? Math.sin(Math.min(1, liftP / 0.45) * Math.PI) : 0;
       const liftHoist = lifting ? Math.max(0, (liftP - 0.30) / 0.70) : 0;
 
-      // Enraged breathing & huffing shoulders at rest + upgraded 2008 heavy running physics
+      // Avengers 2012 lower crouched ape posture + enraged huffing breathing + bounding run physics
       const walkCycle = human.walkPhase;
       const huffCycle = 0.5 + 0.5 * Math.sin(time * 3.4);
-      const enragedHuff = Math.pow(huffCycle, 1.4) * (1 - walkAmt) * (pose.landPose ? 0 : 1);
-      const runBound = -Math.cos(walkCycle * 2) * (0.045 + sprintAmt * 0.085) * walkAmt;
-      const walkBob = -Math.abs(Math.sin(walkCycle)) * (0.06 + sprintAmt * 0.08) * walkAmt + runBound;
-      const idleBreath = enragedHuff * 0.028;
-      const hipRollWalk = -Math.cos(walkCycle) * (0.08 + sprintAmt * 0.075) * walkAmt * (1 - punchStep * 0.75);
-      const sprintLean = sprintAmt * 0.44 * walkAmt;
-      const chargeSquat = jumpCharge * 0.54;
-      const bodyPitch = pose.pitch + squashAmt * 0.20 + (gammaFrac > 0 ? Math.sin(time * 42) * 0.012 * gammaFrac : 0);
-      const bodyRoll = pose.roll + hipRollWalk + (punch > 0 && !isClap ? punchSide * (0.05 * punchChamber - 0.09 * punchDrive) : 0);
+      const enragedHuff = Math.pow(huffCycle, 1.45) * (1 - walkAmt) * (pose.landPose ? 0 : 1);
+      const runBound = -Math.cos(walkCycle * 2) * (0.045 + sprintAmt * 0.09) * walkAmt;
+      const walkBob = -Math.abs(Math.sin(walkCycle)) * (0.055 + sprintAmt * 0.075) * walkAmt + runBound;
+      const idleBreath = enragedHuff * 0.026;
+      const hipRollWalk = -Math.cos(walkCycle) * (0.085 + sprintAmt * 0.075) * walkAmt * (1 - punchStep * 0.75);
+      const sprintLean = sprintAmt * 0.40 * walkAmt;
+      const chargeSquat = jumpCharge * 0.48;
+      const bodyPitch = pose.pitch + squashAmt * 0.18 + (gammaFrac > 0 ? Math.sin(time * 42) * 0.012 * gammaFrac : 0);
+      const bodyRoll = pose.roll + hipRollWalk + (punch > 0 && !isClap ? punchSide * (0.08 * punchWind - 0.12 * punchArc) : 0);
 
+      // Lower pelvis height (0.98m) creates Avengers 2012 shorter crouched gorilla build
       const hipDrop = pose.landPose
-        ? -0.62 * pose.landAmt
-        : (squashAmt * -0.22 - chargeSquat - liftDown * 0.36 + walkBob * (1 - punchStep) + punchHipDrop - smashSlam * 0.34);
-      const pelvisY = Math.max(0.56, 1.24 + hipDrop);
-      const torsoY = pelvisY + 0.54 + idleBreath;
+        ? -0.48 * pose.landAmt
+        : (squashAmt * -0.18 - chargeSquat - liftDown * 0.32 + walkBob * (1 - punchStep) + punchHipDrop - smashSlam * 0.30);
+      const pelvisY = Math.max(0.50, 0.99 + hipDrop);
+      const torsoY = pelvisY + 0.52 + idleBreath;
 
       const hulkHunch = lifting
-        ? (0.72 * liftDown - 0.14 * liftHoist)
+        ? (0.68 * liftDown - 0.14 * liftHoist)
         : (roaring > 0.05 || human.heldCar)
-          ? -0.18 * roaring
-          : (0.12 + walkAmt * 0.10 + sprintLean + jumpCharge * 0.34 + smashSlam * 0.46 + enragedHuff * 0.045);
-      const punchTorsoLean = !pose.landPose && punch > 0 && !isClap ? (-0.12 * punchChamber + 0.36 * punchDrive) : 0;
-      const landTorsoPitch = (pose.landPose ? 0.85 * pose.landAmt : squashAmt * 0.20) + punchTorsoLean + hulkHunch;
+          ? -0.16 * roaring
+          : (0.24 + walkAmt * 0.10 + sprintLean + jumpCharge * 0.30 + smashSlam * 0.42 + enragedHuff * 0.045);
+      const punchTorsoLean = !pose.landPose && punch > 0 && !isClap ? (-0.16 * punchWind + 0.38 * punchArc) : 0;
+      const landTorsoPitch = (pose.landPose ? 0.80 * pose.landAmt : squashAmt * 0.18) + punchTorsoLean + hulkHunch;
 
       let torsoTwist = human.visualTorsoTwist || 0;
       if (isClap || roaring > 0.05 || human.heldCar) torsoTwist *= 0.15;
@@ -279,7 +290,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const shorts = tint(SHORTS, flash);
       const shortsDark = tint(SHORTS_DARK, flash);
 
-      // 1. Massive Sculpted Hulk Thighs, Tattered Purple Shorts Legs, Calves & Bare Feet
+      // 1. Shorter, Massively Muscular Avengers 2012 Legs with Crouched Ape Flex & Seamless Hip/Knee Bridges
       for (const side of [-1, 1]) {
         const isFrontLandLeg = pose.landPose && side > 0;
         const isBackLandLeg = pose.landPose && side < 0;
@@ -287,166 +298,163 @@ window.Kaiju3D = window.Kaiju3D || {};
         const legSin = Math.sin(legPhase);
         const legCos = Math.cos(legPhase);
 
-        const idleThigh = side > 0 ? 0.14 : -0.10;
-        const idleFlex = side > 0 ? 0.24 : 0.18;
-        const amp = 0.52 + sprintAmt * 0.46;
-        const walkThigh = (legSin * amp + 0.08 * Math.sin(2 * legPhase)) * walkAmt + idleThigh * (1 - walkAmt);
-        const swingFlex = Math.max(0, legCos) * (0.80 + sprintAmt * 0.46);
-        const stanceFlex = (0.24 + sprintAmt * 0.14) + squashAmt * 0.45;
-        const walkFlex = Math.max(0.10, (swingFlex + stanceFlex * (1 - Math.max(0, legCos))) * walkAmt + idleFlex * (1 - walkAmt) + squashAmt * 0.45);
+        // Deep crouched gorilla/ape ready leg flex
+        const idleThigh = side > 0 ? 0.28 : 0.14;
+        const idleFlex = side > 0 ? 0.48 : 0.42;
+        const amp = 0.52 + sprintAmt * 0.44;
+        const walkThigh = (legSin * amp + 0.18 + 0.08 * Math.sin(2 * legPhase)) * walkAmt + idleThigh * (1 - walkAmt);
+        const swingFlex = Math.max(0, legCos) * (0.82 + sprintAmt * 0.44);
+        const stanceFlex = (0.36 + sprintAmt * 0.14) + squashAmt * 0.42;
+        const walkFlex = Math.max(0.18, (swingFlex + stanceFlex * (1 - Math.max(0, legCos))) * walkAmt + idleFlex * (1 - walkAmt) + squashAmt * 0.42);
 
         let thighPitch = walkThigh;
         let kneeFlex = walkFlex;
-        let legSpread = side * (0.09 + walkAmt * 0.02 + sprintAmt * 0.05);
+        let legSpread = side * (0.11 + walkAmt * 0.02 + sprintAmt * 0.05);
 
         if (lifting) {
-          thighPitch = 0.72 * liftDown;
-          kneeFlex = 0.96 * liftDown + 0.20;
-          legSpread = side * 0.22;
+          thighPitch = 0.72 * liftDown + 0.22;
+          kneeFlex = 0.96 * liftDown + 0.42;
+          legSpread = side * 0.24;
         } else if (jumpCharge > 0.04) {
-          // Deep coiled frog/predator squat ready to explode skyward
-          thighPitch = 1.05 * jumpCharge;
-          kneeFlex = 1.68 * jumpCharge;
+          thighPitch = 0.28 + 0.85 * jumpCharge;
+          kneeFlex = 0.46 + 1.32 * jumpCharge;
           legSpread = side * (0.14 + 0.14 * jumpCharge);
         } else if (isFrontLandLeg || smashSlam > 0.1) {
           const amt = Math.max(pose.landAmt, smashSlam);
-          thighPitch = 1.52 * amt;
+          thighPitch = 1.48 * amt;
           kneeFlex = 1.54 * amt;
           legSpread = side * 0.24;
         } else if (isBackLandLeg) {
-          thighPitch = -0.28 * pose.landAmt;
-          kneeFlex = 1.28 * pose.landAmt;
+          thighPitch = -0.22 * pose.landAmt;
+          kneeFlex = 1.24 * pose.landAmt;
           legSpread = side * 0.18;
         } else if (pose.slamDive) {
-          thighPitch = 0.36;
-          kneeFlex = 0.72;
+          thighPitch = 0.42;
+          kneeFlex = 0.78;
         } else if (airborneJump) {
           const climb = (human.vy || 0) > 2;
-          thighPitch = climb ? (side > 0 ? 0.62 : 0.15) : (side > 0 ? 0.50 : -0.18);
-          kneeFlex = climb ? (side > 0 ? 1.15 : 0.55) : (side > 0 ? 0.92 : 0.44);
-          legSpread = side * 0.14;
+          thighPitch = climb ? (side > 0 ? 0.68 : 0.24) : (side > 0 ? 0.56 : -0.10);
+          kneeFlex = climb ? (side > 0 ? 1.18 : 0.62) : (side > 0 ? 0.96 : 0.52);
+          legSpread = side * 0.16;
         } else if (gammaFrac > 0.05) {
-          // Wide braced seismic smash stance
-          thighPitch = side > 0 ? 0.32 : -0.22;
-          kneeFlex = 0.48 + gammaFrac * 0.26;
-          legSpread = side * (0.22 + gammaFrac * 0.10);
+          thighPitch = side > 0 ? 0.42 : 0.12;
+          kneeFlex = 0.64 + gammaFrac * 0.24;
+          legSpread = side * (0.24 + gammaFrac * 0.08);
         }
 
         if (punchStep > 0.01 && !pose.landPose && !pose.slamDive && jumpCharge <= 0.04) {
           const isLeadFoot = side === -punchSide;
-          const targetThigh = isLeadFoot ? 0.70 : -0.44;
-          const targetFlex = isLeadFoot ? 0.90 : 0.24;
-          const targetSpread = side * (isLeadFoot ? 0.18 : 0.14);
+          const targetThigh = isLeadFoot ? 0.76 : -0.34;
+          const targetFlex = isLeadFoot ? 0.96 : 0.36;
+          const targetSpread = side * (isLeadFoot ? 0.20 : 0.16);
           thighPitch = thighPitch + (targetThigh - thighPitch) * punchStep;
           kneeFlex = kneeFlex + (targetFlex - kneeFlex) * punchStep;
           legSpread = legSpread + (targetSpread - legSpread) * punchStep;
         }
 
-        const shinPitch = thighPitch - Math.max(0.02, kneeFlex);
+        const shinPitch = thighPitch - Math.max(0.06, kneeFlex);
         const ankleFlexPitch = pose.landPose
           ? bodyPitch
           : bodyPitch + Math.max(-0.35, Math.min(0.45, (shinPitch - bodyPitch) * 0.45));
 
-        const hip = { x: side * 0.245, y: pelvisY - 0.02, z: punchHipZ };
-        const knee = limbStep(hip, thighPitch, legSpread, 0.56);
-        const ankle = limbStep(knee, shinPitch, legSpread * 0.30, 0.55);
-        const foot = limbStep(ankle, ankleFlexPitch - bodyPitch, 0, 0.08);
+        const hip = { x: side * 0.255, y: pelvisY - 0.01, z: punchHipZ };
+        const knee = limbStep(hip, thighPitch, legSpread, 0.45);
+        const ankle = limbStep(knee, shinPitch, legSpread * 0.28, 0.45);
+        const foot = limbStep(ankle, ankleFlexPitch - bodyPitch, 0, 0.075);
 
         const hipW = xf(hip.x, hip.y, hip.z);
         const kneeW = xf(knee.x, knee.y, knee.z);
         const ankleW = xf(ankle.x, ankle.y, ankle.z);
-        const footW = xf(foot.x, foot.y, foot.z + 0.10);
+        const footW = xf(foot.x, foot.y, foot.z + 0.11);
 
-        // Muscular thigh covered half-way in shredded purple pants + ragged cloth hem teeth
-        drawSph(renderer, hipW, yaw, bodyPitch, bodyRoll, 0.27, 0.25, 0.27, shorts, 1, 0);
-        drawBoneSeg(renderer, hipW, kneeW, 0.265, 0.255, skin, 1, 0);
-        drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.01, 0, 0.12, 0.30, 0.34, 0.29, shorts, 'hi');
-        drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.04, side * 0.05, -0.02, 0.12, 0.14, 0.16, shortsDark, 'box');
-        drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.075, 0, -0.08, 0.19, 0.26, 0.10, skinLit, 'hi');
+        // Seamless hip/glute bridge embedded smoothly inside pelvis shorts + thick capsule thighs
+        drawHi(renderer, hipW, yaw, bodyPitch, bodyRoll, 0.38, 0.34, 0.36, shorts, 1, 0);
+        drawHi(renderer, xf(side * 0.22, hip.y + 0.04, hip.z - 0.12), yaw, bodyPitch, bodyRoll, 0.34, 0.30, 0.30, shortsDark, 1, 0);
+        drawCapSeg(renderer, hipW, kneeW, 0.35, 0.34, skin, 1, hulkEm, 1.24);
+        drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.00, 0, 0.11, 0.37, 0.36, 0.36, shorts, 'hi', 0);
+        drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.03, side * 0.06, -0.02, 0.16, 0.16, 0.18, shortsDark, 'hi', 0);
+        // Sculpted vastus lateralis & medialis teardrop quad sweeps
+        drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.085, side * 0.04, -0.04, 0.24, 0.34, 0.16, skinLit, 'hi', hulkEm);
+        drawPlateOnBone(renderer, hipW, kneeW, bodyRightW, bodyFwdW, 0.075, -side * 0.05, -0.09, 0.19, 0.26, 0.14, skin, 'hi', hulkEm);
 
-        // Sculpted muscular knee & monstrous bulging calf + glowing calf vein on B charge
-        drawSph(renderer, kneeW, yaw, bodyPitch, bodyRoll, 0.20, 0.19, 0.20, skinDark, 1, 0);
-        drawBoneSeg(renderer, kneeW, ankleW, 0.225, 0.215, skin, 1, 0);
-        drawPlateOnBone(renderer, kneeW, ankleW, bodyRightW, bodyFwdW, -0.045, 0, 0.04, 0.21, 0.34, 0.16, skinLit, 'hi');
-        drawPlateOnBone(renderer, kneeW, ankleW, bodyRightW, bodyFwdW, 0.045, side * 0.055, 0, 0.032, 0.32, 0.026, veinRgb, 'box', veinEm);
+        // Large seamless knee ball + massive protruding diamond gastrocnemius calves (2012 build)
+        drawHi(renderer, kneeW, yaw, bodyPitch, bodyRoll, 0.27, 0.26, 0.27, skin, 1, hulkEm);
+        drawCapSeg(renderer, kneeW, ankleW, 0.285, 0.275, skin, 1, hulkEm, 1.24);
+        drawPlateOnBone(renderer, kneeW, ankleW, bodyRightW, bodyFwdW, -0.065, side * 0.03, 0.06, 0.25, 0.34, 0.20, skinLit, 'hi', hulkEm);
+        drawPlateOnBone(renderer, kneeW, ankleW, bodyRightW, bodyFwdW, 0.045, 0, 0.02, 0.19, 0.32, 0.14, skin, 'hi', hulkEm);
 
-        // Huge bare green muscular Hulk feet & heavy wide toes
-        drawSph(renderer, ankleW, yaw, ankleFlexPitch, bodyRoll, 0.165, 0.13, 0.165, skinDark, 1, 0);
-        drawHi(renderer, footW, yaw, ankleFlexPitch, bodyRoll, 0.25, 0.13, 0.42, skin, 1, 0);
-        for (const toe of [-0.07, 0, 0.07]) {
-          drawHi(renderer, xf(foot.x + toe, foot.y - 0.02, foot.z + 0.27), yaw, ankleFlexPitch, bodyRoll, 0.068, 0.065, 0.12, skinLit, 1, 0);
+        // Seamless thick ankle bridge + broad sculpted muscular bare feet
+        drawHi(renderer, ankleW, yaw, ankleFlexPitch, bodyRoll, 0.20, 0.16, 0.20, skinDark, 1, hulkEm);
+        drawHi(renderer, footW, yaw, ankleFlexPitch, bodyRoll, 0.29, 0.14, 0.44, skin, 1, hulkEm);
+        drawHi(renderer, xf(foot.x, foot.y + 0.04, foot.z + 0.07), yaw, ankleFlexPitch, bodyRoll, 0.22, 0.12, 0.26, skinLit, 1, hulkEm);
+        for (const toe of [-0.078, 0, 0.078]) {
+          drawHi(renderer, xf(foot.x + toe, foot.y - 0.02, foot.z + 0.29), yaw, ankleFlexPitch, bodyRoll, 0.076, 0.070, 0.13, skinLit, 1, hulkEm);
         }
       }
 
-      // 2. Massive 2008 Muscular Torso, Tattered Purple Shorts Pelvis, Striated Pecs & Glowing Veins
-      drawHi(renderer, torsoXf(0, pelvisY + 0.04, 0.01), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.62, 0.28, 0.44, shorts, 1, 0);
-      drawBox(renderer, torsoXf(0, pelvisY + 0.13, 0.02), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.56, 0.10, 0.40, shortsDark, 1, 0);
-      for (const side of [-1, 1]) {
-        drawBox(renderer, torsoXf(side * 0.22, pelvisY - 0.02, 0.16), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.16, 0.12, 0.10, shortsDark, 1, 0);
-      }
+      // 2. Smooth High-Poly Inverted-Triangle 2012 Torso, Organic Torn Shorts, Traps & Lats
+      drawHi(renderer, torsoXf(0, pelvisY + 0.05, 0.01), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.66, 0.32, 0.48, shorts, 1, 0);
+      drawHi(renderer, torsoXf(0, pelvisY + 0.14, 0.02), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.62, 0.16, 0.44, shortsDark, 1, 0);
 
-      // Core abdominal six-pack & flaring muscular lats
-      drawHi(renderer, torsoXf(0, pelvisY + 0.29, 0.02), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.66, 0.34, 0.44, skinDark, 1, 0);
+      // Core abdominal six-pack & flaring lower lats (high-poly rounded musculature)
+      drawHi(renderer, torsoXf(0, pelvisY + 0.31, 0.03), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.72, 0.38, 0.48, skinDark, 1, hulkEm);
       for (let i = 0; i < 3; i++) {
-        const ay = pelvisY + 0.18 + i * 0.08;
+        const ay = pelvisY + 0.20 + i * 0.085;
         for (const side of [-1, 1]) {
-          drawHi(renderer, torsoXf(side * 0.095, ay, 0.205), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.17, 0.078, 0.09, skinLit, 1, 0);
+          drawHi(renderer, torsoXf(side * 0.10, ay, 0.225), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.19, 0.095, 0.12, skinLit, 1, hulkEm);
         }
       }
 
-      // Colossal broad chest & mountainous trapezius yoke (2008 feral silhouette!)
-      const shHuffY = enragedHuff * 0.054;
-      drawHi(renderer, torsoXf(0, torsoY + 0.06 + enragedHuff * 0.014, 0.04 + enragedHuff * 0.022), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.96 + enragedHuff * 0.03, 0.56 + enragedHuff * 0.02, 0.62 + enragedHuff * 0.03, skin, 1, 0);
+      // Colossal broad Avengers 2012 chest, rounded pec slabs, lat-to-armpit wings & mountainous trapezius yoke
+      const shHuffY = enragedHuff * 0.056;
+      drawHi(renderer, torsoXf(0, torsoY + 0.06 + enragedHuff * 0.014, 0.05 + enragedHuff * 0.022), oTorso.yaw, oTorso.pitch, oTorso.roll, 1.06 + enragedHuff * 0.03, 0.56 + enragedHuff * 0.02, 0.68 + enragedHuff * 0.03, skin, 1, hulkEm);
       for (const side of [-1, 1]) {
-        const oPec = torsoOri(side * 0.12, -0.04, side * 0.06);
-        const oTrap = torsoOri(0, -0.22, side * 0.28);
-        drawBox(renderer, torsoXf(side * 0.20, torsoY + 0.08 + shHuffY * 0.35, 0.26 + enragedHuff * 0.026), oPec.yaw, oPec.pitch, oPec.roll, 0.36, 0.23, 0.13, skinLit, 1, 0);
-        drawHi(renderer, torsoXf(side * 0.22, torsoY + 0.29 + shHuffY, -0.02), oTrap.yaw, oTrap.pitch, oTrap.roll, 0.38, 0.22, 0.34, skin, 1, 0);
-        drawHi(renderer, torsoXf(side * 0.30, torsoY - 0.02, -0.08), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.32, 0.38, 0.30, skinDark, 1, 0);
-
-        // Bulging chest & shoulder gamma veins seated flush across upper chest
-        const oVeinChest = torsoOri(side * 0.16, 0.05, side * 0.35);
-        drawBox(renderer, torsoXf(side * 0.18, torsoY + 0.13, 0.325), oVeinChest.yaw, oVeinChest.pitch, oVeinChest.roll, 0.022, 0.20, 0.016, veinRgb, 1, veinEm);
-        drawBox(renderer, torsoXf(side * 0.30, torsoY + 0.18, 0.235), oVeinChest.yaw, oVeinChest.pitch, oVeinChest.roll, 0.024, 0.16, 0.016, veinRgb, 1, veinEm);
+        const oPec = torsoOri(side * 0.16, -0.05, side * 0.08);
+        const oTrap = torsoOri(0, -0.20, side * 0.26);
+        const oLat = torsoOri(-side * 0.18, 0.05, side * 0.22);
+        // Smooth organic rounded pectoral lobes bridging smoothly into deltoid
+        drawHi(renderer, torsoXf(side * 0.23, torsoY + 0.09 + shHuffY * 0.35, 0.26 + enragedHuff * 0.024), oPec.yaw, oPec.pitch, oPec.roll, 0.44, 0.26, 0.22, skinLit, 1, hulkEm);
+        // Seamless pectoral-to-shoulder bridge muscle
+        drawHi(renderer, torsoXf(side * 0.38, torsoY + 0.13 + shHuffY * 0.65, 0.14), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.28, 0.24, 0.28, skin, 1, hulkEm);
+        // Mountainous rounded trapezius slope
+        drawHi(renderer, torsoXf(side * 0.24, torsoY + 0.30 + shHuffY, -0.01), oTrap.yaw, oTrap.pitch, oTrap.roll, 0.44, 0.25, 0.38, skin, 1, hulkEm);
+        // Flaring latissimus wing bridging armpit seamlessly to shoulder socket
+        drawHi(renderer, torsoXf(side * 0.36, torsoY - 0.02, -0.06), oLat.yaw, oLat.pitch, oLat.roll, 0.36, 0.42, 0.34, skinDark, 1, hulkEm);
       }
-      // Muscular dorsal spine ridge
-      drawHi(renderer, torsoXf(0, torsoY + 0.12, -0.25), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.34, 0.46, 0.22, skinDark, 1, 0);
+      // Thick rounded dorsal spine bulge
+      drawHi(renderer, torsoXf(0, torsoY + 0.14, -0.26), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.40, 0.50, 0.28, skinDark, 1, hulkEm);
 
-      // 3. Colossal Gorilla-Fury Arms, Clenched Fists, Gamma Veins & Tier-4 Crackling Energy Arcs
+      // 3. Long Ape-Like High-Poly Arms, Zero-Gap Shoulder Bridges, Behind-Back -> Overhead Punch Windup
       for (let i = 0; i < 2; i++) {
         const side = i === 0 ? -1 : 1;
         const isPunchArm = punch > 0 && !isClap && !isThrow && (human.clawSide || 1) === side;
         const isGuardArm = punch > 0 && !isClap && !isThrow && (human.clawSide || 1) !== side;
 
-        // Upgraded running swinging arms + natural angry flexed resting arms with huffing shoulders
         const armSin = Math.sin(walkCycle + (side > 0 ? Math.PI : 0));
-        const idlePitch = 0.12 + enragedHuff * 0.07;
-        const idleElbow = 0.62 + enragedHuff * 0.11;
-        const swingAmp = 0.72 + sprintAmt * 0.56;
-        const walkArmPitch = idlePitch * (1 - walkAmt) + (armSin * swingAmp + 0.18 + sprintAmt * 0.16) * walkAmt;
+        // Natural enraged resting pose: arms hanging down by sides with elbows flexed & fists ready
+        const idlePitch = 0.14 + enragedHuff * 0.07;
+        const idleElbow = 0.64 + enragedHuff * 0.11;
+        const swingAmp = 0.74 + sprintAmt * 0.56;
+        const walkArmPitch = idlePitch * (1 - walkAmt) + (armSin * swingAmp + 0.20 + sprintAmt * 0.16) * walkAmt;
         const walkElbow = idleElbow * (1 - walkAmt) + (0.38 + Math.max(0, armSin) * 0.52 + sprintAmt * 0.24) * walkAmt;
 
         let armPitch = walkArmPitch;
-        let armSpread = side * (0.065 + enragedHuff * 0.022 + walkAmt * (0.06 + sprintAmt * 0.05));
+        let armSpread = side * (0.08 + enragedHuff * 0.022 + walkAmt * (0.06 + sprintAmt * 0.05));
         let elbowBend = walkElbow;
 
         if (lifting) {
-          // Sweep hands down under chassis then hoist car smoothly overhead!
           armPitch = 0.95 * (1 - liftHoist) + 2.65 * liftHoist;
-          armSpread = side * 0.32;
+          armSpread = side * 0.34;
           elbowBend = 0.24;
         } else if (human.heldCar) {
-          // Raise both huge fists overhead gripping lifted car!
           armPitch = 2.65;
           armSpread = side * 0.34;
           elbowBend = 0.24;
         } else if (roaring > 0.04) {
-          // "HULK SMASH!!!!" iconic outstretched arms flung wide & roaring to the sky
           armPitch = walkArmPitch + (0.65 - walkArmPitch) * roaring;
           armSpread = side * (0.18 + 0.76 * roaring);
           elbowBend = 0.32;
         } else if (isClap) {
-          // Explosive seismic clap / slam on B release!
           const clapAmt = Math.sin(punch * Math.PI);
           armPitch = 1.48;
           armSpread = side * (0.82 - clapAmt * 0.78);
@@ -457,7 +465,6 @@ window.Kaiju3D = window.Kaiju3D || {};
           armSpread = side * 0.26;
           elbowBend = 0.20;
         } else if (gammaFrac > 0.02) {
-          // Charging B: fists drawn back/wide trembling with rising gamma energy before the clap!
           const vib = Math.sin(time * (24 + gammaTier * 12) + side) * 0.05 * gammaFrac;
           armPitch = 1.45 + gammaFrac * 0.32 + vib;
           armSpread = side * (0.48 + gammaFrac * 0.36);
@@ -479,27 +486,32 @@ window.Kaiju3D = window.Kaiju3D || {};
           armSpread = side * 0.22;
           elbowBend = 0.10;
         } else if (isPunchArm) {
-          const coilW = 1 - punchDrive;
-          armPitch = walkArmPitch + ((0.22 * coilW + 1.82 * punchDrive) - walkArmPitch) * punchEnv;
-          armSpread = armSpread + (side * (0.28 * coilW - 0.18 * punchDrive) - armSpread) * punchEnv;
-          elbowBend = walkElbow + ((1.42 * coilW + 0.08 * punchDrive) - walkElbow) * punchEnv;
+          // Huge behind-the-back windup (-0.82) -> whipping overhead haymaker arc (2.82 -> 1.15 smash!)
+          const windPitch = -0.82 * punchWind;
+          const overArcPitch = 2.95 * punchOverPeak + 1.18 * (1 - punchOverPeak) * punchArc;
+          const targetPitch = punch < 0.38
+            ? windPitch
+            : (windPitch * (1 - Math.min(1, (punch - 0.30) / 0.22)) + overArcPitch * Math.min(1, (punch - 0.30) / 0.22));
+          const targetSpread = side * (0.42 * punchWind + 0.28 * punchOverPeak - 0.16 * punchArc * (1 - punchOverPeak));
+          const targetElbow = 0.62 * punchWind + 0.22 * punchArc;
+          armPitch = walkArmPitch + (targetPitch - walkArmPitch) * punchEnv;
+          armSpread = armSpread + (targetSpread - armSpread) * punchEnv;
+          elbowBend = walkElbow + (targetElbow - walkElbow) * punchEnv;
         } else if (isGuardArm) {
-          const coilW = 1 - punchDrive;
-          armPitch = walkArmPitch + ((0.46 * coilW + 0.12 * punchDrive) - walkArmPitch) * punchEnv;
-          armSpread = armSpread + (side * (0.20 + 0.12 * punchDrive) - armSpread) * punchEnv;
-          elbowBend = walkElbow + ((0.92 * coilW + 1.08 * punchDrive) - walkElbow) * punchEnv;
+          const targetPitch = 0.62 * punchWind - 0.28 * punchArc;
+          const targetSpread = side * (0.28 + 0.22 * punchWind + 0.18 * punchArc);
+          const targetElbow = 0.78 * punchWind + 0.92 * punchArc;
+          armPitch = walkArmPitch + (targetPitch - walkArmPitch) * punchEnv;
+          armSpread = armSpread + (targetSpread - armSpread) * punchEnv;
+          elbowBend = walkElbow + (targetElbow - walkElbow) * punchEnv;
         } else if (airborneJump) {
           armPitch = (human.vy || 0) > 0 ? 2.15 : 1.05;
-          armSpread = side * 0.42;
+          armSpread = side * 0.44;
           elbowBend = 0.35;
         }
 
-        const shLocal = { x: side * 0.485, y: torsoY + 0.16 + shHuffY, z: 0.02 + enragedHuff * 0.015 };
-        // Colossal bulging shoulder deltoids
-        drawHi(renderer, torsoXf(shLocal.x, shLocal.y + 0.03, shLocal.z), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.38, 0.34, 0.36, skin, 1, 0);
-        drawHi(renderer, torsoXf(side * 0.52, shLocal.y + 0.05, shLocal.z + 0.04), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.28, 0.26, 0.28, skinLit, 1, 0);
-
-        const shoulder = { x: shLocal.x, y: shLocal.y - 0.02, z: shLocal.z };
+        const shLocal = { x: side * 0.47, y: torsoY + 0.15 + shHuffY, z: 0.02 + enragedHuff * 0.015 };
+        const shoulder = { x: shLocal.x, y: shLocal.y - 0.01, z: shLocal.z };
         const elbow = limbStep(shoulder, armPitch, armSpread, 0.44);
         const wrist = limbStep(elbow, armPitch + elbowBend, armSpread * 0.32, 0.46);
         const fist = limbStep(wrist, armPitch + elbowBend + 0.06, armSpread * 0.14, 0.14);
@@ -509,24 +521,26 @@ window.Kaiju3D = window.Kaiju3D || {};
         const wrW = torsoXf(wrist.x, wrist.y, wrist.z);
         const fistW = torsoXf(fist.x, fist.y, fist.z);
 
-        // Huge biceps & gamma veins seated flush across muscle surface
-        drawBoneSeg(renderer, shW, elW, 0.20, 0.195, skin, 1, 0);
-        drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, 0.055, 0, 0, 0.17, 0.32, 0.11, skinLit, 'hi');
-        drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, 0.098, side * 0.015, 0, 0.020, 0.26, 0.016, veinRgb, 'box', veinEm);
+        // Multi-lobe colossal shoulder deltoid socket (anterior, lateral, posterior heads eliminate ALL rotation gaps)
+        drawHi(renderer, shW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.36, 0.34, 0.36, skin, 1, hulkEm);
+        drawHi(renderer, torsoXf(shLocal.x + side * 0.03, shLocal.y + 0.04, shLocal.z + 0.03), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.34, 0.32, 0.34, skinLit, 1, hulkEm);
+        drawHi(renderer, torsoXf(shLocal.x - side * 0.04, shLocal.y + 0.02, shLocal.z - 0.04), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.32, 0.30, 0.32, skinDark, 1, hulkEm);
 
-        // Massive thick forearms + branching glowing gamma veins
-        drawSph(renderer, elW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.195, 0.185, 0.195, skinDark, 1, 0);
-        drawBoneSeg(renderer, elW, wrW, 0.235, 0.225, skin, 1, 0);
-        drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.065, 0, 0, 0.20, 0.36, 0.12, skinLit, 'hi');
-        drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.110, side * 0.022, 0, 0.022, 0.32, 0.016, veinRgb, 'box', veinEm);
-        drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.078, -side * 0.065, 0.02, 0.018, 0.28, 0.016, veinRgb, 'box', veinEm);
+        // High-poly overlapping organic upper arm capsule + bulging bicep peak & tricep horseshoe
+        drawCapSeg(renderer, shW, elW, 0.245, 0.240, skin, 1, hulkEm, 1.24);
+        drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, 0.052, 0, 0, 0.21, 0.34, 0.14, skinLit, 'hi', hulkEm);
+        drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, -0.045, 0, 0.02, 0.19, 0.30, 0.13, skinDark, 'hi', hulkEm);
 
-        // Titanic Hulk fists
-        drawSph(renderer, wrW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.175, 0.16, 0.175, skinDark, 1, 0);
-        const fOrient = drawBoneSeg(renderer, wrW, fistW, 0.19, 0.16, skin, 1, 0);
-        drawHi(renderer, fistW, fOrient.yaw, fOrient.pitch, 0, 0.24, 0.22, 0.22, skinLit, 1, 0);
+        // Seamless high-poly elbow ball + massive muscular ape forearm capsule
+        drawHi(renderer, elW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.23, 0.22, 0.23, skin, 1, hulkEm);
+        drawCapSeg(renderer, elW, wrW, 0.270, 0.260, skin, 1, hulkEm, 1.24);
+        drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.062, 0, 0.02, 0.23, 0.38, 0.15, skinLit, 'hi', hulkEm);
 
-        // Escalating green gamma aura + highest-charge crackling green energy arcs!
+        // Seamless wrist & sculpted titanic knuckles/fists (all smooth hiSpheres/capsules, zero flat cubes!)
+        drawHi(renderer, wrW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.20, 0.18, 0.20, skinDark, 1, hulkEm);
+        const fOrient = drawCapSeg(renderer, wrW, fistW, 0.22, 0.18, skin, 1, hulkEm, 1.24);
+        drawHi(renderer, fistW, fOrient.yaw, fOrient.pitch, 0, 0.27, 0.25, 0.25, skinLit, 1, hulkEm);
+
         if (gammaFrac > 0.08) {
           drawGlow(renderer, fistW, 0.14 + gammaFrac * 0.24, 0.14 + gammaFrac * 0.24, 0.14 + gammaFrac * 0.24, EYE_GAMMA, 0.45 + gammaFrac * 0.50, 1.4 + gammaFrac * 2.4);
         }
@@ -545,7 +559,6 @@ window.Kaiju3D = window.Kaiju3D || {};
             );
             renderer.pushGlowSphere(ax, ay, az, 0.06, 0.06, 0.06, 0.78, 1.0, 0.62, 0.96, 3.8);
           }
-          // Crackling gamma bolts arching across shoulder traps
           const sAng = time * 23 + side * 2.1;
           renderer.pushGlowCylinder(
             shW.x + Math.cos(sAng) * 0.22, shW.y + 0.18 + Math.sin(sAng) * 0.10, shW.z + Math.sin(sAng) * 0.20,
@@ -560,44 +573,48 @@ window.Kaiju3D = window.Kaiju3D || {};
         drawGlow(renderer, torsoXf(0, torsoY + 0.10, 0.06), 0.72, 0.85, 0.72, EYE_GAMMA, 0.24, 1.8);
       }
 
-      // 4. 2008 Head: Heavy Brow, Wild Mop Hair, Snarling Jaw & Gamma-Glowing Eyes
-      const roarPitch = roaring > 0.04 ? -0.68 * roaring : 0; // Roar skyward!
-      const headPitchDelta = roarPitch + (jumpCharge * -0.22) + (human.heldCar ? -0.24 : 0);
+      // 4. Organic Sculpted 2012 Hulk Head: Ape-Forward Carriage, Curved Brow, Sculpted Jaw & Hair Locks
+      const roarPitch = roaring > 0.04 ? -0.68 * roaring : 0;
+      const headPitchDelta = roarPitch + (jumpCharge * -0.22) + (human.heldCar ? -0.24 : 0) + enragedHuff * 0.04;
       const oHead = torsoOri(0, headPitchDelta, 0);
-      const headY = torsoY + 0.46 + (roaring > 0.04 ? 0.06 * roaring : 0);
+      // Forward ape-like head position recessed smoothly into massive trap dome (zero neck gap on sky roar!)
+      const headY = torsoY + 0.41 + (roaring > 0.04 ? 0.04 * roaring : 0);
+      const headZ = 0.095;
 
-      // Massive bull neck buried inside Hulk traps + neck gamma veins
-      drawCyl(renderer, torsoXf(0, torsoY + 0.32, 0.02), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.23, 0.16, 0.23, skinDark, 1, 0);
+      // Seamless rounded bull-neck connecting upper spine directly into skull base
+      drawHi(renderer, torsoXf(0, torsoY + 0.30, 0.055), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.32, 0.26, 0.30, skinDark, 1, hulkEm);
+      drawHi(renderer, torsoXf(0, torsoY + 0.36, 0.075), oHead.yaw, oHead.pitch, oHead.roll, 0.27, 0.20, 0.26, skin, 1, hulkEm);
+
+      // Organic high-poly cranium, broad cheekbones & sculpted heavy jaw
+      drawHi(renderer, torsoXf(0, headY + 0.02, headZ - 0.01), oHead.yaw, oHead.pitch, oHead.roll, 0.275, 0.29, 0.29, skin, 1, hulkEm);
+      drawHi(renderer, torsoXf(0, headY - 0.065, headZ + 0.048), oHead.yaw, oHead.pitch, oHead.roll, 0.23, 0.145, 0.20, skinLit, 1, hulkEm);
+      drawHi(renderer, torsoXf(0, headY + 0.00, headZ + 0.088), oHead.yaw, oHead.pitch, oHead.roll, 0.075, 0.065, 0.085, skinLit, 1, hulkEm);
+
+      // Flowing dark 2012 shaggy mop hair (rounded locks hugging skull)
+      drawHi(renderer, torsoXf(0, headY + 0.125, headZ - 0.025), oHead.yaw, oHead.pitch, oHead.roll, 0.285, 0.13, 0.30, HAIR, 1, 0);
+      drawHi(renderer, torsoXf(0, headY + 0.035, headZ - 0.105), oHead.yaw, oHead.pitch, oHead.roll, 0.26, 0.21, 0.15, HAIR, 1, 0);
       for (const side of [-1, 1]) {
-        drawBox(renderer, torsoXf(side * 0.10, torsoY + 0.33, 0.12), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.022, 0.14, 0.022, veinRgb, 1, veinEm);
+        drawHi(renderer, torsoXf(side * 0.065, headY + 0.11, headZ + 0.055), oHead.yaw, oHead.pitch + 0.18, oHead.roll + side * 0.12, 0.15, 0.085, 0.14, HAIR, 1, 0);
       }
 
-      // Cranium & squared rugged 2008 jaw
-      drawHi(renderer, torsoXf(0, headY + 0.02, 0.00), oHead.yaw, oHead.pitch, oHead.roll, 0.26, 0.28, 0.27, skin, 1, 0);
-      drawBox(renderer, torsoXf(0, headY - 0.065, 0.055), oHead.yaw, oHead.pitch, oHead.roll, 0.21, 0.12, 0.18, skinLit, 1, 0);
-
-      // Wild dark shaggy 2008 Hulk hair mop
-      drawHi(renderer, torsoXf(0, headY + 0.12, -0.02), oHead.yaw, oHead.pitch, oHead.roll, 0.27, 0.12, 0.28, HAIR, 1, 0);
-      drawHi(renderer, torsoXf(0, headY + 0.03, -0.10), oHead.yaw, oHead.pitch, oHead.roll, 0.25, 0.20, 0.14, HAIR, 1, 0);
-      drawBox(renderer, torsoXf(0, headY + 0.11, 0.08), oHead.yaw, oHead.pitch + 0.22, oHead.roll, 0.22, 0.06, 0.10, HAIR, 1, 0);
-
-      // Pronounced heavy brow ridge + glowing green eyes on high gamma charge
-      drawBox(renderer, torsoXf(0, headY + 0.062, 0.125), oHead.yaw, oHead.pitch + 0.12, oHead.roll, 0.20, 0.044, 0.06, skinDark, 1, 0);
+      // Heavy organic arched Neanderthal brow + deep recessed eye sockets & gamma-glowing eyes
       for (const side of [-1, 1]) {
+        const oBrow = torsoOri(0, headPitchDelta + 0.12, side * 0.16);
         const oEye = torsoOri(0, headPitchDelta, side * 0.16);
-        drawBox(renderer, torsoXf(side * 0.052, headY + 0.038, 0.132), oEye.yaw, oEye.pitch, oEye.roll, 0.048, 0.018, 0.024, HAIR, 1, 0);
-        drawBox(renderer, torsoXf(side * 0.052, headY + 0.038, 0.139), oEye.yaw, oEye.pitch, oEye.roll, 0.036, 0.012, 0.018, eyeRgb, 1, eyeEm);
+        drawHi(renderer, torsoXf(side * 0.054, headY + 0.062, headZ + 0.102), oBrow.yaw, oBrow.pitch, oBrow.roll, 0.115, 0.048, 0.070, skinDark, 1, hulkEm);
+        drawHi(renderer, torsoXf(side * 0.052, headY + 0.036, headZ + 0.115), oEye.yaw, oEye.pitch, oEye.roll, 0.052, 0.022, 0.030, HAIR, 1, 0);
+        drawHi(renderer, torsoXf(side * 0.052, headY + 0.036, headZ + 0.122), oEye.yaw, oEye.pitch, oEye.roll, 0.038, 0.015, 0.022, eyeRgb, 1, eyeEm);
         if (isPeakGamma) {
-          drawGlow(renderer, torsoXf(side * 0.052, headY + 0.038, 0.150), 0.042, 0.032, 0.042, EYE_GAMMA, 0.92, 3.2);
+          drawGlow(renderer, torsoXf(side * 0.052, headY + 0.036, headZ + 0.135), 0.044, 0.034, 0.044, EYE_GAMMA, 0.92, 3.2);
         }
       }
 
-      // Snarling roaring open mouth & teeth (widens dramatically on R "HULK SMASH!!!!")
-      const jawDrop = (roaring > 0.04 || gammaFrac > 0.35) ? (0.045 * Math.max(roaring, gammaFrac * 0.6)) : 0;
-      drawBox(renderer, torsoXf(0, headY - 0.045 - jawDrop * 0.4, 0.128), oHead.yaw, oHead.pitch, oHead.roll, 0.11, 0.022 + jawDrop * 1.1, 0.034, HAIR, 1, 0);
-      drawBox(renderer, torsoXf(0, headY - 0.036, 0.135), oHead.yaw, oHead.pitch, oHead.roll, 0.088, 0.012, 0.022, TEETH, 1, 0);
+      // Snarling organic mouth & curved teeth arch
+      const jawDrop = (roaring > 0.04 || gammaFrac > 0.35 || punchWind > 0.3) ? (0.048 * Math.max(roaring, gammaFrac * 0.6, punchWind * 0.4)) : 0;
+      drawHi(renderer, torsoXf(0, headY - 0.045 - jawDrop * 0.4, headZ + 0.112), oHead.yaw, oHead.pitch, oHead.roll, 0.115, 0.028 + jawDrop * 1.1, 0.042, HAIR, 1, 0);
+      drawHi(renderer, torsoXf(0, headY - 0.036, headZ + 0.120), oHead.yaw, oHead.pitch, oHead.roll, 0.092, 0.016, 0.028, TEETH, 1, 0);
       if (jawDrop > 0.015) {
-        drawBox(renderer, torsoXf(0, headY - 0.062 - jawDrop * 0.7, 0.132), oHead.yaw, oHead.pitch, oHead.roll, 0.080, 0.012, 0.022, TEETH, 1, 0);
+        drawHi(renderer, torsoXf(0, headY - 0.064 - jawDrop * 0.7, headZ + 0.116), oHead.yaw, oHead.pitch, oHead.roll, 0.084, 0.016, 0.026, TEETH, 1, 0);
       }
     }
   });

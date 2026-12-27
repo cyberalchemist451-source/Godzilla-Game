@@ -292,6 +292,26 @@ window.Kaiju3D = window.Kaiju3D || {};
     return bodyPitch + Math.PI - jointPitch;
   }
 
+  function drawCapSeg(renderer, aW, bW, radX, radZ, rgb, a, em, overlap = 1.18) {
+    const dx = bW.x - aW.x;
+    const dy = bW.y - aW.y;
+    const dz = bW.z - aW.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.002) return { yaw: 0, pitch: 0 };
+    const bYaw = Math.atan2(dx, dz);
+    const bPitch = Math.atan2(Math.hypot(dx, dz), dy);
+    const fn = typeof renderer.pushCapsule === 'function' ? renderer.pushCapsule.bind(renderer) : renderer.pushCylinder.bind(renderer);
+    fn(
+      (aW.x + bW.x) * 0.5,
+      (aW.y + bW.y) * 0.5,
+      (aW.z + bW.z) * 0.5,
+      bYaw, bPitch, 0,
+      radX, len * overlap, radZ,
+      rgb[0], rgb[1], rgb[2], a ?? 1, em ?? 0
+    );
+    return { yaw: bYaw, pitch: bPitch };
+  }
+
   window.Kaiju3D.HumanRig = {
     tint,
     makeXform,
@@ -305,6 +325,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     drawLaserBeam,
     drawTaperedBeam,
     drawBoneSeg,
+    drawCapSeg,
     basisYXZ,
     drawPlateOnBone,
     limbStep

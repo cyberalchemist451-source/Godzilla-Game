@@ -1141,17 +1141,24 @@ window.Kaiju3D.HumanRegistry = (function () {
         let twistRate = 12;
         if (this.clawTimer > 0 && !this.activeBeam && !this.activeChest) {
           const p = Math.max(0, Math.min(1, 1 - this.clawTimer / (this.clawDuration || 0.36)));
-          const pEnv = p <= 0 ? 0 : p < 0.10 ? Math.sin((p / 0.10) * Math.PI * 0.5) : p < 0.58 ? 1 : 0.5 + 0.5 * Math.cos(((p - 0.58) / 0.42) * Math.PI);
-          const pDrive = p <= 0.12
-            ? 0
-            : p < 0.36
-              ? Math.sin(((p - 0.12) / 0.24) * Math.PI * 0.5)
-              : p < 0.62
-                ? 1
-                : 0.5 + 0.5 * Math.cos(((p - 0.62) / 0.38) * Math.PI);
-          const pCoil = pEnv * (1 - pDrive);
-          targetTwist = (this.clawSide || 1) * (0.24 * pCoil - 0.66 * pDrive);
-          twistRate = 26;
+          if (this.id === 'hulk' && this.clawKind === 'punch') {
+            const pW = p < 0.38 ? Math.sin((p / 0.38) * Math.PI * 0.5) : p < 0.58 ? Math.cos(((p - 0.38) / 0.20) * Math.PI * 0.5) : 0;
+            const pA = p < 0.30 ? 0 : p < 0.72 ? Math.sin(((p - 0.30) / 0.42) * Math.PI * 0.5) : Math.cos(((p - 0.72) / 0.28) * Math.PI * 0.5);
+            targetTwist = (this.clawSide || 1) * (0.48 * pW - 0.74 * pA);
+            twistRate = 22;
+          } else {
+            const pEnv = p <= 0 ? 0 : p < 0.10 ? Math.sin((p / 0.10) * Math.PI * 0.5) : p < 0.58 ? 1 : 0.5 + 0.5 * Math.cos(((p - 0.58) / 0.42) * Math.PI);
+            const pDrive = p <= 0.12
+              ? 0
+              : p < 0.36
+                ? Math.sin(((p - 0.12) / 0.24) * Math.PI * 0.5)
+                : p < 0.62
+                  ? 1
+                  : 0.5 + 0.5 * Math.cos(((p - 0.62) / 0.38) * Math.PI);
+            const pCoil = pEnv * (1 - pDrive);
+            targetTwist = (this.clawSide || 1) * (0.24 * pCoil - 0.66 * pDrive);
+            twistRate = 26;
+          }
         } else if (!this.isFlying && this.walkIntensity > 0.08 && !this.activeBeam && !this.activeChest && !this.landPoseTimer) {
           targetTwist = Math.sin(this.walkPhase) * (0.11 + (this.sprintIntensity || 0) * 0.07) * this.walkIntensity;
         } else if (world && world.aim && (this.activeBeam || this.activeChest || this.fireArmTimer > 0)) {
