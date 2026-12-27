@@ -65,6 +65,7 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.beamChargeRatio = 0;
       this.chestChargeRatio = 0;
       this.jumpCharge = 0;
+      this.jumpHoldTime = 0;
       this.wasJumpChargeHeld = false;
       this.isChargedJumping = false;
       this.heldCar = null;
@@ -204,13 +205,33 @@ window.Kaiju3D.HumanRegistry = (function () {
       return this.handleSpacePress(world);
     }
 
+    _launchQuickJump(world) {
+      if (this.slamState || this.y > (this.groundY ?? 0) + 0.24) return false;
+      const tapVy = this.def.stats.jumpSpeed ?? 11.6;
+      this.vy = tapVy;
+      this.y = (this.groundY ?? 0) + 0.04;
+      this.isChargedJumping = false;
+      this.jumpCharge = 0;
+      this.jumpHoldTime = 0;
+      if (world && world.vfx) {
+        world.vfx.addShake(0.28, 0.10);
+        if (typeof world.vfx.spawnShockwave === 'function') {
+          world.vfx.spawnShockwave(this.x, this.y + 0.04, this.z, 1.65, 0.36, 0.96, 0.36, 0.18);
+        }
+      }
+      if (world && world.sfx && typeof world.sfx.playHulkJump === 'function') {
+        world.sfx.playHulkJump(0.12, false);
+      }
+      return true;
+    }
+
     _launchChargedJump(world, sprint) {
       if (this.slamState || this.y > (this.groundY ?? 0) + 0.24) {
         this.jumpCharge = 0;
         return false;
       }
-      const c = MathUtil.clamp(this.jumpCharge || 0.16, 0.14, 1.0);
-      const minVy = this.def.stats.jumpSpeed ?? 9.5;
+      const c = MathUtil.clamp(this.jumpCharge || 0.14, 0.14, 1.0);
+      const minVy = this.def.stats.minChargeJumpSpeed ?? 15.0;
       const maxVy = this.def.stats.maxChargeJumpSpeed ?? 39.0;
       const sprintBonus = sprint ? (this.def.stats.jumpSprintDistanceMult ?? 1.75) : 1.0;
       const fwdSpd = (7.5 + c * 25.0) * sprintBonus;
@@ -852,13 +873,32 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.sprintIntensity = MathUtil.lerp(this.sprintIntensity, wantsSprint ? 1 : 0, Math.min(1, dt * 8));
 
       if (this.canChargeJump()) {
-        const chargingNow = Boolean(input.jumpChargeHeld) && !this.slamState && this.y <= (this.groundY ?? 0) + 0.16;
-        if (chargingNow) {
-          this.jumpCharge = Math.min(1.0, (this.jumpCharge || 0.14) + dt * (this.def.stats.jumpChargeSpeed ?? 1.05));
+        const grounded = !this.slamState && this.y <= (this.groundY ?? 0) + 0.16;
+        const holdingNow = Boolean(input.jumpChargeHeld) && grounded;
+        const chargeDelay = this.def.stats.jumpChargeDelay ?? 1.0;
+        if (holdingNow) {
+          this.jumpQueued = false;
           this.wasJumpChargeHeld = true;
-        } else if (this.wasJumpChargeHeld) {
+          this.jumpHoldTime = (this.jumpHoldTime || 0) + dt;
+          if (this.jumpHoldTime >= chargeDelay) {
+            this.jumpCharge = Math.min(1.0, (this.jumpCharge || 0.14) + dt * (this.def.stats.jumpChargeSpeed ?? 1.05));
+          } else {
+            this.jumpCharge = 0;
+          }
+        } else if (this.wasJumpChargeHeld || this.jumpQueued) {
+          const charged = (this.jumpHoldTime || 0) >= chargeDelay && this.jumpCharge > 0.02;
           this.wasJumpChargeHeld = false;
-          this._launchChargedJump(world, Boolean(input.sprint));
+          this.jumpQueued = false;
+          this.jumpHoldTime = 0;
+          if (charged) {
+            this._launchChargedJump(world, Boolean(input.sprint));
+          } else {
+            this.jumpCharge = 0;
+            this._launchQuickJump(world);
+          }
+        } else {
+          this.jumpHoldTime = 0;
+          this.jumpCharge = 0;
         }
       }
 
@@ -1054,7 +1094,7 @@ window.Kaiju3D.HumanRegistry = (function () {
               world.vfx.spawnShockwave(this.x, this.y + 0.1, this.z, 5.5, 0.52, 0.88, 0.42, 0.34);
             }
             if (world.sfx && typeof world.sfx.playGroundSlam === 'function') world.sfx.playGroundSlam();
-          } else if (impactVy < -10.5 && this.isArticulatedHuman()) this.landPoseTimer = Math.max(this.landPoseTimer, 0.44);
+          } else if (impactVy < (this.canChargeJump() ? -14.2 : -10.5) && this.isArticulatedHuman()) this.landPoseTimer = Math.max(this.landPoseTimer, 0.44);
           else if (impactVy < -3.6 && this.isArticulatedHuman()) this.landSquashTimer = Math.max(this.landSquashTimer, 0.22);
         }
       }

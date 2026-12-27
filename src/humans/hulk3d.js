@@ -45,8 +45,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       energyRegen: 20,
       maxHp: 340,
       hpRegen: 10,
-      jumpSpeed: 9.8,
+      jumpSpeed: 11.6,
+      minChargeJumpSpeed: 15.0,
       maxChargeJumpSpeed: 40.0,
+      jumpChargeDelay: 1.0,
       jumpChargeSpeed: 1.05,
       jumpSprintDistanceMult: 1.78,
       gravity: 22,
@@ -512,9 +514,10 @@ window.Kaiju3D = window.Kaiju3D || {};
           armSpread = armSpread + (targetSpread - armSpread) * punchEnv;
           elbowBend = walkElbow + (targetElbow - walkElbow) * punchEnv;
         } else if (airborneJump) {
-          armPitch = (human.vy || 0) > 0 ? 2.15 : 1.05;
-          armSpread = side * 0.44;
-          elbowBend = 0.35;
+          const superAir = Boolean(human.isChargedJumping);
+          armPitch = (human.vy || 0) > 0 ? (superAir ? 2.15 : 1.05) : (superAir ? 1.05 : 0.62);
+          armSpread = side * (superAir ? 0.44 : 0.24);
+          elbowBend = superAir ? 0.35 : 0.48;
         }
 
         const shLocal = { x: side * 0.47, y: torsoY + 0.15 + shHuffY, z: 0.02 + enragedHuff * 0.015 };

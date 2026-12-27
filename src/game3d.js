@@ -345,7 +345,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       moveRows.push(['Q / E', 'Strafe', 'Sidestep on the ground; bank and steer while flying.']);
       moveRows.push(['Shift', 'Sprint / Boost', kaiju.canChargeJump() ? 'Feral sprint; greatly increases Space jump distance.' : 'Hold while moving or flying to boost speed.']);
       if (kaiju.canChargeJump()) {
-        moveRows.push(['Space', 'Charge Jump', 'Hold to charge height & distance, release to leap.']);
+        moveRows.push(['Space', 'Jump / Super Leap', 'Tap for a 10 ft jump; hold 1s+ to charge a super leap.']);
       } else {
         moveRows.push(['Space', 'Jump / Fly', 'Tap to jump; double-tap to fly and hold to climb.']);
         moveRows.push(['X', 'Descend / Land', 'Hold while airborne to drop altitude and land.']);
@@ -1180,7 +1180,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         updateAim3D();
         if (isHumanMode() && typeof kaiju.canChargeJump === 'function' && kaiju.canChargeJump()) {
           if (kaiju.y <= (kaiju.groundY ?? 0) + 0.16 && !kaiju.slamState) {
-            kaiju.jumpCharge = Math.max(kaiju.jumpCharge || 0, 0.16);
+            kaiju.jumpQueued = true;
           }
         } else if (isHumanMode() && typeof kaiju.handleSpacePress === 'function') kaiju.handleSpacePress(frameWorld);
         else kaiju.toggleFlight(frameWorld);
@@ -1465,16 +1465,13 @@ window.Kaiju3D = window.Kaiju3D || {};
         updateAim3D();
         if (isHumanMode() && typeof kaiju.canChargeJump === 'function' && kaiju.canChargeJump()) {
           if (kaiju.y <= (kaiju.groundY ?? 0) + 0.16 && !kaiju.slamState) {
-            kaiju.jumpCharge = Math.max(kaiju.jumpCharge || 0, 0.16);
+            kaiju.jumpQueued = true;
           }
         } else if (isHumanMode() && typeof kaiju.handleSpacePress === 'function') kaiju.handleSpacePress(frameWorld);
         else kaiju.toggleFlight(frameWorld);
         if (isHumanMode() && typeof kaiju.canChargeJump === 'function' && kaiju.canChargeJump()) {
           touchState.flyPointerId = e.pointerId;
           touchState.flyHeld = true;
-          if (kaiju.y <= (kaiju.groundY ?? 0) + 0.16 && !kaiju.slamState) {
-            kaiju.jumpCharge = Math.max(kaiju.jumpCharge || 0, 0.16);
-          }
           if (typeof ui.touchBtnFly.setPointerCapture === 'function') {
             try { ui.touchBtnFly.setPointerCapture(e.pointerId); } catch (_) {}
           }
