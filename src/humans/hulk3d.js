@@ -380,16 +380,16 @@ window.Kaiju3D = window.Kaiju3D || {};
       // Colossal broad chest & mountainous trapezius yoke (2008 feral silhouette!)
       drawHi(renderer, torsoXf(0, torsoY + 0.06, 0.04), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.96, 0.56, 0.62, skin, 1, 0);
       for (const side of [-1, 1]) {
-        const oPec = torsoOri(side * 0.14, -0.05, side * 0.08);
+        const oPec = torsoOri(side * 0.12, -0.04, side * 0.06);
         const oTrap = torsoOri(0, -0.22, side * 0.28);
-        drawHi(renderer, torsoXf(side * 0.22, torsoY + 0.08, 0.24), oPec.yaw, oPec.pitch, oPec.roll, 0.40, 0.28, 0.22, skinLit, 1, 0);
+        drawBox(renderer, torsoXf(side * 0.20, torsoY + 0.08, 0.26), oPec.yaw, oPec.pitch, oPec.roll, 0.36, 0.23, 0.13, skinLit, 1, 0);
         drawHi(renderer, torsoXf(side * 0.22, torsoY + 0.29, -0.02), oTrap.yaw, oTrap.pitch, oTrap.roll, 0.38, 0.22, 0.34, skin, 1, 0);
         drawHi(renderer, torsoXf(side * 0.30, torsoY - 0.02, -0.08), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.32, 0.38, 0.30, skinDark, 1, 0);
 
-        // Bulging chest & shoulder gamma veins (darken naturally or glow radioactive green as B charges!)
+        // Bulging chest & shoulder gamma veins seated flush across upper chest
         const oVeinChest = torsoOri(side * 0.16, 0.05, side * 0.35);
-        drawBox(renderer, torsoXf(side * 0.19, torsoY + 0.14, 0.31), oVeinChest.yaw, oVeinChest.pitch, oVeinChest.roll, 0.024, 0.22, 0.022, veinRgb, 1, veinEm);
-        drawBox(renderer, torsoXf(side * 0.31, torsoY + 0.19, 0.22), oVeinChest.yaw, oVeinChest.pitch, oVeinChest.roll, 0.026, 0.18, 0.022, veinRgb, 1, veinEm);
+        drawBox(renderer, torsoXf(side * 0.18, torsoY + 0.13, 0.325), oVeinChest.yaw, oVeinChest.pitch, oVeinChest.roll, 0.022, 0.20, 0.016, veinRgb, 1, veinEm);
+        drawBox(renderer, torsoXf(side * 0.30, torsoY + 0.18, 0.235), oVeinChest.yaw, oVeinChest.pitch, oVeinChest.roll, 0.024, 0.16, 0.016, veinRgb, 1, veinEm);
       }
       // Muscular dorsal spine ridge
       drawHi(renderer, torsoXf(0, torsoY + 0.12, -0.25), oTorso.yaw, oTorso.pitch, oTorso.roll, 0.34, 0.46, 0.22, skinDark, 1, 0);
@@ -408,7 +408,7 @@ window.Kaiju3D = window.Kaiju3D || {};
         const walkElbow = (0.38 + (1 - armSin) * 0.12 * walkAmt) + Math.max(0, armSin) * 0.28 * walkAmt;
 
         let armPitch = walkArmPitch;
-        let armSpread = side * (0.22 + sprintAmt * 0.08);
+        let armSpread = side * (0.11 + sprintAmt * 0.07);
         let elbowBend = walkElbow;
 
         if (human.heldCar) {
@@ -487,17 +487,17 @@ window.Kaiju3D = window.Kaiju3D || {};
         const wrW = torsoXf(wrist.x, wrist.y, wrist.z);
         const fistW = torsoXf(fist.x, fist.y, fist.z);
 
-        // Huge biceps & gamma veins
+        // Huge biceps & gamma veins seated flush across muscle surface
         drawBoneSeg(renderer, shW, elW, 0.20, 0.195, skin, 1, 0);
         drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, 0.055, 0, 0, 0.17, 0.32, 0.11, skinLit, 'hi');
-        drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, 0.125, side * 0.02, 0, 0.024, 0.28, 0.022, veinRgb, 'box', veinEm);
+        drawPlateOnBone(renderer, shW, elW, torsoRightW, torsoFwdW, 0.098, side * 0.015, 0, 0.020, 0.26, 0.016, veinRgb, 'box', veinEm);
 
         // Massive thick forearms + branching glowing gamma veins
         drawSph(renderer, elW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.195, 0.185, 0.195, skinDark, 1, 0);
         drawBoneSeg(renderer, elW, wrW, 0.235, 0.225, skin, 1, 0);
         drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.065, 0, 0, 0.20, 0.36, 0.12, skinLit, 'hi');
-        drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.135, side * 0.03, 0, 0.028, 0.34, 0.024, veinRgb, 'box', veinEm);
-        drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.09, -side * 0.08, 0.02, 0.022, 0.30, 0.022, veinRgb, 'box', veinEm);
+        drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.110, side * 0.022, 0, 0.022, 0.32, 0.016, veinRgb, 'box', veinEm);
+        drawPlateOnBone(renderer, elW, wrW, torsoRightW, torsoFwdW, 0.078, -side * 0.065, 0.02, 0.018, 0.28, 0.016, veinRgb, 'box', veinEm);
 
         // Titanic Hulk fists
         drawSph(renderer, wrW, oTorso.yaw, oTorso.pitch, oTorso.roll, 0.175, 0.16, 0.175, skinDark, 1, 0);

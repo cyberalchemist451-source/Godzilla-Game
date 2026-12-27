@@ -909,23 +909,27 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.energyText.textContent = enLabel;
     }
     if (ui.touchBtnGrab && isHumanMode()) {
-      ui.touchBtnGrab.textContent = soldiers.held ? 'THROW' : 'GRAB';
+      const carrying = Boolean(kaiju.heldCar || soldiers.held);
+      ui.touchBtnGrab.textContent = carrying ? 'THROW' : (typeof kaiju.canGrabCars === 'function' && kaiju.canGrabCars() ? 'CAR' : 'GRAB');
     }
 
-    if (kaiju.canFly()) {
+    if (kaiju.canFly() || (typeof kaiju.canChargeJump === 'function' && kaiju.canChargeJump())) {
       const alt = `${Math.round(kaiju.y)}m`;
       if (alt !== hudCache.altText) {
         hudCache.altText = alt;
         ui.altitudeText.textContent = alt;
       }
+      const isChargeJump = typeof kaiju.canChargeJump === 'function' && kaiju.canChargeJump();
       if (ui.touchBtnFly) {
-        ui.touchBtnFly.textContent = isHumanMode()
-          ? (kaiju.isFlying ? 'CLIMB' : 'JUMP')
-          : (kaiju.isFlying ? 'LAND' : 'FLY');
-        ui.touchBtnFly.classList.toggle('active-toggle', Boolean(isHumanMode() && kaiju.isFlying));
+        ui.touchBtnFly.textContent = isChargeJump
+          ? 'LEAP'
+          : isHumanMode()
+            ? (kaiju.isFlying ? 'CLIMB' : 'JUMP')
+            : (kaiju.isFlying ? 'LAND' : 'FLY');
+        ui.touchBtnFly.classList.toggle('active-toggle', Boolean(isChargeJump ? (kaiju.jumpCharge > 0) : (isHumanMode() && kaiju.isFlying)));
         ui.touchBtnFly.classList.remove('on-cooldown');
       }
-      if (ui.touchBtnDescend) ui.touchBtnDescend.classList.toggle('hidden', !kaiju.isFlying && !kaiju.isAirborne());
+      if (ui.touchBtnDescend) ui.touchBtnDescend.classList.toggle('hidden', isChargeJump || (!kaiju.isFlying && !kaiju.isAirborne()));
       if (ui.touchBtnChest && isHumanMode()) {
         ui.touchBtnChest.classList.toggle('pressed', Boolean(kaiju.activeChest));
         ui.touchBtnChest.classList.toggle('on-cooldown', !kaiju.activeChest && ((kaiju.cooldowns.chest || 0) > 0 || kaiju.energy < (kaiju.def.abilities.chest?.energyCost || 0)));

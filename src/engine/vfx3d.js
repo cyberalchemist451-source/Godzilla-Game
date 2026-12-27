@@ -686,13 +686,13 @@ window.Kaiju3D.VFX = (function () {
         const fade = frac < 0.18 ? (frac / 0.18) : 1;
         const pulse = 0.88 + Math.sin(cr.phase) * 0.12;
         const rad = cr.radius;
-        // Charred raised crater rim + deep sunken basin + molten green radioactive core
-        renderer.pushCylinder(cr.x, 0.48, cr.z, 0, 0, 0, rad * 2.08, 0.65, rad * 2.08, 0.10, 0.11, 0.10, 0.92 * fade, 0);
-        renderer.pushCylinder(cr.x, 0.56, cr.z, 0, 0, 0, rad * 1.54, 0.52, rad * 1.54, 0.04, 0.06, 0.04, 0.96 * fade, 0);
-        renderer.pushCylinder(cr.x, 0.62, cr.z, 0, 0, 0, rad * 0.92, 0.46, rad * 0.92, 0.18, 0.86, 0.22, 0.86 * fade, 0.82 * pulse * fade);
-        renderer.pushCylinder(cr.x, 0.68, cr.z, 0, 0, 0, rad * 0.46, 0.44, rad * 0.46, 0.62, 1.0, 0.44, 0.94 * fade, 1.0 * pulse * fade);
+        // Charred dark obsidian-basalt blast crater basin + compact glowing emerald center vent
+        renderer.pushCylinder(cr.x, 0.44, cr.z, 0, 0, 0, rad * 2.12, 0.62, rad * 2.12, 0.11, 0.12, 0.10, 0.94 * fade, 0);
+        renderer.pushCylinder(cr.x, 0.50, cr.z, 0, 0, 0, rad * 1.82, 0.52, rad * 1.82, 0.04, 0.06, 0.04, 0.96 * fade, 0);
+        renderer.pushCylinder(cr.x, 0.54, cr.z, 0, 0, 0, rad * 0.46, 0.44, rad * 0.46, 0.12, 0.58, 0.16, 0.88 * fade, 0.68 * pulse * fade);
+        renderer.pushCylinder(cr.x, 0.57, cr.z, 0, 0, 0, rad * 0.22, 0.42, rad * 0.22, 0.36, 1.0, 0.34, 0.94 * fade, 0.95 * pulse * fade);
         if (renderer.pushGlowSphere) {
-          renderer.pushGlowSphere(cr.x, 2.5, cr.z, rad * 1.25, 6.5, rad * 1.25, 0.26, 0.98, 0.28, 0.34 * pulse * fade, 2.0);
+          renderer.pushGlowSphere(cr.x, 2.2, cr.z, rad * 0.85, 5.5, rad * 0.85, 0.22, 0.95, 0.26, 0.22 * pulse * fade, 1.8);
         }
       }
 
@@ -703,12 +703,12 @@ window.Kaiju3D.VFX = (function () {
         if (dx * dx + dz * dz > cullSq) continue;
         const heat = Math.max(0, Math.min(1, gc.life / gc.maxLife));
         const fade = heat < 0.18 ? (heat / 0.18) : 1;
-        const em = Math.min(1.0, 0.45 + heat * 0.85);
-        // Dark cracked seam under blazing molten gamma green fissure
-        renderer.pushBox(gc.x, 0.44, gc.z, gc.width * 1.9, 0.22, gc.len * 1.06, 0.05, 0.07, 0.05, 0.92 * fade, 0, gc.yaw, 0, 0);
-        renderer.pushBox(gc.x, 0.56, gc.z, gc.width, 0.24, gc.len, 0.24, 1.0, 0.30, 0.95 * fade, em, gc.yaw, 0, 0);
+        const em = Math.min(1.0, 0.55 + heat * 0.85);
+        // Deep dark jagged earth fissure under blazing molten gamma green crack
+        renderer.pushBox(gc.x, 0.58, gc.z, gc.width * 1.95, 0.24, gc.len * 1.06, 0.03, 0.05, 0.03, 0.95 * fade, 0, gc.yaw, 0, 0);
+        renderer.pushBox(gc.x, 0.66, gc.z, gc.width * 0.92, 0.24, gc.len, 0.34, 1.0, 0.32, 0.98 * fade, em, gc.yaw, 0, 0);
         if (renderer.pushGlowSphere) {
-          renderer.pushGlowSphere(gc.x, 0.85, gc.z, gc.width * 2.2, 0.9, gc.len * 0.58, 0.32, 1.0, 0.36, 0.40 * fade * heat, 1.8, gc.yaw, 0, 0);
+          renderer.pushGlowSphere(gc.x, 0.95, gc.z, gc.width * 1.9, 0.85, gc.len * 0.56, 0.32, 1.0, 0.36, 0.36 * fade * heat, 1.8, gc.yaw, 0, 0);
         }
       }
 
