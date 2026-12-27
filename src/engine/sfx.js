@@ -39,6 +39,10 @@ window.Kaiju3D.SFX = (function () {
       this.nextNoteTime = 0;
       this.musicTheme = 'godzilla';
       this._primed = false;
+      this._voiceBuffers = {};
+      this._voiceLoading = {};
+      this._activeVoiceClip = null;
+      this._pendingVoicePlay = null;
     }
 
     unlock() {
@@ -270,6 +274,7 @@ window.Kaiju3D.SFX = (function () {
             }
           });
         }
+        this.preloadVoices();
       }
 
       // Play a silent 1-sample buffer inside user gestures to satisfy strict iOS Safari / mobile Web Audio unlock
@@ -2728,14 +2733,126 @@ window.Kaiju3D.SFX = (function () {
       }
     }
 
+    _voiceUrl(key) {
+      if (key === 'hulk') return 'assets/audio/hulk-smash.mp3?v=voice1';
+      if (key === 'ironmonger') return 'assets/audio/ironmonger-scraps.mp3?v=voice1';
+      if (key === 'ironman') return 'assets/audio/ironman-line.mp3?v=voice1';
+      return null;
+    }
+
+    _preloadVoiceClip(key) {
+      const url = this._voiceUrl(key);
+      if (!url || !this.ctx || this._voiceBuffers[key] || this._voiceLoading[key]) return;
+      if (typeof fetch !== 'function') return;
+      this._voiceLoading[key] = fetch(url)
+        .then((r) => (r && r.ok ? r.arrayBuffer() : null))
+        .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
+        .then((decoded) => {
+          if (decoded) {
+            this._voiceBuffers[key] = decoded;
+            const pend = this._pendingVoicePlay;
+            if (pend && pend.key === key && (Date.now() - pend.ts) < 1500) {
+              this._pendingVoicePlay = null;
+              this._playVoiceClip(pend.key, pend.opts);
+            }
+          }
+        })
+        .catch(() => {})
+        .finally(() => { delete this._voiceLoading[key]; });
+    }
+
+    preloadVoices() {
+      this._preloadVoiceClip('hulk');
+      this._preloadVoiceClip('ironmonger');
+      this._preloadVoiceClip('ironman');
+    }
+
+    _stopActiveVoiceClip() {
+      const prev = this._activeVoiceClip;
+      if (!prev || !this.ctx) return;
+      this._activeVoiceClip = null;
+      const now = this.ctx.currentTime;
+      try { prev.gain.gain.setTargetAtTime(0, now, 0.004); } catch (_) {}
+      try { prev.src.stop(now + 0.016); } catch (_) {}
+    }
+
+    _playVoiceClip(key, opts = {}) {
+      if (this.muted || !this.isReady()) return false;
+      const buf = this._voiceBuffers[key];
+      if (!buf) {
+        this._pendingVoicePlay = { key, opts, ts: Date.now() };
+        this._preloadVoiceClip(key);
+        return false;
+      }
+      this._pendingVoicePlay = null;
+      this._stopActiveVoiceClip();
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = opts.playbackRate || 1.0;
+
+      const gain = ctx.createGain();
+      const vol = opts.gain ?? 0.95;
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.008);
+
+      let tail = src;
+      if (opts.helmetPresence) {
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = opts.highpass || 120;
+        const eq = ctx.createBiquadFilter();
+        eq.type = 'peaking';
+        eq.frequency.value = opts.peakFreq || 1800;
+        eq.Q.value = 1.2;
+        eq.gain.value = opts.peakGain || 3.2;
+        tail.connect(hp);
+        hp.connect(eq);
+        tail = eq;
+      }
+      if (opts.grit && this.warmCurve) {
+        const ws = ctx.createWaveShaper();
+        ws.curve = this.warmCurve;
+        ws.oversample = '2x';
+        tail.connect(ws);
+        tail = ws;
+      }
+      tail.connect(gain);
+      gain.connect(out);
+      if (opts.roarEcho && this.roarEchoIn) gain.connect(this.roarEchoIn);
+      if (opts.hallSend && this.sfxHallSend) {
+        const hG = ctx.createGain();
+        hG.gain.value = opts.hallSend;
+        gain.connect(hG);
+        hG.connect(this.sfxHallSend);
+      }
+
+      this._duckMusic(opts.duck ?? 0.36, buf.duration + 0.15, 0.55);
+      src.start(now, 0);
+      this._activeVoiceClip = { src, gain, key };
+      src.onended = () => {
+        if (this._activeVoiceClip && this._activeVoiceClip.src === src) {
+          this._activeVoiceClip = null;
+        }
+      };
+      return true;
+    }
+
     playHulkRoar(line = 'Hulk smash!') {
       if (this.muted) return;
-      try {
-        if (typeof speechSynthesis !== 'undefined') {
-          if (this._staneSpeechTimer) {
-            clearTimeout(this._staneSpeechTimer);
-            this._staneSpeechTimer = null;
-          }
+      const played = this._playVoiceClip('hulk', {
+        gain: 1.15,
+        playbackRate: 0.96,
+        grit: true,
+        roarEcho: true,
+        hallSend: 0.48,
+        duck: 0.28
+      });
+      if (!played && typeof location !== 'undefined' && location.protocol === 'file:' && typeof speechSynthesis !== 'undefined') {
+        try {
           speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(line);
           const voice = this._pickStaneVoice();
@@ -2744,9 +2861,9 @@ window.Kaiju3D.SFX = (function () {
           utter.rate = 0.88;
           utter.volume = 1.0;
           speechSynthesis.speak(utter);
-        }
-      } catch (_) {}
-      this._playHulkCreatureRoar(1.48, 0.34);
+        } catch (_) {}
+      }
+      this._playHulkCreatureRoar(1.48, played ? 0.28 : 0.34);
     }
 
     playHulkJump(charge = 0.5, sprinting = false) {
@@ -3030,20 +3147,26 @@ window.Kaiju3D.SFX = (function () {
 
     playIronManLine(line = 'I am... Iron man') {
       if (this.muted) return;
-      try {
-        if (typeof speechSynthesis !== 'undefined') {
-          if (this._staneSpeechTimer) {
-            clearTimeout(this._staneSpeechTimer);
-            this._staneSpeechTimer = null;
-          }
+      const played = this._playVoiceClip('ironman', {
+        gain: 0.95,
+        playbackRate: 1.0,
+        helmetPresence: true,
+        highpass: 130,
+        peakFreq: 2400,
+        peakGain: 3.0,
+        hallSend: 0.22,
+        duck: 0.44
+      });
+      if (!played && typeof location !== 'undefined' && location.protocol === 'file:' && typeof speechSynthesis !== 'undefined') {
+        try {
           speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(line);
           utter.rate = 0.92;
           utter.pitch = 0.82;
           utter.volume = 1;
           speechSynthesis.speak(utter);
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
       if (!this.isReady()) return;
       const ctx = this.ctx;
       const now = ctx.currentTime;
@@ -3074,13 +3197,24 @@ window.Kaiju3D.SFX = (function () {
     }
 
     /**
-     * Angry Obadiah Stane (Jeff Bridges) rant with immediate interruption & restart
+     * Angry Obadiah Stane (Jeff Bridges) delivery with instant restart
      * so rapid R-key taps cleanly reset to the opening "Tony..." syllable.
      */
     playIronMongerLine(line = 'Tony Stark built this in a cave! With a box of scraps!') {
       if (this.muted) return;
-      try {
-        if (typeof speechSynthesis !== 'undefined') {
+      const played = this._playVoiceClip('ironmonger', {
+        gain: 1.02,
+        playbackRate: 1.0,
+        helmetPresence: true,
+        highpass: 110,
+        peakFreq: 1650,
+        peakGain: 3.6,
+        grit: true,
+        hallSend: 0.20,
+        duck: 0.36
+      });
+      if (!played && typeof location !== 'undefined' && location.protocol === 'file:' && typeof speechSynthesis !== 'undefined') {
+        try {
           if (this._staneSpeechTimer) {
             clearTimeout(this._staneSpeechTimer);
             this._staneSpeechTimer = null;
@@ -3093,20 +3227,18 @@ window.Kaiju3D.SFX = (function () {
             const utter = new SpeechSynthesisUtterance(line);
             const voice = this._pickStaneVoice();
             if (voice) utter.voice = voice;
-            // Deep, rough baritone pitch + snapped angry cadence
             utter.pitch = 0.52;
             utter.rate = 1.12;
             utter.volume = 1.0;
             speechSynthesis.speak(utter);
           };
           if (wasBusy) {
-            // Brief yield prevents Chromium SAPI5 from swallowing speak() right after cancel()
             this._staneSpeechTimer = setTimeout(speakNow, 22);
           } else {
             speakNow();
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
 
       if (!this.isReady()) return;
       const ctx = this.ctx;
