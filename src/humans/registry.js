@@ -104,6 +104,8 @@ window.Kaiju3D.HumanRegistry = (function () {
       this.beamRecoil = 0;
       this.necroTimer = 0;
       this.meleeTimer = 0;
+      this.sawRevTimer = 0;
+      this.sawBuzzTimer = 0;
       this.pendingPortalCar = null;
       this.portalEffect = null;
       this.jumpQueued = false;
@@ -520,9 +522,20 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.cooldowns[slotKey] = ability.cooldown ?? 0.36;
         this.ashWeapon = this.ashWeapon === 'chainsaw' ? 'shotgun' : 'chainsaw';
         this.swapTimer = 0.36;
-        if (world && world.sfx) {
-          if (this.ashWeapon === 'shotgun' && typeof world.sfx.playShotgunCock === 'function') world.sfx.playShotgunCock(0.04);
-          else if (this.ashWeapon === 'chainsaw' && typeof world.sfx.playChainsawRev === 'function') world.sfx.playChainsawRev(0.45, 0.04);
+        this.sawBuzzTimer = 0;
+        if (this.ashWeapon === 'chainsaw') {
+          this.sawRevTimer = 0.72;
+          if (world && world.sfx && typeof world.sfx.updateChainsawLoop === 'function') {
+            world.sfx.updateChainsawLoop(1.0, false);
+          }
+        } else {
+          this.sawRevTimer = 0;
+          if (world && world.sfx && typeof world.sfx.stopChainsawLoop === 'function') {
+            world.sfx.stopChainsawLoop();
+          }
+          if (world && world.sfx && typeof world.sfx.playShotgunCock === 'function') {
+            world.sfx.playShotgunCock(0.04);
+          }
         }
         if (world && world.vfx && typeof world.vfx.spawnFloatingText === 'function') {
           world.vfx.spawnFloatingText(this.x, this.y + 2.15, this.z, this.ashWeapon === 'chainsaw' ? 'CHAINSAW!' : 'BOOMSTICK!', '#f59e0b', 1.3, 0.95);
@@ -577,6 +590,7 @@ window.Kaiju3D.HumanRegistry = (function () {
           this.clawTimer = 0.34;
           this.clawDuration = 0.34;
           this.clawKind = 'chainsaw';
+          this.sawBuzzTimer = 1.25;
           const range = ability.slashRange ?? 4.1;
           const arc = ability.slashConeHalfAngle ?? 1.08;
           let hitCount = 0;
@@ -674,6 +688,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         this.cooldowns[slotKey] = ability.cooldown ?? 1.25;
         this.roarTimer = 0.85;
         this.groovyTimer = 0.75;
+        if (this.ashWeapon === 'chainsaw') this.sawRevTimer = Math.max(this.sawRevTimer || 0, 0.75);
         if (world && world.sfx && typeof world.sfx.playAshGroovy === 'function') {
           world.sfx.playAshGroovy(this.ashWeapon);
         }
@@ -1013,6 +1028,7 @@ window.Kaiju3D.HumanRegistry = (function () {
         if (world.sfx && typeof world.sfx.stopRepulsorCharge === 'function') world.sfx.stopRepulsorCharge();
         if (world.sfx && typeof world.sfx.stopRepulsorSustain === 'function') world.sfx.stopRepulsorSustain(false);
         if (world.sfx && typeof world.sfx.stopUnibeam === 'function') world.sfx.stopUnibeam(false);
+        if (world.sfx && typeof world.sfx.stopChainsawLoop === 'function') world.sfx.stopChainsawLoop();
         this.hp = this.maxHp;
         this.energy = this.maxEnergy;
         if (world.soldiers) world.soldiers.clear();
@@ -1186,6 +1202,21 @@ window.Kaiju3D.HumanRegistry = (function () {
       if (this.beamRecoil > 0) this.beamRecoil = Math.max(0, this.beamRecoil - dt);
       if (this.necroTimer > 0) this.necroTimer = Math.max(0, this.necroTimer - dt);
       if (this.meleeTimer > 0) this.meleeTimer = Math.max(0, this.meleeTimer - dt);
+      if (this.sawRevTimer > 0) this.sawRevTimer = Math.max(0, this.sawRevTimer - dt);
+      if (this.sawBuzzTimer > 0) this.sawBuzzTimer = Math.max(0, this.sawBuzzTimer - dt);
+      if (this.id === 'ash' && world && world.sfx) {
+        const sawOut = this.ashWeapon === 'chainsaw' && !this.drivingCar && this.necroTimer <= 0;
+        if (!sawOut) {
+          if (typeof world.sfx.stopChainsawLoop === 'function') world.sfx.stopChainsawLoop();
+        } else if (typeof world.sfx.updateChainsawLoop === 'function') {
+          const slashingNow = Boolean(input.beam || this.meleeTimer > 0);
+          if (slashingNow) this.sawBuzzTimer = Math.max(this.sawBuzzTimer, 1.0);
+          // 0..1 throttle: active buzz during attack -> smooth 1.0s wind-down -> 0.0 idle putter; swap rev spikes -> idle putter
+          const buzzThrottle = slashingNow ? 1.0 : Math.min(1, this.sawBuzzTimer / 1.0);
+          const revThrottle = this.sawRevTimer > 0 ? Math.sin(Math.min(1, this.sawRevTimer / 0.72) * Math.PI * 0.85) : 0;
+          world.sfx.updateChainsawLoop(Math.max(buzzThrottle, revThrottle), this.meleeTimer > 0);
+        }
+      }
       if (this.portalEffect) {
         this.portalEffect.timer -= dt;
         if (this.portalEffect.timer <= 0) this.portalEffect = null;

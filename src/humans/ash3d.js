@@ -4,24 +4,25 @@ window.Kaiju3D = window.Kaiju3D || {};
   const HumanRegistry = window.Kaiju3D.HumanRegistry;
   const Rig = window.Kaiju3D.HumanRig;
 
-  const SKIN = [0.78, 0.57, 0.45];
-  const SKIN_LIT = [0.84, 0.64, 0.52];
-  const SKIN_BRUISE = [0.64, 0.41, 0.34];
-  const HAIR = [0.16, 0.10, 0.07];
+  const SKIN = [0.79, 0.58, 0.46];
+  const SKIN_LIT = [0.85, 0.65, 0.53];
+  const SKIN_BRUISE = [0.65, 0.42, 0.35];
+  const HAIR = [0.15, 0.095, 0.068];
   const HAIR_LIT = [0.24, 0.16, 0.11];
-  const SHIRT = [0.17, 0.38, 0.68];
-  const SHIRT_DARK = [0.11, 0.25, 0.48];
-  const SHIRT_TORN = [0.22, 0.46, 0.77];
+  const SHIRT = [0.17, 0.39, 0.70];
+  const SHIRT_DARK = [0.11, 0.26, 0.49];
+  const SHIRT_TORN = [0.22, 0.47, 0.78];
   const PANTS = [0.24, 0.18, 0.14];
-  const PANTS_DARK = [0.16, 0.12, 0.09];
+  const PANTS_DARK = [0.17, 0.125, 0.095];
   const BOOT = [0.11, 0.08, 0.06];
+  const BOOT_SOLE = [0.06, 0.05, 0.04];
   const HARNESS = [0.26, 0.15, 0.08];
-  const BRASS = [0.74, 0.58, 0.24];
-  const STEEL = [0.58, 0.62, 0.67];
-  const STEEL_DARK = [0.28, 0.31, 0.35];
-  const GUNMETAL = [0.17, 0.18, 0.20];
-  const WOOD = [0.36, 0.19, 0.09];
-  const SAW_RED = [0.78, 0.12, 0.10];
+  const BRASS = [0.76, 0.59, 0.24];
+  const STEEL = [0.60, 0.64, 0.69];
+  const STEEL_DARK = [0.28, 0.31, 0.36];
+  const GUNMETAL = [0.17, 0.18, 0.21];
+  const WOOD = [0.37, 0.20, 0.10];
+  const SAW_RED = [0.79, 0.12, 0.10];
   const SAW_DARK = [0.46, 0.07, 0.06];
   const SHEATH = [0.29, 0.24, 0.16];
   const BOOK_FLESH = [0.44, 0.30, 0.21];
@@ -35,11 +36,10 @@ window.Kaiju3D = window.Kaiju3D || {};
       y: gripPos.y + dir.y * f + upDir.y * u + sideDir.y * s,
       z: gripPos.z + dir.z * f + upDir.z * u + sideDir.z * s
     });
-    // Sawed-off walnut stock / pistol grip
-    Rig.drawBox(renderer, p(-0.06, -0.025, 0), orient.yaw, orient.pitch, orient.roll, 0.044, 0.058, 0.17, WOOD);
-    // Steel receiver & break hinge
+    // Sawed-off walnut stock & pistol grip
+    Rig.drawHi(renderer, p(-0.065, -0.025, 0), orient.yaw, orient.pitch, orient.roll, 0.046, 0.062, 0.18, WOOD);
     Rig.drawBox(renderer, p(0.08, 0.008, 0), orient.yaw, orient.pitch, orient.roll, 0.048, 0.056, 0.16, STEEL_DARK);
-    // Twin side-by-side 12-gauge barrels (angled slightly during R cock/break)
+    // Twin parallel 12-gauge barrels (angled open slightly on R cock)
     const brk = cockAmt * 0.28;
     const bDir = {
       x: dir.x * Math.cos(brk) - upDir.x * Math.sin(brk),
@@ -58,10 +58,9 @@ window.Kaiju3D = window.Kaiju3D || {};
       y: bBase.y + bDir.y * f + bUp.y * u + sideDir.y * s,
       z: bBase.z + bDir.z * f + bUp.z * u + sideDir.z * s
     });
-    Rig.drawCyl(renderer, bp(0.24, 0.006, -0.014), bOri.yaw, bOri.pitch + Math.PI * 0.5, bOri.roll, 0.014, 0.50, 0.014, GUNMETAL);
-    Rig.drawCyl(renderer, bp(0.24, 0.006, 0.014), bOri.yaw, bOri.pitch + Math.PI * 0.5, bOri.roll, 0.014, 0.50, 0.014, GUNMETAL);
-    // Walnut forend under barrels
-    Rig.drawBox(renderer, bp(0.15, -0.016, 0), bOri.yaw, bOri.pitch, bOri.roll, 0.046, 0.032, 0.22, WOOD);
+    Rig.drawCyl(renderer, bp(0.24, 0.006, -0.014), bOri.yaw, bOri.pitch + Math.PI * 0.5, bOri.roll, 0.015, 0.50, 0.015, GUNMETAL);
+    Rig.drawCyl(renderer, bp(0.24, 0.006, 0.014), bOri.yaw, bOri.pitch + Math.PI * 0.5, bOri.roll, 0.015, 0.50, 0.015, GUNMETAL);
+    Rig.drawHi(renderer, bp(0.15, -0.016, 0), bOri.yaw, bOri.pitch, bOri.roll, 0.048, 0.036, 0.22, WOOD);
   }
 
   function drawChainsawProp(renderer, mountPos, dir, upDir, sideDir, spinning = 0, covered = false, time = 0) {
@@ -71,26 +70,24 @@ window.Kaiju3D = window.Kaiju3D || {};
       y: mountPos.y + dir.y * f + upDir.y * u + sideDir.y * s,
       z: mountPos.z + dir.z * f + upDir.z * u + sideDir.z * s
     });
-    // Steel wrist-socket cuff attaching chainsaw in place of Ash's right hand
-    Rig.drawCyl(renderer, p(-0.04, 0, 0), orient.yaw, orient.pitch + Math.PI * 0.5, orient.roll, 0.048, 0.11, 0.048, STEEL_DARK);
+    // Steel wrist-socket cuff attaching seamlessly onto right forearm stump
+    Rig.drawCyl(renderer, p(-0.045, 0, 0), orient.yaw, orient.pitch + Math.PI * 0.5, orient.roll, 0.095, 0.13, 0.095, STEEL_DARK);
+    Rig.drawSph(renderer, p(0.02, 0, 0), orient.yaw, orient.pitch, orient.roll, 0.115, 0.115, 0.115, STEEL);
     // Red Homelite XL-12 body
-    Rig.drawBox(renderer, p(0.11, 0.01, 0), orient.yaw, orient.pitch, orient.roll, 0.16, 0.145, 0.24, SAW_RED);
-    Rig.drawBox(renderer, p(0.12, 0.085, 0), orient.yaw, orient.pitch, orient.roll, 0.13, 0.032, 0.17, SAW_DARK);
-    // Exhaust grate & pull-cord starter housing
-    Rig.drawBox(renderer, p(0.11, 0.01, 0.086), orient.yaw, orient.pitch, orient.roll, 0.02, 0.10, 0.13, GUNMETAL);
-    Rig.drawBox(renderer, p(0.06, 0.12, 0), orient.yaw, orient.pitch, orient.roll, 0.14, 0.024, 0.024, STEEL_DARK);
+    Rig.drawBox(renderer, p(0.12, 0.01, 0), orient.yaw, orient.pitch, orient.roll, 0.16, 0.145, 0.24, SAW_RED);
+    Rig.drawHi(renderer, p(0.12, 0.082, 0), orient.yaw, orient.pitch, orient.roll, 0.14, 0.045, 0.18, SAW_DARK);
+    Rig.drawBox(renderer, p(0.12, 0.01, 0.086), orient.yaw, orient.pitch, orient.roll, 0.024, 0.10, 0.13, GUNMETAL);
+    Rig.drawCapSeg(renderer, p(0.04, 0.115, -0.06), p(0.09, 0.115, 0.06), 0.028, 0.028, STEEL_DARK, 1, 0, 1.2);
     if (covered) {
-      // Protective canvas/leather blade cover strapped onto his back (blade down)
-      Rig.drawBox(renderer, p(0.42, 0.005, 0), orient.yaw, orient.pitch, orient.roll, 0.036, 0.115, 0.44, SHEATH);
-      Rig.drawBox(renderer, p(0.31, 0.005, 0), orient.yaw, orient.pitch, orient.roll, 0.044, 0.124, 0.036, HARNESS);
+      Rig.drawHi(renderer, p(0.42, 0.005, 0), orient.yaw, orient.pitch, orient.roll, 0.046, 0.12, 0.44, SHEATH);
+      Rig.drawBox(renderer, p(0.31, 0.005, 0), orient.yaw, orient.pitch, orient.roll, 0.052, 0.128, 0.038, HARNESS);
     } else {
-      // Exposed blade bar + serrated chain teeth
-      Rig.drawBox(renderer, p(0.44, 0.005, 0), orient.yaw, orient.pitch, orient.roll, 0.016, 0.095, 0.48, STEEL_DARK);
-      Rig.drawSph(renderer, p(0.68, 0.005, 0), orient.yaw, orient.pitch, orient.roll, 0.016, 0.052, 0.048, STEEL_DARK);
+      Rig.drawBox(renderer, p(0.44, 0.005, 0), orient.yaw, orient.pitch, orient.roll, 0.018, 0.096, 0.48, STEEL_DARK);
+      Rig.drawSph(renderer, p(0.68, 0.005, 0), orient.yaw, orient.pitch, orient.roll, 0.022, 0.092, 0.092, STEEL_DARK);
       const jitter = spinning > 0.1 ? Math.sin(time * 88) * 0.016 : 0;
-      const chainCol = spinning > 0.2 ? [0.85, 0.88, 0.92] : STEEL;
-      Rig.drawBox(renderer, p(0.45 + jitter, 0.056, 0), orient.yaw, orient.pitch, orient.roll, 0.022, 0.016, 0.46, chainCol, 1, spinning * 0.35);
-      Rig.drawBox(renderer, p(0.45 - jitter, -0.046, 0), orient.yaw, orient.pitch, orient.roll, 0.022, 0.016, 0.46, chainCol, 1, spinning * 0.35);
+      const chainCol = spinning > 0.2 ? [0.88, 0.91, 0.95] : STEEL;
+      Rig.drawBox(renderer, p(0.45 + jitter, 0.056, 0), orient.yaw, orient.pitch, orient.roll, 0.024, 0.018, 0.46, chainCol, 1, spinning * 0.35);
+      Rig.drawBox(renderer, p(0.45 - jitter, -0.046, 0), orient.yaw, orient.pitch, orient.roll, 0.024, 0.018, 0.46, chainCol, 1, spinning * 0.35);
     }
   }
 
@@ -106,16 +103,13 @@ window.Kaiju3D = window.Kaiju3D || {};
         z: pos.z - lx * sY + z1 * cY
       };
     };
-    // Open flesh-bound covers angled outward + blood-inked parchment pages
     Rig.drawBox(renderer, p(-0.11, -0.01, 0), yaw, pitch, -0.26, 0.21, 0.024, 0.28, BOOK_FLESH);
     Rig.drawBox(renderer, p(0.11, -0.01, 0), yaw, pitch, 0.26, 0.21, 0.024, 0.28, BOOK_FLESH);
     Rig.drawBox(renderer, p(0, -0.02, 0), yaw, pitch, 0, 0.05, 0.032, 0.28, [0.28, 0.16, 0.11]);
     Rig.drawBox(renderer, p(-0.10, 0.01, 0), yaw, pitch, -0.20, 0.18, 0.02, 0.25, BOOK_PAGE);
     Rig.drawBox(renderer, p(0.10, 0.01, 0), yaw, pitch, 0.20, 0.18, 0.02, 0.25, BOOK_PAGE);
-    // Turning page mid-flip
     const pageTilt = -1.2 + flipPhase * 2.4;
     Rig.drawBox(renderer, p(Math.sin(pageTilt) * 0.08, 0.08 * Math.cos(pageTilt * 0.6), 0), yaw, pitch, pageTilt, 0.17, 0.008, 0.24, BOOK_PAGE);
-    // Eerie necromantic vortex rune glow above the pages
     Rig.drawGlow(renderer, p(0, 0.12, 0), 0.16, 0.12, 0.16, [0.42, 0.92, 0.62], 0.42, 1.8);
   }
 
@@ -124,7 +118,6 @@ window.Kaiju3D = window.Kaiju3D || {};
     const t = Math.min(1, portal.timer / 0.55);
     const px = portal.x, py = portal.y, pz = portal.z;
     const rOuter = (portal.radius || 3.4) * (0.72 + 0.28 * Math.sin(time * 8));
-    // Swirling blue-violet Army of Darkness sky vortex
     Rig.drawGlow(renderer, { x: px, y: py, z: pz }, rOuter * 1.15, 0.42, rOuter * 1.15, [0.28, 0.46, 0.98], 0.62 * t, 2.4);
     Rig.drawGlow(renderer, { x: px, y: py - 0.18, z: pz }, rOuter * 0.68, 0.34, rOuter * 0.68, [0.76, 0.90, 1.0], 0.78 * t, 2.8);
     for (let k = 0; k < 8; k++) {
@@ -138,7 +131,6 @@ window.Kaiju3D = window.Kaiju3D || {};
         0.72 * t, 2.4
       );
     }
-    // Downward funnel rays from 50ft portal
     renderer.pushGlowCylinder(px, py - 4.2, pz, 0, 0, 0, rOuter * 0.42, 8.2, rOuter * 0.42, 0.44, 0.68, 1.0, 0.18 * t, 1.8);
   }
 
@@ -159,26 +151,33 @@ window.Kaiju3D = window.Kaiju3D || {};
         z: car.z - x2 * sy + z1 * cy
       };
     };
+    const bodyPitch = (car.pitch || 0) - 0.12;
     const headBase = toW(-0.42, 1.50, -0.04);
-    const torso = toW(-0.42, 1.12, -0.08);
-    // Seated torso in blue shirt, buckled over driver side of cabin
-    Rig.drawBox(renderer, torso, car.yaw, (car.pitch || 0) - 0.14, car.roll || 0, 0.42, 0.48, 0.24, SHIRT);
-    Rig.drawBox(renderer, toW(-0.42, 1.14, -0.06), car.yaw, (car.pitch || 0) - 0.14, car.roll || 0, 0.08, 0.46, 0.25, HARNESS);
-    // Head + chiseled chin facing forward over windshield
-    Rig.drawSph(renderer, headBase, car.yaw, car.pitch || 0, car.roll || 0, 0.21, 0.24, 0.22, SKIN);
-    Rig.drawBox(renderer, toW(-0.42, 1.40, 0.03), car.yaw, car.pitch || 0, car.roll || 0, 0.16, 0.10, 0.14, SKIN_LIT);
-    Rig.drawSph(renderer, toW(-0.42, 1.59, -0.05), car.yaw, car.pitch || 0, car.roll || 0, 0.22, 0.12, 0.23, HAIR);
-    Rig.drawBox(renderer, toW(-0.42, 1.62, 0.03), car.yaw, car.pitch || 0, car.roll || 0, 0.17, 0.065, 0.12, HAIR_LIT);
-    // Arms gripping steering wheel (turns visually with car.steerAngle)
+    const neckBase = toW(-0.42, 1.38, -0.06);
+    const torso = toW(-0.42, 1.14, -0.08);
+    // Seated sculpted torso + seamless neck & defined head over steering wheel
+    Rig.drawHi(renderer, torso, car.yaw, bodyPitch, car.roll || 0, 0.44, 0.50, 0.25, SHIRT);
+    Rig.drawHi(renderer, toW(-0.42, 1.24, -0.06), car.yaw, bodyPitch, car.roll || 0, 0.46, 0.30, 0.26, SHIRT_DARK);
+    Rig.drawCapSeg(renderer, toW(-0.56, 1.34, 0.04), toW(-0.28, 0.96, 0.05), 0.055, 0.045, HARNESS, 1, 0, 1.18);
+    Rig.drawCapSeg(renderer, neckBase, headBase, 0.11, 0.11, SKIN, 1, 0, 1.28);
+    Rig.drawHi(renderer, headBase, car.yaw, car.pitch || 0, car.roll || 0, 0.22, 0.25, 0.23, SKIN);
+    Rig.drawHi(renderer, toW(-0.42, 1.42, 0.02), car.yaw, car.pitch || 0, car.roll || 0, 0.17, 0.12, 0.16, SKIN_LIT);
+    Rig.drawHi(renderer, toW(-0.42, 1.39, 0.06), car.yaw, car.pitch || 0, car.roll || 0, 0.105, 0.072, 0.095, SKIN_LIT);
+    Rig.drawHi(renderer, toW(-0.42, 1.59, -0.05), car.yaw, car.pitch || 0, car.roll || 0, 0.23, 0.13, 0.24, HAIR);
+    Rig.drawHi(renderer, toW(-0.42, 1.62, 0.03), car.yaw, car.pitch || 0, car.roll || 0, 0.18, 0.075, 0.13, HAIR_LIT);
+
     const wheelOff = (car.steerAngle || 0) * 0.22;
-    const shL = toW(-0.62, 1.28, -0.05);
-    const shR = toW(-0.22, 1.28, -0.05);
+    const shL = toW(-0.62, 1.28, -0.04);
+    const shR = toW(-0.22, 1.28, -0.04);
     const handL = toW(-0.56, 1.22 + wheelOff, 0.34);
     const handR = toW(-0.28, 1.22 - wheelOff, 0.34);
-    Rig.drawCapSeg(renderer, shL, handL, 0.095, 0.095, SHIRT, 1, 0, 1.12);
-    Rig.drawCapSeg(renderer, shR, handR, 0.095, 0.095, human.ashWeapon === 'chainsaw' ? SKIN : SHIRT, 1, 0, 1.12);
-    Rig.drawSph(renderer, handL, car.yaw, 0, 0, 0.082, 0.082, 0.088, SKIN);
-    Rig.drawSph(renderer, handR, car.yaw, 0, 0, 0.092, 0.092, 0.096, human.ashWeapon === 'chainsaw' ? SAW_RED : STEEL);
+    Rig.drawSph(renderer, shL, car.yaw, 0, 0, 0.145, 0.145, 0.145, SHIRT_TORN);
+    Rig.drawSph(renderer, shR, car.yaw, 0, 0, 0.145, 0.145, 0.145, SHIRT_TORN);
+    Rig.drawCapSeg(renderer, shL, handL, 0.105, 0.105, SHIRT, 1, 0, 1.22);
+    Rig.drawCapSeg(renderer, shR, handR, 0.105, 0.105, human.ashWeapon === 'chainsaw' ? SKIN : SHIRT, 1, 0, 1.22);
+    Rig.drawHi(renderer, handL, car.yaw, 0, 0, 0.088, 0.078, 0.095, SKIN);
+    Rig.drawHi(renderer, handR, car.yaw, 0, 0, 0.095, 0.085, 0.105, human.ashWeapon === 'chainsaw' ? SAW_RED : STEEL);
+    void time;
   }
 
   HumanRegistry.register({
@@ -285,6 +284,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const necroAmt = human.necroTimer > 0 ? Math.sin(Math.min(1, human.necroTimer / 1.45) * Math.PI) : 0;
       const slashT = human.meleeTimer > 0 ? 1 - Math.min(1, human.meleeTimer / 0.34) : 0;
       const slashSide = human.clawSide || 1;
+      const sawBuzzing = (human.sawBuzzTimer || 0) > 0.25 || (human.sawRevTimer || 0) > 0.08 || slashT > 0 || cockAmt > 0.05;
 
       const sprint = Math.min(1, Math.max(0, human.sprintIntensity || (speed > 8 ? 1 : 0)));
       const moveNorm = Math.min(1, speed / 7.5);
@@ -294,112 +294,122 @@ window.Kaiju3D = window.Kaiju3D || {};
       const dirX = (lx, ly, lz) => Rig.localDir(human, pitch, roll, lx, ly, lz);
 
       const walk = Math.sin(human.walkPhase || 0) * moveNorm;
-      const walkOpp = Math.cos(human.walkPhase || 0) * moveNorm;
-      const breath = Math.sin(time * 2.8) * 0.012;
+      const breath = Math.sin(time * 2.8) * 0.011;
       const airborne = (human.y - (human.groundY || 0)) > 0.18;
-
-      // Pelvis & torso
-      const pelvis = xform(0, 0.94 + Math.abs(walk) * 0.02, 0);
-      const chest = xform(0, 1.30 + breath + Math.abs(walk) * 0.025, 0.02);
-      const neck = xform(0, 1.54 + breath, 0.025);
-      const head = xform(0, 1.67 + breath, 0.04);
-
       const yawWalk = human.yaw + walk * 0.05;
-      // Muscular human-proportioned torso in iconic blue work shirt (rolled/torn sleeves)
-      Rig.drawBox(renderer, xform(0, 0.94, 0), human.yaw, pitch, roll, 0.33, 0.16, 0.21, PANTS);
-      Rig.drawBox(renderer, xform(0, 1.03, 0.005), human.yaw, pitch, roll, 0.345, 0.055, 0.225, HARNESS);
-      Rig.drawBox(renderer, xform(0, 1.03, 0.115), human.yaw, pitch, roll, 0.065, 0.058, 0.025, BRASS);
-      Rig.drawBox(renderer, xform(0, 1.26 + breath, 0.01), yawWalk, pitch, roll, 0.39, 0.42, 0.23, SHIRT);
-      // Darker shirt shadow creases & open chest collar V
-      Rig.drawBox(renderer, xform(0, 1.25 + breath, 0.12), yawWalk, pitch, roll, 0.075, 0.32, 0.024, SHIRT_DARK);
-      Rig.drawBox(renderer, xform(0, 1.44 + breath, 0.115), yawWalk, pitch, roll, 0.10, 0.12, 0.024, SKIN);
-      // Diagonal brown leather shoulder holster / chainsaw harness strap across torso
-      Rig.drawBox(renderer, xform(-0.02, 1.27 + breath, 0.125), yawWalk, pitch, roll + 0.62, 0.062, 0.50, 0.02, HARNESS);
-      Rig.drawBox(renderer, xform(-0.02, 1.27 + breath, -0.105), yawWalk, pitch, roll - 0.62, 0.062, 0.50, 0.02, HARNESS);
 
-      // Shoulders in torn blue chambray caps
-      const shL = xform(-0.24, 1.43 + breath, 0.01);
-      const shR = xform(0.24, 1.43 + breath, 0.01);
-      Rig.drawSph(renderer, shL, human.yaw, pitch, roll, 0.148, 0.148, 0.148, SHIRT_TORN);
-      Rig.drawSph(renderer, shR, human.yaw, pitch, roll, 0.148, 0.148, 0.148, SHIRT_TORN);
+      const pelvisP = xform(0, 0.93, 0);
+      const waistP = xform(0, 1.07 + breath * 0.3, 0.005);
+      const chestP = xform(0, 1.29 + breath, 0.015);
+      const upperChestP = xform(0, 1.41 + breath, 0.018);
+      const neckBotP = xform(0, 1.46 + breath, 0.01);
+      const headP = xform(0, 1.665 + breath, 0.032);
+      const shL = xform(-0.215, 1.405 + breath, 0.005);
+      const shR = xform(0.215, 1.405 + breath, 0.005);
 
-      // Neck & Head with defined Bruce Campbell jaw / chin & coiffed pompadour hair (scaled properly to diameter)
-      Rig.drawCyl(renderer, neck, human.yaw, pitch, roll, 0.098, 0.13, 0.098, SKIN);
-      Rig.drawSph(renderer, head, human.yaw, pitch + 0.04, roll, 0.215, 0.245, 0.225, SKIN);
-      // Strong sculpted square jawline + prominent chin
-      Rig.drawBox(renderer, xform(0, 1.592 + breath, 0.055), human.yaw, pitch + 0.06, roll, 0.165, 0.105, 0.155, SKIN_LIT);
-      Rig.drawBox(renderer, xform(0, 1.568 + breath, 0.098), human.yaw, pitch + 0.06, roll, 0.105, 0.068, 0.092, SKIN_LIT);
-      // Brow ridge & serious eyes
-      Rig.drawBox(renderer, xform(0, 1.715 + breath, 0.115), human.yaw, pitch, roll, 0.158, 0.032, 0.046, SKIN_BRUISE);
-      Rig.drawSph(renderer, xform(-0.046, 1.688 + breath, 0.125), human.yaw, pitch, roll, 0.030, 0.024, 0.024, [0.95, 0.95, 0.95]);
-      Rig.drawSph(renderer, xform(0.046, 1.688 + breath, 0.125), human.yaw, pitch, roll, 0.030, 0.024, 0.024, [0.95, 0.95, 0.95]);
-      Rig.drawSph(renderer, xform(-0.046, 1.688 + breath, 0.134), human.yaw, pitch, roll, 0.016, 0.016, 0.016, HAIR);
-      Rig.drawSph(renderer, xform(0.046, 1.688 + breath, 0.134), human.yaw, pitch, roll, 0.016, 0.016, 0.016, HAIR);
-      // Battle grime streak on left cheek + determined smirk
-      Rig.drawBox(renderer, xform(-0.072, 1.635 + breath, 0.108), human.yaw, pitch, roll + 0.2, 0.042, 0.016, 0.022, BLOOD);
-      Rig.drawBox(renderer, xform(0.01, 1.615 + breath, 0.128), human.yaw, pitch, roll - 0.06, 0.064, 0.016, 0.022, [0.42, 0.20, 0.18]);
-      // Thick dark brown coiffed hair & flush sideburns (attached cleanly onto temple Sides)
-      Rig.drawSph(renderer, xform(0, 1.765 + breath, 0.025), human.yaw, pitch, roll, 0.228, 0.125, 0.236, HAIR);
-      Rig.drawBox(renderer, xform(0, 1.792 + breath, 0.078), human.yaw, pitch - 0.18, roll, 0.182, 0.072, 0.135, HAIR_LIT);
-      Rig.drawBox(renderer, xform(-0.095, 1.685 + breath, 0.02), human.yaw, pitch, roll, 0.032, 0.095, 0.088, HAIR);
-      Rig.drawBox(renderer, xform(0.095, 1.685 + breath, 0.02), human.yaw, pitch, roll, 0.032, 0.095, 0.088, HAIR);
+      // 1. Sculpted Organic Pelvis, Waist & Athletic Chest in Blue Work Shirt (zero boxy seams!)
+      Rig.drawHi(renderer, pelvisP, human.yaw, pitch, roll, 0.34, 0.22, 0.23, PANTS);
+      Rig.drawHi(renderer, xform(0, 1.005, 0.004), human.yaw, pitch, roll, 0.348, 0.068, 0.238, HARNESS);
+      Rig.drawHi(renderer, xform(0, 1.005, 0.118), human.yaw, pitch, roll, 0.072, 0.060, 0.032, BRASS);
+      Rig.drawHi(renderer, waistP, yawWalk, pitch, roll, 0.335, 0.25, 0.22, SHIRT_DARK);
+      Rig.drawHi(renderer, chestP, yawWalk, pitch, roll, 0.425, 0.34, 0.255, SHIRT);
+      Rig.drawHi(renderer, upperChestP, yawWalk, pitch, roll, 0.405, 0.22, 0.23, SHIRT);
+      // Sculpted pectoral & upper back lat fullness + open unbuttoned shirt collar & skin V
+      Rig.drawHi(renderer, xform(-0.095, 1.325 + breath, 0.068), yawWalk, pitch + 0.08, roll, 0.19, 0.17, 0.16, SHIRT_TORN);
+      Rig.drawHi(renderer, xform(0.095, 1.325 + breath, 0.068), yawWalk, pitch + 0.08, roll, 0.19, 0.17, 0.16, SHIRT_TORN);
+      Rig.drawHi(renderer, xform(0, 1.425 + breath, 0.088), yawWalk, pitch - 0.12, roll, 0.12, 0.14, 0.10, SKIN);
+      Rig.drawCapSeg(renderer, xform(-0.055, 1.47 + breath, 0.075), xform(0, 1.33 + breath, 0.125), 0.044, 0.040, SHIRT_DARK, 1, 0, 1.18);
+      Rig.drawCapSeg(renderer, xform(0.055, 1.47 + breath, 0.075), xform(0, 1.33 + breath, 0.125), 0.044, 0.040, SHIRT_DARK, 1, 0, 1.18);
+      // Wraparound leather harness strap hugging both front & back organically
+      Rig.drawCapSeg(renderer, xform(-0.12, 1.44 + breath, 0.095), xform(0.14, 1.05, 0.108), 0.048, 0.036, HARNESS, 1, 0, 1.18);
+      Rig.drawCapSeg(renderer, xform(-0.12, 1.44 + breath, -0.095), xform(0.14, 1.05, -0.105), 0.048, 0.036, HARNESS, 1, 0, 1.18);
 
-      // Legs with dynamic knee lift stride or jump pose (full human thigh/calf volume!)
+      // Shoulders + trapezius muscle slopes joining neck & arms seamlessly
+      Rig.drawHi(renderer, shL, human.yaw, pitch, roll, 0.175, 0.175, 0.175, SHIRT_TORN);
+      Rig.drawHi(renderer, shR, human.yaw, pitch, roll, 0.175, 0.175, 0.175, SHIRT_TORN);
+      Rig.drawCapSeg(renderer, neckBotP, shL, 0.108, 0.096, SHIRT, 1, 0, 1.24);
+      Rig.drawCapSeg(renderer, neckBotP, shR, 0.108, 0.096, SHIRT, 1, 0, 1.24);
+
+      // 2. Seamless Neck & Sculpted Bruce Campbell Face, Defined Jaw/Chin & Coiffed Hair
+      Rig.drawCapSeg(renderer, neckBotP, headP, 0.112, 0.112, SKIN, 1, 0, 1.26);
+      Rig.drawHi(renderer, headP, human.yaw, pitch + 0.03, roll, 0.215, 0.245, 0.228, SKIN);
+      // Rounded hero cheekbone jaw + prominent cleft chin integrated smoothly onto lower face
+      Rig.drawHi(renderer, xform(0, 1.595 + breath, 0.052), human.yaw, pitch + 0.05, roll, 0.176, 0.128, 0.168, SKIN_LIT);
+      Rig.drawHi(renderer, xform(0, 1.568 + breath, 0.092), human.yaw, pitch + 0.05, roll, 0.112, 0.078, 0.102, SKIN_LIT);
+      // Nose bridge + sculpted brow + determined eyes & grime cut
+      Rig.drawHi(renderer, xform(0, 1.662 + breath, 0.125), human.yaw, pitch, roll, 0.034, 0.048, 0.048, SKIN_LIT);
+      Rig.drawHi(renderer, xform(0, 1.712 + breath, 0.110), human.yaw, pitch, roll, 0.158, 0.036, 0.056, SKIN_BRUISE);
+      Rig.drawSph(renderer, xform(-0.045, 1.685 + breath, 0.124), human.yaw, pitch, roll, 0.028, 0.022, 0.022, [0.95, 0.95, 0.95]);
+      Rig.drawSph(renderer, xform(0.045, 1.685 + breath, 0.124), human.yaw, pitch, roll, 0.028, 0.022, 0.022, [0.95, 0.95, 0.95]);
+      Rig.drawSph(renderer, xform(-0.045, 1.685 + breath, 0.132), human.yaw, pitch, roll, 0.015, 0.015, 0.015, HAIR);
+      Rig.drawSph(renderer, xform(0.045, 1.685 + breath, 0.132), human.yaw, pitch, roll, 0.015, 0.015, 0.015, HAIR);
+      Rig.drawHi(renderer, xform(-0.068, 1.636 + breath, 0.108), human.yaw, pitch, roll + 0.2, 0.042, 0.016, 0.022, BLOOD);
+      Rig.drawHi(renderer, xform(0.008, 1.612 + breath, 0.126), human.yaw, pitch, roll - 0.06, 0.058, 0.016, 0.022, [0.42, 0.20, 0.18]);
+      // Organic sculpted hair cap, crown wave & temple sideburns tucked cleanly onto head contour
+      Rig.drawHi(renderer, xform(0, 1.748 + breath, 0.012), human.yaw, pitch - 0.08, roll, 0.228, 0.138, 0.236, HAIR);
+      Rig.drawHi(renderer, xform(0, 1.785 + breath, 0.068), human.yaw, pitch - 0.18, roll, 0.175, 0.078, 0.135, HAIR_LIT);
+      Rig.drawCapSeg(renderer, xform(-0.088, 1.74 + breath, 0.02), xform(-0.084, 1.635 + breath, 0.032), 0.044, 0.062, HAIR, 1, 0, 1.24);
+      Rig.drawCapSeg(renderer, xform(0.088, 1.74 + breath, 0.02), xform(0.084, 1.635 + breath, 0.032), 0.044, 0.062, HAIR, 1, 0, 1.24);
+
+      // 3. Organic Muscular Trousers, Knee & Ankle Ball Bridges + Work Boots (transformed properly in body frame!)
       for (let side = -1; side <= 1; side += 2) {
         const sTag = side === -1 ? walk : -walk;
-        const hip = xform(side * 0.105, 0.90, 0);
         const legSwing = airborne ? (side < 0 ? 0.42 : -0.25) : sTag * (0.48 + sprint * 0.28);
         const kneeBend = airborne ? (side < 0 ? 0.72 : 0.36) : Math.max(0.08, -sTag * 0.45 + Math.abs(moveNorm) * 0.32);
-        const knee = {
-          x: hip.x + Math.sin(human.yaw) * Math.sin(legSwing) * 0.42,
-          y: hip.y - Math.cos(legSwing) * 0.42,
-          z: hip.z + Math.cos(human.yaw) * Math.sin(legSwing) * 0.42
+        const hipL = { x: side * 0.105, y: 0.90, z: 0 };
+        const kneeL = {
+          x: hipL.x,
+          y: hipL.y - Math.cos(legSwing) * 0.42,
+          z: hipL.z + Math.sin(legSwing) * 0.42
         };
         const footSwing = legSwing - kneeBend;
-        const ankle = {
-          x: knee.x + Math.sin(human.yaw) * Math.sin(footSwing) * 0.42,
-          y: knee.y - Math.cos(footSwing) * 0.42,
-          z: knee.z + Math.cos(human.yaw) * Math.sin(footSwing) * 0.42
+        const ankleL = {
+          x: kneeL.x,
+          y: kneeL.y - Math.cos(footSwing) * 0.42,
+          z: kneeL.z + Math.sin(footSwing) * 0.42
         };
-        Rig.drawCapSeg(renderer, hip, knee, 0.145, 0.142, PANTS, 1, 0, 1.18);
-        Rig.drawCapSeg(renderer, knee, ankle, 0.118, 0.116, PANTS_DARK, 1, 0, 1.16);
-        Rig.drawBox(renderer, { x: ankle.x + Math.sin(human.yaw) * 0.04, y: ankle.y - 0.04, z: ankle.z + Math.cos(human.yaw) * 0.04 }, human.yaw, pitch, roll, 0.125, 0.095, 0.235, BOOT);
+        const hipW = xform(hipL.x, hipL.y, hipL.z);
+        const kneeW = xform(kneeL.x, kneeL.y, kneeL.z);
+        const ankleW = xform(ankleL.x, ankleL.y, ankleL.z);
+        Rig.drawSph(renderer, hipW, human.yaw, pitch, roll, 0.162, 0.158, 0.162, PANTS);
+        Rig.drawCapSeg(renderer, hipW, kneeW, 0.156, 0.154, PANTS, 1, 0, 1.24);
+        Rig.drawSph(renderer, kneeW, human.yaw, pitch, roll, 0.132, 0.128, 0.132, PANTS_DARK);
+        Rig.drawCapSeg(renderer, kneeW, ankleW, 0.128, 0.126, PANTS_DARK, 1, 0, 1.24);
+        Rig.drawSph(renderer, ankleW, human.yaw, pitch, roll, 0.108, 0.100, 0.108, PANTS_DARK);
+        const bootW = xform(ankleL.x, ankleL.y - 0.032, ankleL.z + 0.048);
+        Rig.drawHi(renderer, bootW, human.yaw, pitch, roll, 0.132, 0.098, 0.245, BOOT);
+        Rig.drawBox(renderer, xform(ankleL.x, ankleL.y - 0.068, ankleL.z + 0.052), human.yaw, pitch, roll, 0.128, 0.028, 0.242, BOOT_SOLE);
       }
 
-      // Arms + Active Weapon vs Necronomicon vs Inactive Back-Holstered Weapon
+      // 4. Arms, Rolled Sleeves + Active Weapon / Necronomicon / Flush Back-Holstered Inactive Weapon
       const fw = dirX(0, 0, 1);
       const up = dirX(0, 1, 0);
       const rt = dirX(1, 0, 0);
 
       if (necroAmt > 0.08) {
-        // Ash raises the flesh-bound Necronomicon in front of his chest and flips pages!
-        const elL = xform(-0.26, 1.24, 0.14);
-        const elR = xform(0.26, 1.24, 0.14);
+        const elL = xform(-0.26, 1.22, 0.12);
+        const elR = xform(0.26, 1.22, 0.12);
         const handL = xform(-0.14, 1.32 + necroAmt * 0.06, 0.34);
         const handR = xform(0.14, 1.32 + necroAmt * 0.06, 0.34);
-        Rig.drawCapSeg(renderer, shL, elL, 0.105, 0.105, SHIRT_TORN);
-        Rig.drawCapSeg(renderer, elL, handL, 0.088, 0.088, SKIN);
-        Rig.drawCapSeg(renderer, shR, elR, 0.105, 0.105, SHIRT_TORN);
-        Rig.drawCapSeg(renderer, elR, handR, 0.088, 0.088, SKIN_BRUISE);
-        Rig.drawSph(renderer, handL, human.yaw, 0, 0, 0.082, 0.082, 0.088, SKIN);
-        Rig.drawSph(renderer, handR, human.yaw, 0, 0, 0.088, 0.088, 0.092, STEEL);
+        Rig.drawCapSeg(renderer, shL, elL, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
+        Rig.drawSph(renderer, elL, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN);
+        Rig.drawCapSeg(renderer, elL, handL, 0.094, 0.092, SKIN, 1, 0, 1.24);
+        Rig.drawCapSeg(renderer, shR, elR, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
+        Rig.drawSph(renderer, elR, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN_BRUISE);
+        Rig.drawCapSeg(renderer, elR, handR, 0.094, 0.092, SKIN_BRUISE, 1, 0, 1.24);
+        Rig.drawHi(renderer, handL, human.yaw, 0, 0, 0.086, 0.078, 0.094, SKIN);
+        Rig.drawHi(renderer, handR, human.yaw, 0, 0, 0.092, 0.084, 0.098, STEEL);
         const bookPos = xform(0, 1.35 + necroAmt * 0.08, 0.42);
         drawNecronomiconProp(renderer, bookPos, human.yaw, -0.45, (time * 3.8) % 1);
       } else if (isChainsaw) {
-        // Right arm wears the chainsaw hand directly! Left arm balances or grips upper loop during slashes
         const slashSweep = slashT > 0 ? Math.sin(slashT * Math.PI) * 1.45 * slashSide : 0;
         const rPitch = (slashT > 0 ? 1.15 : (isAiming ? 1.20 : 0.72)) + swapAmt * 0.8 + cockAmt * 0.65;
         const rSpread = slashSweep - walk * 0.18;
-        const elR = Rig.limbStep(shR, rPitch * 0.65, rSpread * 0.5 + 0.12, 0.25);
-        const handR = {
-          x: shR.x + dirX(Math.sin(rSpread) * 0.44, -Math.cos(rPitch) * 0.42, Math.sin(rPitch) * 0.46).x,
-          y: shR.y + dirX(Math.sin(rSpread) * 0.44, -Math.cos(rPitch) * 0.42, Math.sin(rPitch) * 0.46).y,
-          z: shR.z + dirX(Math.sin(rSpread) * 0.44, -Math.cos(rPitch) * 0.42, Math.sin(rPitch) * 0.46).z
-        };
-        const rElbow = xform(0.27 + Math.sin(rSpread) * 0.12, 1.22 + cockAmt * 0.16, 0.14 + Math.sin(rPitch) * 0.12);
-        const rWrist = xform(0.22 + Math.sin(slashSweep) * 0.34, 1.16 + (slashT > 0 ? 0.18 : 0) + cockAmt * 0.24, 0.38 + Math.cos(slashSweep) * 0.18);
-        Rig.drawCapSeg(renderer, shR, rElbow, 0.105, 0.105, SHIRT_TORN);
-        Rig.drawCapSeg(renderer, rElbow, rWrist, 0.088, 0.088, SKIN_BRUISE);
+        const rElbow = xform(0.255 + Math.sin(rSpread) * 0.12, 1.21 + cockAmt * 0.16, 0.12 + Math.sin(rPitch) * 0.11);
+        const rWrist = xform(0.215 + Math.sin(slashSweep) * 0.34, 1.16 + (slashT > 0 ? 0.18 : 0) + cockAmt * 0.24, 0.38 + Math.cos(slashSweep) * 0.18);
+        Rig.drawCapSeg(renderer, shR, rElbow, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
+        Rig.drawSph(renderer, rElbow, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN_BRUISE);
+        Rig.drawCapSeg(renderer, rElbow, rWrist, 0.094, 0.092, SKIN_BRUISE, 1, 0, 1.24);
         const sawRawDir = {
           x: rWrist.x - rElbow.x,
           y: rWrist.y - rElbow.y + 0.04,
@@ -407,43 +417,46 @@ window.Kaiju3D = window.Kaiju3D || {};
         };
         const sLen = Math.hypot(sawRawDir.x, sawRawDir.y, sawRawDir.z) || 1;
         const sawDir = { x: sawRawDir.x / sLen, y: sawRawDir.y / sLen, z: sawRawDir.z / sLen };
-        drawChainsawProp(renderer, rWrist, sawDir, up, { x: sawDir.y * up.z - sawDir.z * up.y, y: sawDir.z * up.x - sawDir.x * up.z, z: sawDir.x * up.y - sawDir.y * up.x }, (slashT > 0 || cockAmt > 0.05) ? 1 : 0.25, false, time);
+        drawChainsawProp(renderer, rWrist, sawDir, up, { x: sawDir.y * up.z - sawDir.z * up.y, y: sawDir.z * up.x - sawDir.x * up.z, z: sawDir.x * up.y - sawDir.y * up.x }, sawBuzzing ? 1 : 0.22, false, time);
 
-        // Left arm swings naturally or reaches to pull saw / counter-balance slash
         const lPitch = (slashT > 0 ? 0.5 : -walk * 0.35);
-        const lEl = xform(-0.26, 1.20 - Math.abs(walk) * 0.04, -walk * 0.10);
+        const lEl = xform(-0.245, 1.19 - Math.abs(walk) * 0.04, -walk * 0.10);
         const lWrist = cockAmt > 0.1
           ? xform(0.06, 1.30, 0.36 - Math.sin(time * 26) * 0.08)
-          : xform(-0.28, 1.00 + lPitch * 0.15, 0.08 - walk * 0.22);
-        Rig.drawCapSeg(renderer, shL, lEl, 0.105, 0.105, SHIRT_TORN);
-        Rig.drawCapSeg(renderer, lEl, lWrist, 0.088, 0.088, SKIN);
-        Rig.drawSph(renderer, lWrist, human.yaw, 0, 0, 0.082, 0.082, 0.088, SKIN);
+          : xform(-0.265, 0.99 + lPitch * 0.15, 0.08 - walk * 0.22);
+        Rig.drawCapSeg(renderer, shL, lEl, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
+        Rig.drawSph(renderer, lEl, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN);
+        Rig.drawCapSeg(renderer, lEl, lWrist, 0.094, 0.092, SKIN, 1, 0, 1.24);
+        Rig.drawHi(renderer, lWrist, human.yaw, 0, 0, 0.084, 0.076, 0.092, SKIN);
 
-        // Inactive SHOTGUN strapped diagonally on his back (barrel aimed DOWN in leather shoulder holster)
-        const holsterCenter = xform(-0.02, 1.28, -0.155);
-        Rig.drawBox(renderer, holsterCenter, human.yaw, pitch, roll + 0.55, 0.088, 0.38, 0.068, HARNESS);
-        const gunBackDir = dirX(0.46, -0.88, -0.08);
+        // Inactive SHOTGUN snugly strapped flush diagonally on back (barrel aimed DOWN in leather holster)
+        const holsterCenter = xform(-0.02, 1.28, -0.132);
+        Rig.drawHi(renderer, holsterCenter, human.yaw, pitch, roll + 0.55, 0.096, 0.40, 0.074, HARNESS);
+        const gunBackDir = dirX(0.46, -0.88, -0.06);
         const gunBackSide = dirX(0.88, 0.46, 0);
-        const gunBackUp = dirX(0, 0.08, -0.99);
-        drawShotgunProp(renderer, xform(-0.11, 1.44, -0.165), gunBackDir, gunBackUp, gunBackSide, 0);
+        const gunBackUp = dirX(0, 0.06, -0.99);
+        drawShotgunProp(renderer, xform(-0.11, 1.44, -0.145), gunBackDir, gunBackUp, gunBackSide, 0);
       } else {
-        // SHOTGUN WIELDED: Left flesh hand pumps/cradles barrel; Right ARMY OF DARKNESS METAL HAND grips trigger stock
+        // SHOTGUN WIELDED: Left flesh hand pumps/cradles barrel; Right METAL HAND grips stock seamlessly
         const recoil = human.beamRecoil ? Math.min(1, human.beamRecoil) : 0;
         const aimRaise = isAiming || recoil > 0.05 ? 1 : 0;
-        const lEl = xform(-0.22, 1.21, 0.16);
-        const rEl = xform(0.24, 1.20 + cockAmt * 0.12, 0.08 - recoil * 0.06);
+        const lEl = xform(-0.22, 1.20, 0.14);
+        const rEl = xform(0.23, 1.19 + cockAmt * 0.12, 0.07 - recoil * 0.06);
         const handR = xform(0.11, 1.27 - recoil * 0.03 + swapAmt * 0.14, 0.24 - recoil * 0.08);
         const handL = xform(0.02, 1.31 + aimRaise * 0.06 - recoil * 0.02, 0.48 - recoil * 0.08);
 
-        Rig.drawCapSeg(renderer, shL, lEl, 0.105, 0.105, SHIRT_TORN);
-        Rig.drawCapSeg(renderer, lEl, handL, 0.088, 0.088, SKIN);
-        Rig.drawCapSeg(renderer, shR, rEl, 0.105, 0.105, SHIRT_TORN);
-        Rig.drawCapSeg(renderer, rEl, handR, 0.088, 0.088, SKIN_BRUISE);
+        Rig.drawCapSeg(renderer, shL, lEl, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
+        Rig.drawSph(renderer, lEl, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN);
+        Rig.drawCapSeg(renderer, lEl, handL, 0.094, 0.092, SKIN, 1, 0, 1.24);
+        Rig.drawCapSeg(renderer, shR, rEl, 0.118, 0.115, SHIRT_TORN, 1, 0, 1.24);
+        Rig.drawSph(renderer, rEl, human.yaw, 0, 0, 0.108, 0.108, 0.108, SKIN_BRUISE);
+        Rig.drawCapSeg(renderer, rEl, handR, 0.094, 0.092, SKIN_BRUISE, 1, 0, 1.24);
 
-        // Iconic articulated Army of Darkness silver steel prosthetic right hand
-        Rig.drawBox(renderer, handR, human.yaw, pitch, roll, 0.072, 0.076, 0.084, STEEL);
-        Rig.drawBox(renderer, { x: handR.x + fw.x * 0.04, y: handR.y + 0.02, z: handR.z + fw.z * 0.04 }, human.yaw, pitch, roll, 0.074, 0.024, 0.046, STEEL_DARK);
-        Rig.drawSph(renderer, handL, human.yaw, 0, 0, 0.082, 0.082, 0.088, SKIN);
+        // Articulated Army of Darkness silver steel prosthetic right hand + cuff
+        Rig.drawCyl(renderer, xform(0.125, 1.26 - recoil * 0.03 + swapAmt * 0.14, 0.205 - recoil * 0.08), human.yaw, pitch + Math.PI * 0.46, roll, 0.094, 0.065, 0.094, STEEL_DARK);
+        Rig.drawHi(renderer, handR, human.yaw, pitch, roll, 0.092, 0.086, 0.102, STEEL);
+        Rig.drawBox(renderer, { x: handR.x + fw.x * 0.04, y: handR.y + 0.02, z: handR.z + fw.z * 0.04 }, human.yaw, pitch, roll, 0.076, 0.026, 0.048, STEEL_DARK);
+        Rig.drawHi(renderer, handL, human.yaw, 0, 0, 0.084, 0.076, 0.092, SKIN);
 
         const gunRaw = {
           x: (handL.x - handR.x) + fw.x * 0.14,
@@ -454,8 +467,8 @@ window.Kaiju3D = window.Kaiju3D || {};
         const gunDir = { x: gunRaw.x / gLen, y: gunRaw.y / gLen, z: gunRaw.z / gLen };
         drawShotgunProp(renderer, handR, gunDir, up, rt, cockAmt);
 
-        // Inactive CHAINSAW strapped diagonally across his back (blade pointing DOWN with blade cover)
-        const sawBackPos = xform(0.11, 1.44, -0.175);
+        // Inactive CHAINSAW strapped flush across back (blade pointing DOWN inside blade cover)
+        const sawBackPos = xform(0.105, 1.42, -0.148);
         const sawBackDir = dirX(-0.48, -0.87, -0.05);
         const sawBackSide = dirX(-0.87, 0.48, 0);
         const sawBackUp = dirX(0, 0.05, -0.99);

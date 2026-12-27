@@ -283,6 +283,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       if (typeof sfx.stopRepulsorCharge === 'function') sfx.stopRepulsorCharge();
       if (typeof sfx.stopRepulsorSustain === 'function') sfx.stopRepulsorSustain(true);
       if (typeof sfx.stopCarEngine === 'function') sfx.stopCarEngine();
+      if (typeof sfx.stopChainsawLoop === 'function') sfx.stopChainsawLoop();
     }
   }
 
@@ -447,6 +448,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     else soldiers.clear();
     if (city) city.activeHeldCar = null;
     if (sfx && typeof sfx.stopCarEngine === 'function') sfx.stopCarEngine();
+    if (sfx && typeof sfx.stopChainsawLoop === 'function') sfx.stopChainsawLoop();
     if (sfx && typeof sfx.stopGammaCharge === 'function') sfx.stopGammaCharge();
     if (sfx && typeof sfx.setMusicTheme === 'function') sfx.setMusicTheme('godzilla');
     const spawn = preservePosition && kaiju ? { x: kaiju.x, z: kaiju.z } : city.getSpawnPoint();
@@ -544,6 +546,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     military.clear();
     if (city) city.activeHeldCar = null;
     if (sfx && typeof sfx.stopCarEngine === 'function') sfx.stopCarEngine();
+    if (sfx && typeof sfx.stopChainsawLoop === 'function') sfx.stopChainsawLoop();
     if (sfx && typeof sfx.stopGammaCharge === 'function') sfx.stopGammaCharge();
     if (junior) junior.active = false;
     if (sfx && typeof sfx.setMusicTheme === 'function') sfx.setMusicTheme('avengers');

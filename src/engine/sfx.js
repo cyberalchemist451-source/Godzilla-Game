@@ -3549,9 +3549,7 @@ window.Kaiju3D.SFX = (function () {
         duck: 0.34
       });
       if (!this.isReady()) return;
-      if (weapon === 'chainsaw') {
-        this.playChainsawRev(0.68, 0.28);
-      } else {
+      if (weapon !== 'chainsaw') {
         this.playShotgunCock(0.28);
       }
     }
@@ -3736,8 +3734,131 @@ window.Kaiju3D.SFX = (function () {
       }
     }
 
+    startChainsawLoop() {
+      if (!this.isReady() || this._sawAudio) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+
+      // Continuous 2-stroke Homelite chainsaw loop:
+      // Idle = slow throbbing 4.6Hz putter; Rev / Slash = screaming high-RPM buzz
+      const engOsc = ctx.createOscillator();
+      const subOsc = ctx.createOscillator();
+      const chugLfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      const subGain = ctx.createGain();
+      const drive = this.warmCurve ? ctx.createWaveShaper() : null;
+      const bp = ctx.createBiquadFilter();
+      const masterG = ctx.createGain();
+
+      engOsc.type = 'sawtooth';
+      subOsc.type = 'triangle';
+      engOsc.frequency.setValueAtTime(34, now);
+      subOsc.frequency.setValueAtTime(68, now);
+      subGain.gain.value = 0.42;
+
+      chugLfo.type = 'sine';
+      chugLfo.frequency.setValueAtTime(4.8, now);
+      lfoGain.gain.setValueAtTime(140, now);
+
+      bp.type = 'lowpass';
+      bp.frequency.setValueAtTime(380, now);
+      bp.Q.value = 1.9;
+
+      masterG.gain.setValueAtTime(0.0001, now);
+      masterG.gain.linearRampToValueAtTime(0.072, now + 0.08);
+
+      if (drive) {
+        drive.curve = this.warmCurve;
+        engOsc.connect(drive);
+        subOsc.connect(subGain); subGain.connect(drive);
+        drive.connect(bp);
+      } else {
+        engOsc.connect(bp);
+        subOsc.connect(subGain); subGain.connect(bp);
+      }
+      chugLfo.connect(lfoGain);
+      lfoGain.connect(bp.frequency);
+
+      bp.connect(masterG);
+      masterG.connect(out);
+      if (this.sfxHallSend) {
+        const hallG = ctx.createGain();
+        hallG.gain.value = 0.25;
+        masterG.connect(hallG);
+        hallG.connect(this.sfxHallSend);
+      }
+
+      engOsc.start(now);
+      subOsc.start(now);
+      chugLfo.start(now);
+
+      let teethSrc = null;
+      let teethBp = null;
+      let teethG = null;
+      if (this.noiseBuffer) {
+        teethSrc = ctx.createBufferSource();
+        teethSrc.buffer = this.noiseBuffer;
+        teethSrc.loop = true;
+        teethBp = ctx.createBiquadFilter();
+        teethBp.type = 'bandpass';
+        teethBp.frequency.setValueAtTime(1850, now);
+        teethBp.Q.value = 1.7;
+        teethG = ctx.createGain();
+        teethG.gain.setValueAtTime(0.006, now);
+        teethSrc.connect(teethBp);
+        teethBp.connect(teethG);
+        teethG.connect(out);
+        teethSrc.start(now, 0.2);
+      }
+
+      this._sawAudio = { engOsc, subOsc, chugLfo, lfoGain, bp, masterG, teethSrc, teethBp, teethG };
+    }
+
+    updateChainsawLoop(throttle = 0, slicing = false) {
+      if (!this.isReady() || this.muted) {
+        this.stopChainsawLoop();
+        return;
+      }
+      if (!this._sawAudio) this.startChainsawLoop();
+      const sa = this._sawAudio;
+      if (!sa) return;
+      const t = Math.max(0, Math.min(1.2, throttle));
+      const now = this.ctx.currentTime;
+      const tau = t > 0.35 ? 0.035 : 0.14;
+      const engF = 33 + t * 92 + (slicing ? 10 : 0);
+      sa.engOsc.frequency.setTargetAtTime(engF, now, tau);
+      sa.subOsc.frequency.setTargetAtTime(engF * 2.02, now, tau);
+      // 2-stroke idle putter slows to chug (~4.8Hz); high throttle blurs into rapid 22Hz buzz
+      sa.chugLfo.frequency.setTargetAtTime(4.8 + t * 17.5, now, tau);
+      sa.lfoGain.gain.setTargetAtTime(155 * (1 - Math.min(0.85, t * 0.85)) + t * 90, now, tau);
+      sa.bp.frequency.setTargetAtTime(340 + t * 1450 + (slicing ? 260 : 0), now, tau);
+      sa.masterG.gain.setTargetAtTime(0.068 + t * 0.145, now, tau);
+
+      if (sa.teethG && sa.teethBp) {
+        sa.teethG.gain.setTargetAtTime(0.005 + Math.pow(t, 1.35) * 0.115 + (slicing ? 0.025 : 0), now, tau);
+        sa.teethBp.frequency.setTargetAtTime(1750 + t * 1550, now, tau);
+      }
+    }
+
+    stopChainsawLoop() {
+      const sa = this._sawAudio;
+      if (!sa || !this.ctx) return;
+      this._sawAudio = null;
+      const now = this.ctx.currentTime;
+      try {
+        sa.masterG.gain.setTargetAtTime(0, now, 0.045);
+        sa.engOsc.stop(now + 0.14);
+        sa.subOsc.stop(now + 0.14);
+        sa.chugLfo.stop(now + 0.14);
+        if (sa.teethG && sa.teethSrc) {
+          sa.teethG.gain.setTargetAtTime(0, now, 0.04);
+          sa.teethSrc.stop(now + 0.12);
+        }
+      } catch (_) {}
+    }
+
     playChainsawSlash(hit = false) {
-      this.playChainsawRev(hit ? 0.36 : 0.28, 0);
       if (hit && this.noiseBuffer && this.isReady()) {
         const ctx = this.ctx;
         const now = ctx.currentTime;
@@ -3745,7 +3866,7 @@ window.Kaiju3D.SFX = (function () {
         const rip = ctx.createBufferSource();
         rip.buffer = this.noiseBuffer;
         const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass'; bp.frequency.setValueAtTime(1150, now); bp.Q.value = 0.9;
+        bp.type = 'bandpass'; bp.frequency.setValueAtTime(1180, now); bp.Q.value = 0.9;
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.001, now);
         g.gain.linearRampToValueAtTime(0.24, now + 0.012);
