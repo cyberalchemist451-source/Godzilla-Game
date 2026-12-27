@@ -1093,9 +1093,21 @@ window.Kaiju3D.HumanRegistry = (function () {
               world.vfx.addShake(2.2, 0.22);
               world.vfx.spawnShockwave(this.x, this.y + 0.1, this.z, 5.5, 0.52, 0.88, 0.42, 0.34);
             }
-            if (world.sfx && typeof world.sfx.playGroundSlam === 'function') world.sfx.playGroundSlam();
-          } else if (impactVy < (this.canChargeJump() ? -14.2 : -10.5) && this.isArticulatedHuman()) this.landPoseTimer = Math.max(this.landPoseTimer, 0.44);
-          else if (impactVy < -3.6 && this.isArticulatedHuman()) this.landSquashTimer = Math.max(this.landSquashTimer, 0.22);
+            if (world.sfx) {
+              if (!this.isPoweredArmor() && typeof world.sfx.playHulkImpact === 'function') world.sfx.playHulkImpact(true);
+              else if (typeof world.sfx.playGroundSlam === 'function') world.sfx.playGroundSlam();
+            }
+          } else if (impactVy < (this.canChargeJump() ? -14.2 : -10.5) && this.isArticulatedHuman()) {
+            this.landPoseTimer = Math.max(this.landPoseTimer, 0.44);
+            if (this.canChargeJump() && world.sfx && typeof world.sfx.playHulkImpact === 'function') {
+              world.sfx.playHulkImpact(true);
+            }
+          } else if (impactVy < -3.6 && this.isArticulatedHuman()) {
+            this.landSquashTimer = Math.max(this.landSquashTimer, 0.22);
+            if (!wasJump && this.canChargeJump() && impactVy < -5.5 && world.sfx && typeof world.sfx.playHulkImpact === 'function') {
+              world.sfx.playHulkImpact(false);
+            }
+          }
         }
       }
 
@@ -1513,7 +1525,10 @@ window.Kaiju3D.HumanRegistry = (function () {
           });
         }
       }
-      if (world.sfx && typeof world.sfx.playGroundSlam === 'function') world.sfx.playGroundSlam();
+      if (world.sfx) {
+        if (!this.isPoweredArmor() && typeof world.sfx.playHulkImpact === 'function') world.sfx.playHulkImpact(true);
+        else if (typeof world.sfx.playGroundSlam === 'function') world.sfx.playGroundSlam();
+      }
     }
 
     render3D(renderer, time) {

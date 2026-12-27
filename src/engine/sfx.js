@@ -2781,6 +2781,78 @@ window.Kaiju3D.SFX = (function () {
       }
     }
 
+    playHulkImpact(heavy = true) {
+      if (!this.isReady()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const out = this.sfxBus || this.masterGain;
+      const dur = heavy ? 0.52 : 0.26;
+      const level = heavy ? 0.34 : 0.20;
+
+      // 1. Subterranean pavement-cratering sub bass drop (no metallic clang)
+      const sub = ctx.createOscillator();
+      const subG = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(heavy ? 98 : 82, now);
+      sub.frequency.exponentialRampToValueAtTime(20, now + dur * 0.85);
+      subG.gain.setValueAtTime(0.001, now);
+      subG.gain.linearRampToValueAtTime(level, now + 0.008);
+      subG.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      sub.connect(subG); subG.connect(out);
+      if (this.sfxHallSend) subG.connect(this.sfxHallSend);
+      sub.start(now); sub.stop(now + dur + 0.04);
+
+      // 2. Heavy blunt body punch + bass thud transient
+      const body = ctx.createOscillator();
+      const bodyLp = ctx.createBiquadFilter();
+      const bodyG = ctx.createGain();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(heavy ? 142 : 118, now);
+      body.frequency.exponentialRampToValueAtTime(34, now + 0.16);
+      bodyLp.type = 'lowpass';
+      bodyLp.frequency.setValueAtTime(heavy ? 480 : 340, now);
+      bodyG.gain.setValueAtTime(0.001, now);
+      bodyG.gain.linearRampToValueAtTime(level * 0.82, now + 0.006);
+      bodyG.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      body.connect(bodyLp); bodyLp.connect(bodyG); bodyG.connect(out);
+      body.start(now); body.stop(now + 0.20);
+
+      // 3. Concrete / asphalt fracture crunch & swirling dust tail
+      if (this.noiseBuffer) {
+        const crack = ctx.createBufferSource();
+        crack.buffer = this.noiseBuffer;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(heavy ? 880 : 540, now);
+        lp.frequency.exponentialRampToValueAtTime(140, now + dur);
+        const cg = ctx.createGain();
+        cg.gain.setValueAtTime(0.001, now);
+        cg.gain.linearRampToValueAtTime(heavy ? 0.28 : 0.15, now + 0.006);
+        cg.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        crack.connect(lp); lp.connect(cg); cg.connect(out);
+        if (this.sfxHallSend) cg.connect(this.sfxHallSend);
+        crack.start(now, Math.random() * 0.4, dur + 0.02);
+      }
+
+      // 4. Low guttural landing grunt on heavy Hulk landings
+      if (heavy) {
+        const grunt = ctx.createOscillator();
+        const gp = ctx.createBiquadFilter();
+        const gg = ctx.createGain();
+        grunt.type = 'sawtooth';
+        grunt.frequency.setValueAtTime(92, now);
+        grunt.frequency.exponentialRampToValueAtTime(52, now + 0.28);
+        gp.type = 'bandpass';
+        gp.frequency.setValueAtTime(310, now);
+        gp.Q.value = 1.8;
+        gg.gain.setValueAtTime(0.001, now);
+        gg.gain.linearRampToValueAtTime(0.095, now + 0.014);
+        gg.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        grunt.connect(gp); gp.connect(gg); gg.connect(out);
+        grunt.start(now); grunt.stop(now + 0.30);
+      }
+    }
+
     startGammaCharge() {
       if (!this.isReady() || this._gammaCharge) return;
       const ctx = this.ctx;
