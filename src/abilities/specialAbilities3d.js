@@ -2196,23 +2196,23 @@ window.Kaiju3D = window.Kaiju3D || {};
       // Phase 2: coilEnd .. releaseAt — Solidified Spear anchored in EVA-01's wound-back right hand, tilting into throw
       if (t < lg.releaseAt) {
         let elev = 0.24;
-        let pullBack = 0;
+        let pullShift = 10;
         if (t < lg.windupEnd) {
           const wU = (t - lg.coilEnd) / Math.max(0.01, lg.windupEnd - lg.coilEnd);
           const s = wU * wU * (3 - 2 * wU);
           elev = MathUtil.lerp(0.24, 0.56, s);
-          pullBack = -18 * s;
+          pullShift = MathUtil.lerp(10, -8, s);
         } else {
           const thU = (t - lg.windupEnd) / Math.max(0.01, lg.releaseAt - lg.windupEnd);
           const snap = thU * thU;
-          elev = MathUtil.lerp(0.56, -0.04, snap);
-          pullBack = MathUtil.lerp(-18, 48, snap);
+          elev = MathUtil.lerp(0.56, -0.05, snap);
+          pullShift = MathUtil.lerp(-8, 22, snap);
         }
-        const cx = hand.x + lg.dirX * (22 + pullBack);
-        const cy = hand.y + elev * 24;
-        const cz = hand.z + lg.dirZ * (22 + pullBack);
+        const cx = hand.x + lg.dirX * pullShift;
+        const cy = hand.y + elev * 10;
+        const cz = hand.z + lg.dirZ * pullShift;
         drawLonginusSpear(cx, cy, cz, lg.dirX, elev, lg.dirZ, 265, 1.0, 1.0);
-        pushGlowSph(hand.x, hand.y, hand.z, 18, 18, 18, 1.0, 0.22, 0.24, 0.58, 2.0);
+        pushGlowSph(hand.x, hand.y, hand.z, 20, 20, 20, 1.0, 0.22, 0.24, 0.65, 2.0);
         return;
       }
 
