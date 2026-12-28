@@ -1234,6 +1234,20 @@ window.Kaiju3D = window.Kaiju3D || {};
     ctx2d.fill();
   }
 
+  function releaseControlFocus(el) {
+    if (!el || typeof el.blur !== 'function') return;
+    el.blur();
+    setTimeout(() => {
+      if (document.activeElement === el) el.blur();
+    }, 0);
+  }
+
+  function isMovementOrGameKey(code) {
+    return code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD' ||
+      code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight' ||
+      code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight';
+  }
+
   window.addEventListener('keydown', (e) => {
     sfx.unlock();
     const code = e.code;
@@ -1245,6 +1259,18 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
 
     if (controlsOpen) return;
+
+    const activeEl = document.activeElement;
+    const isSelectOrBtn = (el) => el && (el.tagName === 'SELECT' || el.tagName === 'BUTTON');
+    if (isSelectOrBtn(activeEl) || isSelectOrBtn(e.target)) {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+      }
+      if (isSelectOrBtn(activeEl)) releaseControlFocus(activeEl);
+      if (isSelectOrBtn(e.target) && e.target !== activeEl) releaseControlFocus(e.target);
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && isMovementOrGameKey(code)) {
+      e.preventDefault();
+    }
 
     pressedCodes.add(code);
 
@@ -1349,6 +1375,9 @@ window.Kaiju3D = window.Kaiju3D || {};
 
   glCanvas.addEventListener('pointerdown', (e) => {
     if (controlsOpen) return;
+    if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
     sfx.unlock();
     if (e.pointerType === 'touch') {
       touchState.detected = true;
@@ -1730,29 +1759,28 @@ window.Kaiju3D = window.Kaiju3D || {};
     });
   }
 
-    ui.kaijuSelect.addEventListener('change', (e) => {
-    clearFrameError();
-    if (!e.target.value) {
-      ui.kaijuSelect.value = playScale === 'kaiju' ? currentKaijuId : '';
-      ui.kaijuSelect.blur();
-      return;
-    }
-    spawnKaiju(e.target.value, true);
-    ui.kaijuSelect.blur();
-  });
-
-  if (ui.humanSelect) {
-    ui.humanSelect.addEventListener('change', (e) => {
+  function bindCharacterSelect(selectEl, getFallbackId, onSelectCharacter) {
+    if (!selectEl) return;
+    selectEl.addEventListener('keydown', (e) => {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.code !== 'Escape') {
+        e.preventDefault();
+        releaseControlFocus(selectEl);
+      }
+    });
+    selectEl.addEventListener('change', (e) => {
       clearFrameError();
       if (!e.target.value) {
-        ui.humanSelect.value = playScale === 'human' ? currentHumanId : '';
-        ui.humanSelect.blur();
+        selectEl.value = getFallbackId();
+        releaseControlFocus(selectEl);
         return;
       }
-      spawnHuman(e.target.value, true);
-      ui.humanSelect.blur();
+      onSelectCharacter(e.target.value);
+      releaseControlFocus(selectEl);
     });
   }
+
+  bindCharacterSelect(ui.kaijuSelect, () => (playScale === 'kaiju' ? currentKaijuId : ''), (id) => spawnKaiju(id, true));
+  bindCharacterSelect(ui.humanSelect, () => (playScale === 'human' ? currentHumanId : ''), (id) => spawnHuman(id, true));
 
   ui.resetBtn.addEventListener('click', () => {
     clearFrameError();
