@@ -1756,6 +1756,69 @@ window.Kaiju3D.City = (function () {
       return hits;
     }
 
+    damageAlongRay3D(ox, oz, dx, dz, maxDist, radius, damage, vfx, outHits = null) {
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = dx / len;
+      const nz = dz / len;
+      let hits = 0;
+      const cellSize = this.cellSize || 264;
+      const step = Math.max(80, radius * 0.85);
+      const qId = ++this._queryStamp;
+      const radSq = radius * radius;
+
+      for (let d = 0; d <= maxDist; d += step) {
+        const sx = ox + nx * d;
+        const sz = oz + nz * d;
+        const pad = radius + 95;
+        const c0 = MathUtil.clamp(Math.floor((sx - pad) / cellSize), 0, this.gridCols - 1);
+        const c1 = MathUtil.clamp(Math.floor((sx + pad) / cellSize), 0, this.gridCols - 1);
+        const r0 = MathUtil.clamp(Math.floor((sz - pad) / cellSize), 0, this.gridRows - 1);
+        const r1 = MathUtil.clamp(Math.floor((sz + pad) / cellSize), 0, this.gridRows - 1);
+
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            const bList = this.grid[r * this.gridCols + c];
+            for (let i = 0; i < bList.length; i++) {
+              const b = bList[i];
+              if (b.destroyed || b._qId === qId) continue;
+              b._qId = qId;
+              const rx = b.cx - ox;
+              const rz = b.cz - oz;
+              const proj = rx * nx + rz * nz;
+              if (proj < -60 || proj > maxDist + 90) continue;
+              const px = ox + nx * proj;
+              const pz = oz + nz * proj;
+              const closestX = Math.max(b.x, Math.min(px, b.x + b.w));
+              const closestZ = Math.max(b.z, Math.min(pz, b.z + b.d));
+              const distX = px - closestX;
+              const distZ = pz - closestZ;
+              if (distX * distX + distZ * distZ <= radSq) {
+                this.damageBuilding(b, damage, vfx);
+                if (outHits) outHits.push(b);
+                hits++;
+              }
+            }
+            const tList = this.treeGrid[r * this.gridCols + c];
+            for (let i = 0; i < tList.length; i++) {
+              const t = tList[i];
+              if (!t.alive) continue;
+              const rx = t.x - ox;
+              const rz = t.z - oz;
+              const proj = rx * nx + rz * nz;
+              if (proj < 0 || proj > maxDist + 60) continue;
+              const perpX = t.x - (ox + nx * proj);
+              const perpZ = t.z - (oz + nz * proj);
+              if (perpX * perpX + perpZ * perpZ <= (radius + (t.r || 12)) * (radius + (t.r || 12))) {
+                t.alive = false;
+                if (vfx) vfx.spawnRubbleBurst(t.x, 8, t.z, 4, 0.29, 0.49, 0.32);
+              }
+            }
+          }
+        }
+      }
+      return hits;
+    }
+
     crushTreesCircle(cx, cy, cz, r, vfx) {
       const c0 = MathUtil.clamp(Math.floor((cx - r - 20) / this.cellSize), 0, this.gridCols - 1);
       const c1 = MathUtil.clamp(Math.floor((cx + r + 20) / this.cellSize), 0, this.gridCols - 1);

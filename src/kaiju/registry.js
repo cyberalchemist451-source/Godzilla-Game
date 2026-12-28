@@ -131,6 +131,15 @@ window.Kaiju3D.KaijuRegistry = (function () {
       this.burnWaveTimer = 0;
       this.isBloomed = false;
       this.bloomBlend = 0;
+      this.isBerserk = false;
+      this.berserkTimer = 0;
+      this.berserkBlend = 0;
+      this.berserkTransformTimer = 0;
+      this._berserkSparkTimer = 0;
+      this.isLeaping = false;
+      this.leapTimer = 0;
+      this.activeLonginus = null;
+      this._lastInputSprint = false;
       this.isFlying = false;
       this._breathFlightAudioActive = false;
       this._breathFlightTick = 0;
@@ -185,8 +194,12 @@ window.Kaiju3D.KaijuRegistry = (function () {
       return Boolean(this.def.capabilities && this.def.capabilities.canBloom);
     }
 
+    canLeap() {
+      return Boolean(this.def.capabilities && this.def.capabilities.canLeap);
+    }
+
     hasSpaceAbility() {
-      return this.canFly() || this.canBurrow() || this.canTeleport() || this.canBurn() || this.canBloom();
+      return this.canFly() || this.canBurrow() || this.canTeleport() || this.canBurn() || this.canBloom() || this.canLeap();
     }
 
     isBurrowedNow() {
@@ -197,7 +210,50 @@ window.Kaiju3D.KaijuRegistry = (function () {
       return this.y > 2 && !this.perchedBuilding;
     }
 
+    triggerLeap(world) {
+      if (!this.canLeap() || this.y > 3 || this.activeLonginus || this.isLeaping) return false;
+      const sprinting = Boolean(this.isSprinting || this._lastInputSprint);
+      this.vy = sprinting ? 315 : 275;
+      const surge = sprinting
+        ? (this.isBerserk ? 430 : 320)
+        : (this.isBerserk ? 245 : 175);
+      this.vx = Math.sin(this.yaw) * surge + this.vx * 0.25;
+      this.vz = Math.cos(this.yaw) * surge + this.vz * 0.25;
+      this.y = 4;
+      this.isLeaping = true;
+      this.leapTimer = 0;
+      if (world && world.vfx) {
+        const gc = this.isBerserk ? [0.95, 0.20, 0.24] : [0.52, 0.24, 0.92];
+        world.vfx.spawnShockwave(this.x, 6, this.z, this.radius * 2.4, gc[0], gc[1], gc[2], 0.36);
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2 + Math.random() * 0.3;
+          const spd = 65 + Math.random() * 95;
+          world.vfx.spawnParticle({
+            x: this.x + Math.cos(ang) * 18,
+            y: 6 + Math.random() * 8,
+            z: this.z + Math.sin(ang) * 18,
+            vx: Math.cos(ang) * spd,
+            vy: 28 + Math.random() * 48,
+            vz: Math.sin(ang) * spd,
+            gravity: 40,
+            size: 12 + Math.random() * 6,
+            endSize: 28,
+            r: 0.56, g: 0.55, b: 0.54,
+            a: 0.52,
+            emissive: 0,
+            life: 0.42 + Math.random() * 0.18
+          });
+        }
+        world.vfx.addShake(5.2, 0.2);
+      }
+      if (world && world.sfx && typeof world.sfx.playFootstep === 'function') {
+        world.sfx.playFootstep();
+      }
+      return true;
+    }
+
     toggleFlight(world) {
+      if (this.canLeap()) return this.triggerLeap(world);
       if (this.canBurn()) return this.toggleBurn(world);
       if (this.canBloom()) return this.toggleBloom(world);
       if (this.canTeleport()) return this.triggerTeleport(world);
@@ -591,6 +647,44 @@ window.Kaiju3D.KaijuRegistry = (function () {
 
     update(dt, input, world) {
       this.simTime += dt;
+      this._lastInputSprint = Boolean(input && input.sprint);
+      this.berserkBlend = MathUtil.lerp(this.berserkBlend, this.isBerserk ? 1 : 0, Math.min(1, dt * (this.isBerserk ? 7.5 : 3.5)));
+      if (this.berserkTransformTimer > 0) {
+        this.berserkTransformTimer = Math.max(0, this.berserkTransformTimer - dt);
+      }
+      if (this.isBerserk) {
+        this.berserkTimer -= dt;
+        if (this.berserkTimer <= 0) {
+          this.isBerserk = false;
+          this.berserkTimer = 0;
+        } else if (world && world.vfx) {
+          this._berserkSparkTimer -= dt;
+          if (this._berserkSparkTimer <= 0) {
+            this._berserkSparkTimer = 0.11;
+            const ang = Math.random() * Math.PI * 2;
+            const rad = 14 + Math.random() * 24;
+            const isGreen = Math.random() < 0.48;
+            world.vfx.spawnParticle({
+              x: this.x + Math.cos(ang) * rad,
+              y: (this.y || 0) + 46 + Math.random() * 76,
+              z: this.z + Math.sin(ang) * rad,
+              vx: (Math.random() - 0.5) * 45,
+              vy: 68 + Math.random() * 82,
+              vz: (Math.random() - 0.5) * 45,
+              gravity: -18,
+              size: 6.5 + Math.random() * 4.5,
+              endSize: 1.5,
+              r: isGreen ? 0.28 : 0.96,
+              g: isGreen ? 0.96 : 0.18,
+              b: isGreen ? 0.44 : 0.22,
+              a: 0.90,
+              emissive: 1.0,
+              life: 0.36 + Math.random() * 0.22,
+              drag: 0.95
+            });
+          }
+        }
+      }
       for (const key of Object.keys(this.cooldowns)) {
         if (this.cooldowns[key] > 0) {
           this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
@@ -1160,6 +1254,39 @@ window.Kaiju3D.KaijuRegistry = (function () {
             world.vfx.spawnRubbleBurst(this.x, 4, this.z, 3, 0.42, 0.30, 0.18);
           }
         }
+      } else if (this.canLeap()) {
+        if (this.isLeaping || this.y > 0) {
+          this.leapTimer += dt;
+          const prevY = this.y;
+          this.vy -= 660 * dt;
+          this.y += this.vy * dt;
+          if (this.y <= 0) {
+            this.y = 0;
+            this.vy = 0;
+            this.isLeaping = false;
+            this.leapTimer = 0;
+            this._crushBuildingsUnderFoot3D(world, prevY);
+            if (world && world.city) {
+              world.city.damageInCone3D(this.x, 0, this.z, 0, Math.PI, this.radius * 2.2, 90, 260, world.vfx);
+            }
+            if (world && world.military) {
+              world.military.destroyInRadius3D(this.x, 0, this.z, this.radius * 2.4, 80, world);
+            }
+            if (world && world.vfx) {
+              const gc = this.isBerserk ? [0.95, 0.20, 0.24] : [0.52, 0.24, 0.92];
+              world.vfx.spawnShockwave(this.x, 6, this.z, this.radius * 2.6, gc[0], gc[1], gc[2], 0.38);
+              world.vfx.spawnRubbleBurst(this.x, 8, this.z, 10, 0.58, 0.55, 0.52);
+              world.vfx.addShake(this.isBerserk ? 9.5 : 7.0, 0.28);
+            }
+            if (world && world.sfx) world.sfx.playFootstep();
+          }
+        } else {
+          this.y = 0;
+          this.vy = 0;
+          this.isLeaping = false;
+          this.leapTimer = 0;
+        }
+        this.perchedBuilding = null;
       } else {
         this.y = 0;
         this.vy = 0;
@@ -1207,7 +1334,7 @@ window.Kaiju3D.KaijuRegistry = (function () {
         this.sprintIntensity = 0;
       } else if (moving) {
         const moveScale = Math.min(1, rawMag);
-        this.walkIntensity = MathUtil.lerp(this.walkIntensity, moveScale, Math.min(1, dt * 6));
+        this.walkIntensity = MathUtil.lerp(this.walkIntensity, this.isLeaping ? 0 : moveScale, Math.min(1, dt * 6));
         mx /= rawMag;
         mz /= rawMag;
         const flyMult = this.isAirborne() ? (this.def.capabilities?.flySpeedMultiplier ?? 1.45) : 1;
@@ -1215,12 +1342,20 @@ window.Kaiju3D.KaijuRegistry = (function () {
         const burrowMult = this.isBurrowedNow() ? (this.def.capabilities?.burrowSpeedMultiplier ?? 1.55) : 1;
         const beamMult = this.activeBeam ? 0.42 : 1;
         const sprintMult = wantsSprint ? (this.def.stats.sprintSpeedMultiplier ?? 1.75) : 1;
-        const speed = (this.def.stats.speed ?? 195) * flyMult * flySprintMult * burrowMult * beamMult * sprintMult * moveScale;
+        const berserkMult = (this.isBerserk && wantsSprint) ? (this.def.stats.berserkSprintMultiplier ?? 2.0) : (this.isBerserk ? 1.25 : 1);
+        const speed = (this.def.stats.speed ?? 195) * flyMult * flySprintMult * burrowMult * beamMult * sprintMult * berserkMult * moveScale;
 
-        this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 10));
-        this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 10));
+        if (this.isLeaping) {
+          const curHoriz = Math.hypot(this.vx, this.vz);
+          const airSpeed = Math.max(curHoriz, speed * 0.85);
+          this.vx = MathUtil.lerp(this.vx, mx * airSpeed, Math.min(1, dt * 2.4));
+          this.vz = MathUtil.lerp(this.vz, mz * airSpeed, Math.min(1, dt * 2.4));
+        } else {
+          this.vx = MathUtil.lerp(this.vx, mx * speed, Math.min(1, dt * 10));
+          this.vz = MathUtil.lerp(this.vz, mz * speed, Math.min(1, dt * 10));
+        }
 
-        if (!this.activeBeam && this.clawTimer <= 0 && !this.tailSpinActive) {
+        if (!this.activeBeam && !this.activeLonginus && this.clawTimer <= 0 && !this.tailSpinActive) {
           const moveYaw = Math.atan2(mx, mz);
           this.yaw = MathUtil.turnTowards(this.yaw, moveYaw, 5.6 * dt, 9, dt);
         }
@@ -1228,11 +1363,12 @@ window.Kaiju3D.KaijuRegistry = (function () {
         const prevPhase = this.walkPhase;
         const cadence = this.def.stats.walkCadence ?? Math.PI; // 60 BPM universal step rate (1 step = pi rad)
         const sprintCadenceMult = wantsSprint ? (this.def.stats.sprintCadenceMultiplier ?? 1.55) : 1;
-        this.walkPhase += dt * (this.activeBeam ? cadence * 0.55 : cadence) * sprintCadenceMult;
+        const berserkCadenceMult = (this.isBerserk && wantsSprint) ? 1.55 : 1;
+        this.walkPhase += dt * (this.activeBeam ? cadence * 0.55 : cadence) * sprintCadenceMult * berserkCadenceMult;
         // Fire footstep shake, thud SFX, and dust burst right when swinging foot plants flat (pi/2, 3*pi/2, ...)
         const prevStrike = Math.floor((prevPhase + Math.PI * 0.5) / Math.PI);
         const currStrike = Math.floor((this.walkPhase + Math.PI * 0.5) / Math.PI);
-        if (!this.isAirborne() && prevStrike !== currStrike) {
+        if (!this.isAirborne() && !this.isLeaping && prevStrike !== currStrike) {
           const strikeSide = (currStrike & 1) === 1 ? -1 : 1;
           const sinY = Math.sin(this.yaw);
           const cosY = Math.cos(this.yaw);
@@ -1280,6 +1416,10 @@ window.Kaiju3D.KaijuRegistry = (function () {
             }
           }
         }
+      } else if (this.isLeaping) {
+        this.vx = MathUtil.lerp(this.vx, 0, Math.min(1, dt * 0.6));
+        this.vz = MathUtil.lerp(this.vz, 0, Math.min(1, dt * 0.6));
+        this.walkIntensity = MathUtil.lerp(this.walkIntensity, 0, Math.min(1, dt * 7));
       } else {
         this.vx = MathUtil.lerp(this.vx, 0, Math.min(1, dt * 12));
         this.vz = MathUtil.lerp(this.vz, 0, Math.min(1, dt * 12));

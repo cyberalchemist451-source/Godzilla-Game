@@ -361,7 +361,9 @@ window.Kaiju3D = window.Kaiju3D || {};
     } else {
       moveRows.push(['WASD', 'Move & Steer', 'Walk and steer toward your facing direction.']);
       moveRows.push(['Shift', 'Run & Ram', 'Hold while moving to charge and smash buildings.']);
-      if (typeof kaiju.hasSpaceAbility === 'function' && kaiju.hasSpaceAbility()) {
+      if (typeof kaiju.canLeap === 'function' && kaiju.canLeap()) {
+        moveRows.push(['Space', 'Squat Leap', 'Trigger an aggressive midair squat leap; sprint multiplies distance.']);
+      } else if (typeof kaiju.hasSpaceAbility === 'function' && kaiju.hasSpaceAbility()) {
         const spaceName = kaiju.canBurn()
           ? 'Burning Mode'
           : kaiju.canBloom()
@@ -474,8 +476,9 @@ window.Kaiju3D = window.Kaiju3D || {};
     const canTeleport = kaiju.canTeleport();
     const canBurn = kaiju.canBurn();
     const canBloom = kaiju.canBloom();
+    const canLeap = typeof kaiju.canLeap === 'function' && kaiju.canLeap();
     const hasVertical = canFly || canBurrow;
-    const hasSpaceAction = hasVertical || canTeleport || canBurn || canBloom;
+    const hasSpaceAction = hasVertical || canTeleport || canBurn || canBloom || canLeap;
     ui.altitudeStat.classList.toggle('hidden', !hasVertical);
     const altLabel = ui.altitudeStat.querySelector('.stat-label');
     if (altLabel) altLabel.textContent = canBurrow ? 'Depth' : 'Altitude';
@@ -483,6 +486,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.touchBtnFly.classList.toggle('hidden', !hasSpaceAction);
       ui.touchBtnFly.classList.remove('on-cooldown');
       ui.touchBtnFly.classList.remove('active-toggle');
+      if (canLeap) ui.touchBtnFly.textContent = 'LEAP';
     }
     if (ui.touchBtnChest) ui.touchBtnChest.classList.add('hidden');
     if (ui.touchBtnGrab) {
@@ -500,7 +504,8 @@ window.Kaiju3D = window.Kaiju3D || {};
         : sKind === 'dorsalRays' ? 'Rays'
           : sKind === 'weaponsSalvo' ? 'Salvo'
             : sKind === 'crystalEruption' ? 'Crystals'
-              : sName.length > 10 ? sName.split(' ').slice(-1)[0] : sName;
+              : sKind === 'evaBerserk' ? 'Berserk'
+                : sName.length > 10 ? sName.split(' ').slice(-1)[0] : sName;
     }
     if (ui.touchLabelMelee && def.abilities.melee) {
       const mKind = def.abilities.melee.kind || '';
@@ -508,16 +513,19 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.touchLabelMelee.textContent = mKind === 'vineSprout' ? 'Vines'
         : mKind === 'silkShot' ? 'Silk'
           : mKind === 'mechaAssault' ? 'Guns'
-            : mName.split(' ').slice(-1)[0];
+            : kaiju.id === 'eva01' ? (kaiju.isBerserk ? 'Frenzy' : 'Claw')
+              : mName.split(' ').slice(-1)[0];
     }
     if (ui.touchLabelBeam && def.abilities.beam) {
+      const bKind = def.abilities.beam.kind || '';
       const bStyle = (def.abilities.beam.beamStyle || '').toLowerCase();
-      ui.touchLabelBeam.textContent = bStyle.includes('sonic') ? 'Sonic'
-        : bStyle === 'biolaser' ? 'Sap'
-          : bStyle === 'minusone' ? 'Heat Ray'
-            : bStyle === 'lightning' ? 'Bolt'
-              : bStyle.includes('laser') ? 'Laser'
-                : 'Breath';
+      ui.touchLabelBeam.textContent = bKind === 'longinusSpear' ? 'Longinus'
+        : bStyle.includes('sonic') ? 'Sonic'
+          : bStyle === 'biolaser' ? 'Sap'
+            : bStyle === 'minusone' ? 'Heat Ray'
+              : bStyle === 'lightning' ? 'Bolt'
+                : bStyle.includes('laser') ? 'Laser'
+                  : 'Breath';
     }
     if (ui.touchBtnBeam) {
       ui.touchBtnBeam.classList.remove('burning-active', 'bloom-active');
@@ -1021,15 +1029,22 @@ window.Kaiju3D = window.Kaiju3D || {};
         ui.touchBtnFly.classList.remove('on-cooldown');
       }
       if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
+    } else if (typeof kaiju.canLeap === 'function' && kaiju.canLeap()) {
+      if (ui.touchBtnFly) {
+        ui.touchBtnFly.textContent = 'LEAP';
+        ui.touchBtnFly.classList.toggle('active-toggle', Boolean(kaiju.isLeaping));
+        ui.touchBtnFly.classList.toggle('on-cooldown', Boolean(kaiju.isLeaping || kaiju.activeLonginus));
+      }
+      if (ui.touchBtnDescend) ui.touchBtnDescend.classList.add('hidden');
     } else if (ui.touchBtnDescend) {
       ui.touchBtnDescend.classList.add('hidden');
     }
 
     if (ui.touchBtnBeam) {
-      ui.touchBtnBeam.classList.toggle('pressed', Boolean(kaiju.activeBeam));
+      ui.touchBtnBeam.classList.toggle('pressed', Boolean(kaiju.activeBeam || kaiju.activeLonginus));
       ui.touchBtnBeam.classList.toggle('burning-active', Boolean(kaiju.isBurning));
       ui.touchBtnBeam.classList.toggle('bloom-active', Boolean(kaiju.isBloomed));
-      ui.touchBtnBeam.classList.toggle('on-cooldown', !kaiju.activeBeam && ((kaiju.cooldowns.beam || 0) > 0 || kaiju.energy < (kaiju.def.abilities.beam?.energyCost || 0)));
+      ui.touchBtnBeam.classList.toggle('on-cooldown', !kaiju.activeBeam && !kaiju.activeLonginus && ((kaiju.cooldowns.beam || 0) > 0 || kaiju.energy < (kaiju.def.abilities.beam?.energyCost || 0)));
       if (ui.touchLabelBeam) {
         if (kaiju.canBurn()) {
           ui.touchLabelBeam.textContent = kaiju.isBurning ? 'Spiral' : 'Breath';
@@ -1042,6 +1057,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       ui.touchBtnSprint.classList.toggle('on-cooldown', Boolean(kaiju.canBloom() && kaiju.isBloomed));
     }
     if (ui.touchBtnSweep) {
+      ui.touchBtnSweep.classList.toggle('active-toggle', Boolean(kaiju.isBerserk));
       ui.touchBtnSweep.classList.toggle('on-cooldown', (kaiju.cooldowns.sweep || 0) > 0 || kaiju.energy < (kaiju.def.abilities.sweep?.energyCost || 0));
     }
     if (ui.touchBtnMelee) {
@@ -1052,6 +1068,8 @@ window.Kaiju3D = window.Kaiju3D || {};
           ? kaiju.activeMechaFire.mode
           : (((kaiju.mechaWeaponToggle || 0) % 2 === 0) ? 'guns' : 'rockets');
         ui.touchLabelMelee.textContent = curMode === 'guns' ? 'Guns' : 'Rockets';
+      } else if (ui.touchLabelMelee && kaiju.id === 'eva01') {
+        ui.touchLabelMelee.textContent = kaiju.isBerserk ? 'Frenzy' : 'Claw';
       }
     }
 

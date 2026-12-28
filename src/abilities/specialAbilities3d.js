@@ -1818,6 +1818,482 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
   });
 
+  Abilities.registerKind('evaBerserk', {
+    trigger(kaiju, slotKey, ability, world) {
+      kaiju.isBerserk = !kaiju.isBerserk;
+      if (kaiju.isBerserk) {
+        kaiju.berserkTimer = ability.duration ?? 20.0;
+        kaiju.berserkTransformTimer = 1.65;
+        kaiju.roarTimer = 1.85;
+        kaiju.roarDuration = 1.85;
+        kaiju.roarWaveTimer = 0.08;
+        if (world.sfx) {
+          if (typeof world.sfx.playEvaArmorSplit === 'function') world.sfx.playEvaArmorSplit();
+          if (typeof world.sfx.playEvaRoar === 'function') world.sfx.playEvaRoar();
+        }
+        if (world.vfx) {
+          const baseY = kaiju.y || 0;
+          world.vfx.spawnShockwave(kaiju.x, baseY + 52, kaiju.z, kaiju.radius * 3.2, 0.32, 0.98, 0.36, 0.48);
+          world.vfx.spawnShockwave(kaiju.x, baseY + 96, kaiju.z, kaiju.radius * 2.5, 0.98, 0.22, 0.22, 0.42);
+          const sparkCols = [
+            [0.29, 0.87, 0.50], // #4ade80
+            [0.98, 0.57, 0.24], // #fb923c
+            [0.94, 0.27, 0.27]  // #ef4444
+          ];
+          for (let i = 0; i < 22; i++) {
+            const ang = (i / 22) * Math.PI * 2 + Math.random() * 0.28;
+            const spd = 115 + Math.random() * 195;
+            const col = sparkCols[i % sparkCols.length];
+            world.vfx.spawnParticle({
+              x: kaiju.x + Math.cos(ang) * (16 + Math.random() * 20),
+              y: baseY + 48 + Math.random() * 88,
+              z: kaiju.z + Math.sin(ang) * (16 + Math.random() * 20),
+              vx: Math.cos(ang) * spd,
+              vy: 90 + Math.random() * 145,
+              vz: Math.sin(ang) * spd,
+              gravity: 140,
+              size: 7.5 + Math.random() * 5.5,
+              endSize: 1.2,
+              r: col[0], g: col[1], b: col[2],
+              a: 0.95, emissive: 1.0,
+              life: 0.45 + Math.random() * 0.25,
+              drag: 0.94
+            });
+          }
+          world.vfx.addShake(11.5, 0.45);
+        }
+      } else {
+        kaiju.berserkTimer = 0;
+        kaiju.berserkTransformTimer = 0;
+        if (world.vfx) {
+          world.vfx.spawnShockwave(kaiju.x, (kaiju.y || 0) + 52, kaiju.z, kaiju.radius * 1.8, 0.48, 0.34, 0.88, 0.30);
+          world.vfx.addShake(3.2, 0.16);
+        }
+      }
+    },
+    update(kaiju, world, dt, input) {
+      if (!kaiju.isBerserk || !world || !world.vfx) return;
+      kaiju._evaVentTimer = (kaiju._evaVentTimer || 0) - dt;
+      if (kaiju._evaVentTimer <= 0) {
+        kaiju._evaVentTimer = kaiju.isSprinting ? 0.055 : 0.095;
+        const sinY = Math.sin(kaiju.yaw);
+        const cosY = Math.cos(kaiju.yaw);
+        const rightX = cosY;
+        const rightZ = -sinY;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const ventX = kaiju.x + rightX * (side * (16 + Math.random() * 14)) - sinY * (8 + Math.random() * 10);
+        const ventY = (kaiju.y || 0) + 74 + Math.random() * 44;
+        const ventZ = kaiju.z + rightZ * (side * (16 + Math.random() * 14)) - cosY * (8 + Math.random() * 10);
+        const roll = Math.random();
+        if (roll < 0.36) {
+          world.vfx.spawnParticle({
+            x: ventX, y: ventY, z: ventZ,
+            vx: rightX * side * (45 + Math.random() * 45) + (Math.random() - 0.5) * 24,
+            vy: 65 + Math.random() * 65,
+            vz: rightZ * side * (45 + Math.random() * 45) + (Math.random() - 0.5) * 24,
+            gravity: -15,
+            size: 12 + Math.random() * 6,
+            endSize: 32,
+            r: 0.86, g: 0.94, b: 0.88,
+            a: 0.34, emissive: 0.25,
+            life: 0.48 + Math.random() * 0.20,
+            drag: 0.95
+          });
+        } else {
+          const isGreen = roll < 0.68;
+          world.vfx.spawnParticle({
+            x: ventX, y: ventY, z: ventZ,
+            vx: rightX * side * (75 + Math.random() * 75) + (Math.random() - 0.5) * 40,
+            vy: 85 + Math.random() * 95,
+            vz: rightZ * side * (75 + Math.random() * 75) + (Math.random() - 0.5) * 40,
+            gravity: 110,
+            size: 5.5 + Math.random() * 4.5,
+            endSize: 1.0,
+            r: isGreen ? 0.28 : 0.98,
+            g: isGreen ? 0.98 : 0.20,
+            b: isGreen ? 0.44 : 0.24,
+            a: 0.94, emissive: 1.0,
+            life: 0.34 + Math.random() * 0.22,
+            drag: 0.94
+          });
+        }
+      }
+    }
+  });
+
+  Abilities.registerKind('longinusSpear', {
+    trigger(kaiju, slotKey, ability, world) {
+      const aimYaw = Math.atan2(world.aim.x - kaiju.x, world.aim.z - kaiju.z);
+      kaiju.yaw = aimYaw;
+      kaiju.activeLonginus = {
+        elapsed: 0,
+        coilEnd: 0.62,
+        windupEnd: 1.05,
+        releaseAt: 1.18,
+        duration: 1.75,
+        fired: false,
+        sx: kaiju.x,
+        sy: (kaiju.y || 0) + 120,
+        sz: kaiju.z,
+        yaw: aimYaw,
+        dirX: Math.sin(aimYaw),
+        dirZ: Math.cos(aimYaw),
+        beamMaxDist: 4200
+      };
+      if (world.sfx && typeof world.sfx.playLonginusCharge === 'function') {
+        world.sfx.playLonginusCharge();
+      }
+    },
+    update(kaiju, world, dt, input) {
+      if (!kaiju.activeLonginus) return;
+      const lg = kaiju.activeLonginus;
+      lg.elapsed += dt;
+
+      if (lg.elapsed < lg.releaseAt) {
+        if (world && world.aim) {
+          const adx = world.aim.x - kaiju.x;
+          const adz = world.aim.z - kaiju.z;
+          if (Math.hypot(adx, adz) > 1) {
+            lg.yaw = Math.atan2(adx, adz);
+            lg.dirX = Math.sin(lg.yaw);
+            lg.dirZ = Math.cos(lg.yaw);
+          }
+        }
+        kaiju.yaw = lg.yaw;
+        lg.sx = kaiju.x;
+        lg.sy = (kaiju.y || 0) + 120;
+        lg.sz = kaiju.z;
+      }
+
+      if (lg.elapsed >= lg.releaseAt && !lg.fired) {
+        lg.fired = true;
+        lg.rx = kaiju.x + lg.dirX * 42;
+        lg.ry = (kaiju.y || 0) + 122;
+        lg.rz = kaiju.z + lg.dirZ * 42;
+        lg.beamMaxDist = Math.hypot((world.city && world.city.width) || 3000, (world.city && world.city.depth) || 3000) + 200;
+
+        if (world.sfx && typeof world.sfx.playLonginusThrow === 'function') {
+          world.sfx.playLonginusThrow();
+        }
+        if (world.vfx) {
+          world.vfx.addShake(15.5, 0.46);
+        }
+        if (world.city && typeof world.city.damageAlongRay3D === 'function') {
+          world.city.damageAlongRay3D(lg.rx, lg.rz, lg.dirX, lg.dirZ, lg.beamMaxDist, 148, 99999, world.vfx);
+        }
+        if (world.military) {
+          for (let d = 0; d <= lg.beamMaxDist; d += 140) {
+            world.military.destroyInRadius3D(lg.rx + lg.dirX * d, 65, lg.rz + lg.dirZ * d, 165, 190, world);
+          }
+        }
+        if (world.soldiers && typeof world.soldiers.damageInRadius === 'function') {
+          for (let d = 0; d <= lg.beamMaxDist; d += 140) {
+            world.soldiers.damageInRadius(lg.rx + lg.dirX * d, 2, lg.rz + lg.dirZ * d, 155, 9999, world, 18);
+          }
+        }
+        if (world.junior && typeof world.junior.applyBeamSegment === 'function') {
+          world.junior.applyBeamSegment(
+            lg.rx, lg.ry, lg.rz,
+            lg.rx + lg.dirX * lg.beamMaxDist, 36, lg.rz + lg.dirZ * lg.beamMaxDist,
+            148, 9999, lg.dirX, lg.dirZ, world
+          );
+        }
+
+        if (world.vfx) {
+          for (let r = 0; r < 4; r++) {
+            const isWhite = r % 2 === 1;
+            world.vfx.spawnShockwave(
+              lg.rx + lg.dirX * (r * 24),
+              Math.max(18, lg.ry - r * 14),
+              lg.rz + lg.dirZ * (r * 24),
+              190 + r * 65,
+              isWhite ? 1.0 : 0.96,
+              isWhite ? 0.92 : 0.12,
+              isWhite ? 0.92 : 0.16,
+              0.38 + r * 0.06
+            );
+          }
+          const rightX = Math.cos(lg.yaw);
+          const rightZ = -Math.sin(lg.yaw);
+          for (let p = 0; p < 40; p++) {
+            const ang = (p / 40) * Math.PI * 2 + Math.random() * 0.25;
+            const distAlong = 20 + ((p % 10) / 10) * 520;
+            const radSpd = 190 + Math.random() * 260;
+            const fwdSpd = 320 + Math.random() * 480;
+            const isWhite = p % 4 === 0;
+            world.vfx.spawnParticle({
+              x: lg.rx + lg.dirX * distAlong + rightX * Math.cos(ang) * 18,
+              y: lg.ry + Math.sin(ang) * 18,
+              z: lg.rz + lg.dirZ * distAlong + rightZ * Math.cos(ang) * 18,
+              vx: lg.dirX * fwdSpd + rightX * Math.cos(ang) * radSpd,
+              vy: Math.sin(ang) * radSpd,
+              vz: lg.dirZ * fwdSpd + rightZ * Math.cos(ang) * radSpd,
+              gravity: 0,
+              size: isWhite ? 8.5 : 10.5,
+              endSize: 1.0,
+              r: isWhite ? 1.0 : 0.98,
+              g: isWhite ? 0.94 : 0.12,
+              b: isWhite ? 0.94 : 0.18,
+              a: 0.96,
+              emissive: 1.0,
+              life: 0.34 + Math.random() * 0.22,
+              drag: 0.94
+            });
+          }
+          for (let s = 0; s < 10; s++) {
+            const d = 120 + (s / 9) * (1800 - 120);
+            const isBright = s % 2 === 0;
+            world.vfx.spawnShockwave(
+              lg.rx + lg.dirX * d,
+              Math.max(24, lg.ry * (1 - s * 0.04)),
+              lg.rz + lg.dirZ * d,
+              145 + s * 16,
+              isBright ? 1.0 : 0.95,
+              isBright ? 0.36 : 0.08,
+              isBright ? 0.38 : 0.14,
+              0.42
+            );
+          }
+        }
+      }
+
+      if (lg.elapsed >= lg.duration) {
+        kaiju.activeLonginus = null;
+      }
+    },
+    render3D(renderer, kaiju, time, { pushGlowSph, pushGlowCyl, pushSolidCyl, pushSolidSph, pushSolidWedge }) {
+      const lg = kaiju.activeLonginus;
+      if (!lg) return;
+      const t = lg.elapsed;
+
+      const rightX = Math.cos(kaiju.yaw);
+      const rightZ = -Math.sin(kaiju.yaw);
+      const fwdX = Math.sin(kaiju.yaw);
+      const fwdZ = Math.cos(kaiju.yaw);
+      const hand = kaiju.spearHandPos || {
+        x: kaiju.x + rightX * 34 + fwdX * 18,
+        y: (kaiju.y || 0) + 122,
+        z: kaiju.z + rightZ * 34 + fwdZ * 18
+      };
+
+      const drawSeg = (ax, ay, az, bx, by, bz, rad, r, g, b, emissive, glowRad, glowA) => {
+        const dx = bx - ax, dy = by - ay, dz = bz - az;
+        const len = Math.hypot(dx, dy, dz) || 0.001;
+        const sYaw = Math.atan2(dx, dz);
+        const sPitch = Math.atan2(Math.hypot(dx, dz), dy);
+        const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5, mz = (az + bz) * 0.5;
+        pushSolidCyl(mx, my, mz, sYaw, sPitch, 0, rad, len * 1.06, rad, r, g, b, 1.0, emissive);
+        if (glowRad > 0 && glowA > 0) {
+          pushGlowCyl(mx, my, mz, sYaw, sPitch, 0, glowRad, len * 1.06, glowRad, 1.0, 0.14, 0.18, glowA, 2.0);
+        }
+      };
+
+      const buildBasis = (dx, dy, dz) => {
+        const len = Math.hypot(dx, dy, dz) || 1;
+        const fx = dx / len, fy = dy / len, fz = dz / len;
+        let rx = fz, ry = 0, rz = -fx;
+        const rLen = Math.hypot(rx, rz);
+        if (rLen < 0.001) { rx = 1; ry = 0; rz = 0; }
+        else { rx /= rLen; rz /= rLen; }
+        const ux = fy * rz - fz * ry;
+        const uy = fz * rx - fx * rz;
+        const uz = fx * ry - fy * rx;
+        return { fx, fy, fz, rx, ry, rz, ux, uy, uz };
+      };
+
+      const drawLonginusSpear = (cx, cy, cz, dirX, dirY, dirZ, length, scaleR, glowAlpha) => {
+        const B = buildBasis(dirX, dirY, dirZ);
+        const shaftStart = -0.50 * length;
+        const forkAt = 0.12 * length;
+        const tipAt = 0.54 * length;
+        const braidSegs = 14;
+        const helixR = 4.4 * scaleR;
+
+        // Slender inner crimson core along the braided shaft
+        const c0x = cx + B.fx * shaftStart, c0y = cy + B.fy * shaftStart, c0z = cz + B.fz * shaftStart;
+        const c1x = cx + B.fx * forkAt, c1y = cy + B.fy * forkAt, c1z = cz + B.fz * forkAt;
+        drawSeg(c0x, c0y, c0z, c1x, c1y, c1z, 2.2 * scaleR, 0.94, 0.08, 0.12, 1.4, 5.2 * scaleR, 0.36 * glowAlpha);
+
+        // Twin double-helix braided shaft strands
+        for (let h = 0; h < 2; h++) {
+          const phaseOff = h * Math.PI;
+          let px = 0, py = 0, pz = 0;
+          for (let i = 0; i <= braidSegs; i++) {
+            const u = i / braidSegs;
+            const along = MathUtil.lerp(shaftStart, forkAt, u);
+            const env = Math.min(1, u * 4.5) * (0.45 + 0.55 * (1 - u * 0.35));
+            const rCur = helixR * env;
+            const ang = u * Math.PI * 6.5 + phaseOff;
+            const offR = Math.cos(ang) * rCur;
+            const offU = Math.sin(ang) * rCur;
+            const nx = cx + B.fx * along + B.rx * offR + B.ux * offU;
+            const ny = cy + B.fy * along + B.ry * offR + B.uy * offU;
+            const nz = cz + B.fz * along + B.rz * offR + B.uz * offU;
+            if (i > 0) {
+              const rad = (2.3 + 0.6 * u) * scaleR;
+              drawSeg(px, py, pz, nx, ny, nz, rad, 0.94, 0.08, 0.12, 1.4, rad * 2.1, 0.34 * glowAlpha);
+            }
+            px = nx; py = ny; pz = nz;
+          }
+        }
+
+        // Diverging twin bident prongs
+        const prongSegs = 8;
+        for (const side of [-1, 1]) {
+          let px = c1x, py = c1y, pz = c1z;
+          for (let i = 1; i <= prongSegs; i++) {
+            const u = i / prongSegs;
+            const along = MathUtil.lerp(forkAt, tipAt, u);
+            // Smooth S-bow outward then converging slightly toward twin razor tines
+            const spread = side * scaleR * (16.5 * Math.sin(Math.min(1, u * 1.35) * Math.PI * 0.68) + 2.5 * u);
+            const nx = cx + B.fx * along + B.rx * spread;
+            const ny = cy + B.fy * along + B.ry * spread;
+            const nz = cz + B.fz * along + B.rz * spread;
+            const rad = (3.4 * (1 - u * 0.68) + 0.85) * scaleR;
+            drawSeg(px, py, pz, nx, ny, nz, rad, 0.94, 0.08, 0.12, 1.4, rad * 2.3, 0.45 * glowAlpha);
+            px = nx; py = ny; pz = nz;
+          }
+          pushGlowSph(px, py, pz, 5.5 * scaleR, 5.5 * scaleR, 5.5 * scaleR, 1.0, 0.25, 0.28, 0.85 * glowAlpha, 2.0);
+        }
+      };
+
+      // Phase 1: 0 .. coilEnd — TWO spiraling red helices winding out of nothing around EVA-01's lifted right hand
+      if (t < lg.coilEnd) {
+        const coilU = Math.min(1, t / lg.coilEnd);
+        const smoothU = coilU * coilU * (3 - 2 * coilU);
+        const B = buildBasis(lg.dirX, 0.24, lg.dirZ);
+        const curR = MathUtil.lerp(56, 5.2, smoothU);
+        const halfSpan = MathUtil.lerp(22, 128, smoothU);
+        const segs = 20;
+        const spin = time * 11.5;
+
+        pushGlowSph(hand.x, hand.y, hand.z, 10 + 14 * smoothU, 10 + 14 * smoothU, 10 + 14 * smoothU, 1.0, 0.16, 0.22, 0.68 * smoothU, 2.0);
+
+        for (let h = 0; h < 2; h++) {
+          const phaseOff = h * Math.PI;
+          let px = 0, py = 0, pz = 0;
+          for (let i = 0; i <= segs; i++) {
+            const s = i / segs;
+            const along = (s - 0.5) * 2 * halfSpan;
+            const taper = Math.sin(s * Math.PI);
+            const rCur = curR * (0.35 + 0.65 * taper);
+            const ang = s * Math.PI * 7.0 + spin + phaseOff;
+            const offR = Math.cos(ang) * rCur;
+            const offU = Math.sin(ang) * rCur;
+            const nx = hand.x + B.fx * along + B.rx * offR + B.ux * offU;
+            const ny = hand.y + B.fy * along + B.ry * offR + B.uy * offU;
+            const nz = hand.z + B.fz * along + B.rz * offR + B.uz * offU;
+            if (i > 0) {
+              const rad = (1.6 + 1.8 * smoothU) * (0.45 + 0.55 * taper);
+              drawSeg(px, py, pz, nx, ny, nz, rad, 0.94, 0.08, 0.12, 1.4, rad * 2.6, 0.62 * smoothU);
+            }
+            px = nx; py = ny; pz = nz;
+          }
+        }
+        return;
+      }
+
+      // Phase 2: coilEnd .. releaseAt — Solidified Spear anchored in EVA-01's wound-back right hand, tilting into throw
+      if (t < lg.releaseAt) {
+        let elev = 0.24;
+        let pullBack = 0;
+        if (t < lg.windupEnd) {
+          const wU = (t - lg.coilEnd) / Math.max(0.01, lg.windupEnd - lg.coilEnd);
+          const s = wU * wU * (3 - 2 * wU);
+          elev = MathUtil.lerp(0.24, 0.56, s);
+          pullBack = -18 * s;
+        } else {
+          const thU = (t - lg.windupEnd) / Math.max(0.01, lg.releaseAt - lg.windupEnd);
+          const snap = thU * thU;
+          elev = MathUtil.lerp(0.56, -0.04, snap);
+          pullBack = MathUtil.lerp(-18, 48, snap);
+        }
+        const cx = hand.x + lg.dirX * (22 + pullBack);
+        const cy = hand.y + elev * 24;
+        const cz = hand.z + lg.dirZ * (22 + pullBack);
+        drawLonginusSpear(cx, cy, cz, lg.dirX, elev, lg.dirZ, 265, 1.0, 1.0);
+        pushGlowSph(hand.x, hand.y, hand.z, 18, 18, 18, 1.0, 0.22, 0.24, 0.58, 2.0);
+        return;
+      }
+
+      // Phase 3: releaseAt .. duration — Hypersonic Spear streak, blinding red/white lance-beam, AT shockwave rings & helical wake
+      const flyT = t - lg.releaseAt;
+      const flyDur = Math.max(0.01, lg.duration - lg.releaseAt);
+      const uFly = Math.min(1, flyT / 0.16);
+      const fadeOut = Math.max(0, 1 - flyT / flyDur);
+      const maxD = lg.beamMaxDist || 4200;
+      const d = Math.min(maxD, uFly * maxD);
+      const rx = lg.rx ?? lg.sx;
+      const ry = lg.ry ?? lg.sy;
+      const rz = lg.rz ?? lg.sz;
+      const sx = rx + lg.dirX * d;
+      const sy = Math.max(24, ry - (d / maxD) * 70);
+      const sz = rz + lg.dirZ * d;
+
+      if (flyT < 0.24) {
+        drawLonginusSpear(sx, sy, sz, lg.dirX, -0.02, lg.dirZ, 265, 1.15, 1.0);
+      }
+
+      const bdx = sx - rx, bdy = sy - ry, bdz = sz - rz;
+      const trailLen = Math.hypot(bdx, bdy, bdz) || 1;
+      const bYaw = Math.atan2(bdx, bdz);
+      const bPitch = Math.atan2(Math.hypot(bdx, bdz), bdy);
+      const mx = (rx + sx) * 0.5, my = (ry + sy) * 0.5, mz = (rz + sz) * 0.5;
+
+      const outerR = MathUtil.lerp(22, 6, Math.min(1, flyT / flyDur));
+      const innerR = outerR * 0.44;
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, outerR, trailLen, outerR, 0.98, 0.10, 0.16, 0.72 * fadeOut, 2.0);
+      pushGlowCyl(mx, my, mz, bYaw, bPitch, 0, innerR, trailLen, innerR, 1.0, 0.92, 0.92, 0.96 * fadeOut, 2.0);
+      if (flyT < 0.18) {
+        const coreF = 1 - flyT / 0.18;
+        pushSolidCyl(mx, my, mz, bYaw, bPitch, 0, innerR * 0.55, trailLen, innerR * 0.55, 1.0, 0.96, 0.96, coreF, 2.0);
+        pushGlowSph(rx, ry, rz, 68 * coreF + 24, 68 * coreF + 24, 68 * coreF + 24, 1.0, 0.34, 0.36, 0.86 * coreF, 2.0);
+      }
+
+      // Concentric red AT-Field shockwave rings perpendicular to travel direction
+      const ux = bdx / trailLen, uy = bdy / trailLen, uz = bdz / trailLen;
+      const ringCount = 8;
+      for (let k = 0; k < ringCount; k++) {
+        const rd = 85 + k * Math.min(260, trailLen / (ringCount + 0.5));
+        if (rd > trailLen) break;
+        const kx = rx + ux * rd, ky = ry + uy * rd, kz = rz + uz * rd;
+        const ringR = (34 + k * 12) * (0.8 + 0.5 * (1 - fadeOut));
+        pushGlowCyl(kx, ky, kz, bYaw, bPitch, 0, ringR, 6.0, ringR, 1.0, 0.14, 0.18, 0.58 * fadeOut, 2.0);
+        pushGlowCyl(kx, ky, kz, bYaw, bPitch, 0, ringR * 0.70, 3.0, ringR * 0.70, 1.0, 0.82, 0.82, 0.44 * fadeOut, 2.0);
+      }
+
+      // Gleaming helical wake twisting down the lance trajectory
+      const B = buildBasis(ux, uy, uz);
+      const wakeSegs = 18;
+      const wakeLen = Math.min(trailLen, 1600);
+      const wakeR = outerR * (1.25 + 0.5 * fadeOut);
+      for (let h = 0; h < 2; h++) {
+        const phaseOff = h * Math.PI + time * 14;
+        let px = 0, py = 0, pz = 0;
+        for (let i = 0; i <= wakeSegs; i++) {
+          const s = i / wakeSegs;
+          const distAlong = s * wakeLen;
+          const ang = s * Math.PI * 8 + phaseOff;
+          const rCur = wakeR * (0.35 + 0.65 * Math.sin(s * Math.PI));
+          const offR = Math.cos(ang) * rCur;
+          const offU = Math.sin(ang) * rCur;
+          const nx = rx + ux * distAlong + B.rx * offR + B.ux * offU;
+          const ny = ry + uy * distAlong + B.ry * offR + B.uy * offU;
+          const nz = rz + uz * distAlong + B.rz * offR + B.uz * offU;
+          if (i > 0) {
+            const sdx = nx - px, sdy = ny - py, sdz = nz - pz;
+            const sLen = Math.hypot(sdx, sdy, sdz) || 1;
+            const wYaw = Math.atan2(sdx, sdz);
+            const wPitch = Math.atan2(Math.hypot(sdx, sdz), sdy);
+            pushGlowCyl((px + nx) * 0.5, (py + ny) * 0.5, (pz + nz) * 0.5, wYaw, wPitch, 0,
+              3.2 * fadeOut + 1.0, sLen * 1.04, 3.2 * fadeOut + 1.0, 1.0, 0.22, 0.26, 0.68 * fadeOut, 2.0);
+          }
+          px = nx; py = ny; pz = nz;
+        }
+      }
+    }
+  });
+
   // --- Custom Beam Styles ---
 
   Abilities.registerBeamStyle('bioLaser', (renderer, kaiju, beam, time, ctx) => {
