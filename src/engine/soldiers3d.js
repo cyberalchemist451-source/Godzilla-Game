@@ -155,7 +155,8 @@ window.Kaiju3D.Soldiers = (function () {
       this.aggPosts = [];
       this.undeadSpawnEnabled = false;
       this.undeadPatrolCooldown = 0;
-      this.skeletonShoutCooldown = 1.8;
+      this._carShoutDone = false;
+      this._carShoutDelay = 0.55;
       this._projScratch = { x: 0, y: 0, visible: false };
       this._city = null;
     }
@@ -833,33 +834,38 @@ window.Kaiju3D.Soldiers = (function () {
       }
 
       if (player && player.drivingCar) {
-        this.skeletonShoutCooldown = (this.skeletonShoutCooldown ?? 1.8) - dt;
-        if (this.skeletonShoutCooldown <= 0) {
-          const candidates = [];
-          for (let i = 0; i < this.units.length; i++) {
-            const u = this.units[i];
-            if (!u.active || u.state === 'ragdoll') continue;
-            if (u.kind !== 'skeleton' && u.kind !== 'archer') continue;
-            const d = Math.hypot(u.x - player.x, u.z - player.z);
-            if (d <= 56) candidates.push(u);
-          }
-          if (candidates.length > 0) {
-            const pick = candidates[Math.floor(Math.random() * candidates.length)];
-            pick.lungeTimer = 0.36;
-            pick.yaw = Math.atan2(player.x - pick.x, player.z - pick.z);
-            if (world && world.sfx && typeof world.sfx.playSkeletonCarShout === 'function') {
-              world.sfx.playSkeletonCarShout();
+        if (!this._carShoutDone) {
+          this._carShoutDelay = Math.max(0, (this._carShoutDelay ?? 0.55) - dt);
+          const carSpeed = Math.hypot(player.vx || 0, player.vz || 0);
+          if (this._carShoutDelay <= 0 && (carSpeed > 1.2 || this._carShoutDelay === 0)) {
+            let nearest = null;
+            let bestD = 58;
+            for (let i = 0; i < this.units.length; i++) {
+              const u = this.units[i];
+              if (!u.active || u.state === 'ragdoll') continue;
+              if (u.kind !== 'skeleton' && u.kind !== 'archer') continue;
+              const d = Math.hypot(u.x - player.x, u.z - player.z);
+              if (d <= bestD) {
+                bestD = d;
+                nearest = u;
+              }
             }
-            if (world && world.vfx && typeof world.vfx.spawnFloatingText === 'function') {
-              world.vfx.spawnFloatingText(pick.x, pick.y + 2.2, pick.z, 'Get the guy in the car!', '#fde68a', 1.32, 1.55);
+            if (nearest) {
+              nearest.lungeTimer = 0.36;
+              nearest.yaw = Math.atan2(player.x - nearest.x, player.z - nearest.z);
+              if (world && world.sfx && typeof world.sfx.playSkeletonCarShout === 'function') {
+                world.sfx.playSkeletonCarShout();
+              }
+              if (world && world.vfx && typeof world.vfx.spawnFloatingText === 'function') {
+                world.vfx.spawnFloatingText(nearest.x, nearest.y + 2.2, nearest.z, 'Get the guy in the car!', '#fde68a', 1.32, 1.55);
+              }
+              this._carShoutDone = true;
             }
-            this.skeletonShoutCooldown = 8.5 + Math.random() * 6.5;
-          } else {
-            this.skeletonShoutCooldown = 1.2;
           }
         }
       } else {
-        this.skeletonShoutCooldown = Math.min(this.skeletonShoutCooldown ?? 1.8, 1.8);
+        this._carShoutDone = false;
+        this._carShoutDelay = 0.55;
       }
 
       if (this.held) {
