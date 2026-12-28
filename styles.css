@@ -169,7 +169,8 @@ html, body {
 .char-picker-menu {
   position: absolute;
   top: calc(100% + 5px);
-  right: 0;
+  left: 0;
+  right: auto;
   min-width: 185px;
   max-height: min(62vh, 360px);
   overflow-y: auto;

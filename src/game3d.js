@@ -1820,7 +1820,14 @@ window.Kaiju3D = window.Kaiju3D || {};
         const willOpen = pickerMenu.classList.contains('hidden');
         closeAllCharPickers();
         if (willOpen) {
+          pickerMenu.style.left = '';
+          pickerMenu.style.right = '';
           pickerMenu.classList.remove('hidden');
+          const rect = pickerMenu.getBoundingClientRect();
+          if (rect.right > window.innerWidth - 8) {
+            pickerMenu.style.left = 'auto';
+            pickerMenu.style.right = '0';
+          }
           pickerBtn.setAttribute('aria-expanded', 'true');
         }
         releaseControlFocus(pickerBtn);
