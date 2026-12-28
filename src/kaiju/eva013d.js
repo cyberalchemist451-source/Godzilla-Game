@@ -220,19 +220,21 @@ window.Kaiju3D = window.Kaiju3D || {};
       const stride = Math.sin(walkCycle) * rawWalkInt;
       const idleAmt = Math.max(0, 1 - rawWalkInt * 1.25) * grounded * (lg ? 0.15 : 1) * (melee > 0 ? 0.25 : 1);
 
-      const breathIdle = (0.5 + 0.5 * Math.sin(time * (2.2 + berserk * 2.5))) * Math.max(0.2, 1 - rawWalkInt * 0.65) * grounded;
-      const breathRise = breathIdle * (1.35 + berserk * 1.15);
+      const heaveWave = Math.sin(time * (2.3 + berserk * 3.1));
+      const breathIdle = (0.5 + 0.5 * heaveWave) * Math.max(0.28, 1 - rawWalkInt * 0.55) * grounded;
+      const breathRise = breathIdle * (1.45 + berserk * 4.4);
       const feralShake = rageShake > 0.05 ? Math.sin(time * 46) * 0.022 * rageShake : 0;
 
-      // Bounding sprint gallop + poised athletic combat idle crouch
+      // Wide athletic stance -> low heaving animalistic crouch in Berserk
+      const berserkCrouch = berserk * grounded * (1 - sprintInt * 0.55) * (lg ? 0.25 : 1) * (transActive ? 0.35 : 1);
       const sprintHop = Math.pow(Math.max(0, Math.sin(walkCycle * 2 + 0.35)), 2) * sprintInt * 5.2;
       const walkBounce = (-Math.abs(Math.cos(walkCycle)) * (2.6 + sprintInt * 7.8) + sprintHop) * rawWalkInt;
       const leapSquatPitch = airB * 0.38;
       const spearPitchMod = lg ? (0.18 * spearCoil * (1 - spearWind) - 0.46 * spearWind * (1 - spearThrow) + 1.04 * spearThrow + 0.84 * spearFollow) : 0;
       const punchPitchMod = melee > 0 ? (-0.22 * meleeWind + 0.46 * meleeStrike) : 0;
       const roarPitch = (transClutch * 0.44 - transErupt * 0.46) - (transActive ? 0 : roaring * 0.34);
-      const idlePoisePitch = 0.055 * idleAmt + breathIdle * 0.020 + berserk * 0.14 * idleAmt;
-      const feralDrive = rawWalkInt * (0.18 + sprintInt * 0.40) + berserk * rawWalkInt * (0.12 + sprintInt * 0.16);
+      const idlePoisePitch = 0.065 * idleAmt + breathIdle * 0.022 + berserkCrouch * (0.50 + heaveWave * 0.075);
+      const feralDrive = rawWalkInt * (0.18 + sprintInt * 0.40) + berserk * rawWalkInt * (0.14 + sprintInt * 0.16);
 
       const bodyPitch = idlePoisePitch + feralDrive + leapSquatPitch + roarPitch + spearPitchMod + punchPitchMod;
       const punchRoll = melee > 0 ? (-meleeSide * 0.20 * meleeWind + meleeSide * 0.30 * meleeStrike) : 0;
@@ -241,7 +243,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const bodyYaw = kaiju.yaw - stride * (0.05 + sprintInt * 0.10) * (1 - airB);
 
       // Note: positive upperTwistYaw swings side=+1 shoulder BACKWARD and side=-1 shoulder FORWARD
-      let upperTwistYaw = 0.10 * idleAmt + stride * (0.14 + sprintInt * 0.30 + berserk * 0.12) * (1 - airB);
+      let upperTwistYaw = 0.12 * idleAmt + stride * (0.14 + sprintInt * 0.30 + berserk * 0.12) * (1 - airB);
       if (lg) {
         const spWindRot = spearWind * (1 - spearThrow);
         const spFwdRot = spearThrow + spearFollow * 0.85;
@@ -253,10 +255,10 @@ window.Kaiju3D = window.Kaiju3D || {};
         upperTwistYaw = Math.sin(time * 16) * 0.18 * Math.max(transErupt, roaring * 0.7);
       }
 
-      const idleSink = (3.4 + berserk * 7.8) * idleAmt;
+      const idleSink = (6.0 + (0.5 - 0.5 * heaveWave) * berserk * 5.2) * idleAmt + berserkCrouch * 35.0;
       const punchSink = melee > 0 ? (6.5 * meleeStrike + 3.0 * meleeWind) : 0;
       const roarSink = transClutch * 14.0 - transErupt * 4.5;
-      const sprintSink = rawWalkInt * sprintInt * 6.5;
+      const sprintSink = rawWalkInt * sprintInt * 7.5;
       const pivotY = (kaiju.y || 0) + 104 + walkBounce - airB * 18 - idleSink - punchSink - roarSink - sprintSink;
       const sinY = Math.sin(bodyYaw), cosY = Math.cos(bodyYaw);
       const rightX = cosY, rightZ = -sinY;
@@ -314,56 +316,72 @@ window.Kaiju3D = window.Kaiju3D || {};
         drawPlateAngled(renderer, bpX(2.0, 2.0, side * (9.0 + armorSplit * 1.4)), bpY(2.0, 2.0, side * (9.0 + armorSplit * 1.4)), bpZ(2.0, 2.0, side * (9.0 + armorSplit * 1.4)), bodyYaw, bodyPitch, bodyRoll, 2.0, 3.4, 7.2, ORANGE_R, ORANGE_G, ORANGE_B, 0.22);
       }
 
-      // 2. HIGH-DETAIL SCULPTED LEGS (Athletic Stance + Explosive Bounding Sprint Extensions + Action Lunges)
+      // 2. HIGH-DETAIL SCULPTED LEGS — Wide Athletic Stance, Berserk Animal Crouch, & 2-Bone Forward-Knee IK (Zero Backward Knees!)
+      const THIGH_LEN = 45.0;
+      const SHIN_LEN = 56.0;
+      const kSinY = Math.sin(kaiju.yaw), kCosY = Math.cos(kaiju.yaw);
+      const kFwdX = kSinY, kFwdZ = kCosY;
+      const kRightX = kCosY, kRightZ = -kSinY;
       for (const side of SIDE_PAIR) {
-        const legSin = Math.sin(walkCycle + (side > 0 ? 0 : Math.PI));
-        const legCos = Math.cos(walkCycle + (side > 0 ? 0 : Math.PI));
-        const kneeLift = Math.max(0, legSin);
-        const backFlick = Math.max(0, -legSin) * Math.max(0, legCos);
+        const phase = walkCycle + (side > 0 ? 0 : Math.PI);
+        const legSin = Math.sin(phase);
+        const legCos = Math.cos(phase);
+        const swingLiftPhase = Math.max(0, legCos); // >0 during forward recovery swing (3pi/2 -> 2pi -> pi/2); <=0 during ground contact!
 
-        // Huge bounding leg extensions on sprint + wide action bracing
-        const thighAmp = 22.0 + sprintInt * 22.0 + berserk * 7.0;
-        const kneeDrive = 15.0 + sprintInt * 19.0 + berserk * 5.0;
-        const reachFwd = 26.0 + sprintInt * 32.0 + berserk * 8.0;
-        const trailCurl = 18.0 + sprintInt * 26.0 + berserk * 6.0;
-
-        // Athletic coiled idle brace: front-left planted slightly ahead, rear-right anchored behind
-        const idleKneeF = (side < 0 ? 11.5 : 1.5) + berserk * 6.5;
-        const idleKneeU = -38.5 + (side < 0 ? 2.5 : 0) - berserk * 3.5;
-        const idleAnkF = (side < 0 ? 8.5 : -10.5);
-        const idleAnkU = -95.0 + idleSink * 0.65;
-        const idleSpreadL = 10.6 + berserk * 2.5;
-
-        // Action leg bracing (Spear lunge, Punch lunge, Berserk roar wide stance)
-        const spearLegF = lg ? (side < 0 ? 1 : -1) * (34 * Math.max(spearWind, spearThrow, spearFollow) + 12 * spearCoil) : 0;
-        const punchLegF = melee > 0 ? (side !== meleeSide ? 1 : -0.85) * (26 * meleeStrike + 10 * meleeWind) : 0;
-        const stanceWide = (lg ? 3.5 : 0) + (melee > 0 ? 2.8 : 0) + (roaring + transBurst) * 3.6;
-
-        const walkKneeF = legSin * thighAmp + kneeLift * kneeDrive;
-        const walkKneeU = -42.0 + kneeLift * (16.0 + sprintInt * 13.0) - Math.max(0, -legSin) * sprintInt * 5.0;
-        const walkAnkF = legSin * reachFwd + kneeLift * (12.0 + sprintInt * 18.0) - Math.max(0, legCos) * (16.0 + sprintInt * 24.0);
-        const walkAnkU = -98.0 + kneeLift * (23.0 + sprintInt * 16.0) + backFlick * (14.0 + sprintInt * 26.0);
-
-        const baseKneeF = walkKneeF * rawWalkInt + idleKneeF * (1 - rawWalkInt) + spearLegF * 0.65 + punchLegF * 0.65;
-        const baseKneeU = walkKneeU * rawWalkInt + idleKneeU * (1 - rawWalkInt) - (lg || melee > 0 ? 4.5 : 0);
-        const baseAnkF = walkAnkF * rawWalkInt + idleAnkF * (1 - rawWalkInt) + spearLegF + punchLegF;
-        const baseAnkU = walkAnkU * rawWalkInt + idleAnkU * (1 - rawWalkInt);
-
-        const sqKneeF = 34.0, sqKneeU = -8.0, sqAnkleF = 12.0, sqAnkleU = -44.0;
-        const hipF = 0, hipU = -1, hipL = side * 8.4;
-        const kneeF = baseKneeF * (1 - airB) + sqKneeF * airB;
-        const kneeU = baseKneeU * (1 - airB) + sqKneeU * airB;
-        const kneeL = side * ((rawWalkInt * 9.0 + idleSpreadL * (1 - rawWalkInt)) + stanceWide + airB * 4.5);
-        const ankleF = baseAnkF * (1 - airB) + sqAnkleF * airB;
-        const ankleU = baseAnkU * (1 - airB) + sqAnkleU * airB;
-        const ankleL = side * ((rawWalkInt * 9.4 + idleSpreadL * (1 - rawWalkInt)) + stanceWide + airB * 3.8);
-
+        const hipF = 0, hipU = -1, hipL = side * (9.8 + berserkCrouch * 2.2);
         const hx = bpX(hipF, hipU, hipL), hy = bpY(hipF, hipU, hipL), hz = bpZ(hipF, hipU, hipL);
-        const kx = bpX(kneeF, kneeU, kneeL), ky = bpY(kneeF, kneeU, kneeL), kz = bpZ(kneeF, kneeU, kneeL);
-        const rawAy = bpY(ankleF, ankleU, ankleL);
-        const minAnkleY = (kaiju.y || 0) + 6.0;
-        const footLift = Math.max(0, minAnkleY - rawAy);
-        const ax = bpX(ankleF, ankleU, ankleL), ay = rawAy + footLift, az = bpZ(ankleF, ankleU, ankleL);
+
+        // Ground-vertical foot target oriented cleanly along kaiju.yaw (prevents sprint leg-crossing!)
+        const stanceWideBase = 19.2 + berserkCrouch * 7.8 + (lg ? 3.5 : 0) + (melee > 0 ? 2.5 : 0) + (roaring + transBurst) * 4.0;
+        const idleAnkF = side < 0 ? (12.0 + berserkCrouch * 4.5) : (-15.0 - berserkCrouch * 5.0);
+
+        const walkReach = 30.0 + sprintInt * 32.0 + berserk * 6.0;
+        const walkLift = 21.0 + sprintInt * 25.0 + berserk * 5.0;
+        const walkAnkF = legSin * walkReach;
+        const walkAnkLift = swingLiftPhase * walkLift;
+
+        const spearLegF = lg ? (side < 0 ? 1 : -1) * (36 * Math.max(spearWind, spearThrow, spearFollow) + 14 * spearCoil) : 0;
+        const punchLegF = melee > 0 ? (side !== meleeSide ? 1 : -0.85) * (28 * meleeStrike + 10 * meleeWind) : 0;
+
+        const groundFootF = walkAnkF * rawWalkInt + idleAnkF * (1 - rawWalkInt) + spearLegF + punchLegF;
+        const groundFootL = side * (rawWalkInt * (12.6 + berserk * 3.5) + stanceWideBase * (1 - rawWalkInt));
+        const groundAnkY = (kaiju.y || 0) + 6.0 + walkAnkLift * rawWalkInt;
+        const groundAx = kaiju.x + kFwdX * groundFootF + kRightX * groundFootL;
+        const groundAz = kaiju.z + kFwdZ * groundFootF + kRightZ * groundFootL;
+
+        // Air squat tuck blends cleanly into world jump position
+        const airAx = bpX(10.0, -42.0, side * 14.5);
+        const airAy = Math.max((kaiju.y || 0) + 8.0, bpY(10.0, -42.0, side * 14.5));
+        const airAz = bpZ(10.0, -42.0, side * 14.5);
+
+        const ax = groundAx * (1 - airB) + airAx * airB;
+        const ay = groundAnkY * (1 - airB) + airAy * airB;
+        const az = groundAz * (1 - airB) + airAz * airB;
+
+        // Analytic 2-Bone IK guarantees knees ALWAYS bow forward & outward (mathematically eliminates backward-knee bending!)
+        const dx = ax - hx, dy = ay - hy, dz = az - hz;
+        const rawDist = Math.hypot(dx, dy, dz) || 0.001;
+        const maxReach = (THIGH_LEN + SHIN_LEN) * 0.992;
+        const minReach = Math.abs(SHIN_LEN - THIGH_LEN) + 6.0;
+        const d = Math.max(minReach, Math.min(maxReach, rawDist));
+        const ux = dx / rawDist, uy = dy / rawDist, uz = dz / rawDist;
+        const cosA = Math.max(-1, Math.min(1, (THIGH_LEN * THIGH_LEN + d * d - SHIN_LEN * SHIN_LEN) / (2 * THIGH_LEN * d)));
+        const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+
+        // Knee pole direction: forward along EVA facing + outward hip splay + upward bias in crouch/leap
+        const outSplay = 0.36 + berserkCrouch * 0.64 + airB * 0.38;
+        const upBias = 0.16 + berserkCrouch * 0.30 + swingLiftPhase * rawWalkInt * 0.22 + airB * 0.32;
+        const pxRaw = kFwdX + kRightX * (side * outSplay);
+        const pyRaw = upBias;
+        const pzRaw = kFwdZ + kRightZ * (side * outSplay);
+        const dotP = pxRaw * ux + pyRaw * uy + pzRaw * uz;
+        let qx = pxRaw - dotP * ux, qy = pyRaw - dotP * uy, qz = pzRaw - dotP * uz;
+        const qLen = Math.hypot(qx, qy, qz) || 0.001;
+        qx /= qLen; qy /= qLen; qz /= qLen;
+
+        const kx = hx + ux * (THIGH_LEN * cosA) + qx * (THIGH_LEN * sinA);
+        const ky = hy + uy * (THIGH_LEN * cosA) + qy * (THIGH_LEN * sinA);
+        const kz = hz + uz * (THIGH_LEN * cosA) + qz * (THIGH_LEN * sinA);
 
         // Charcoal ball joints & inner biomechanical tendons
         renderer.pushSphere(hx, hy, hz, 10.2, 10.2, 10.2, CHAR_R, CHAR_G, CHAR_B, 1, 0, bodyYaw);
@@ -379,27 +397,29 @@ window.Kaiju3D = window.Kaiju3D || {};
           drawLimbCap(renderer, hx, hy, hz, kx, ky, kz, 6.2, 6.2, FLESH_R, GREEN_G * 0.35, 0.14, 0.65 * berserk, 0.84);
         }
 
-        // Triple-Tiered Triangular EVA Knee Crest (Main purple blade + lateral wing guards + white tip crest!)
-        renderer.pushWedge(kx, ky + 3, kz, bodyYaw, bodyPitch + 0.24, bodyRoll, 6.2, 16.0, 9.4, purpLit, PURP_LIT_G, PURP_LIT_B, 1, 0);
-        renderer.pushWedge(kx, ky + 7.5, kz, bodyYaw, bodyPitch + 0.18, bodyRoll, 3.6, 8.8, 6.2, WHITE_R, WHITE_G, WHITE_B, 1, 0);
-        renderer.pushBox(kx, ky + 1.5, kz, 8.2, 5.2, 5.6, CHAR_R, CHAR_G, CHAR_B, 1, 0, bodyYaw, bodyPitch, bodyRoll);
+        // Triple-Tiered Triangular EVA Knee Crest aligned along shin-to-knee angle
+        const shinPitch = Math.atan2((kx - ax) * kFwdX + (kz - az) * kFwdZ, ky - ay);
+        renderer.pushWedge(kx, ky + 3, kz, kaiju.yaw, shinPitch * 0.45 + 0.16, bodyRoll * 0.5, 6.2, 16.0, 9.4, purpLit, PURP_LIT_G, PURP_LIT_B, 1, 0);
+        renderer.pushWedge(kx, ky + 7.5, kz, kaiju.yaw, shinPitch * 0.45 + 0.10, bodyRoll * 0.5, 3.6, 8.8, 6.2, WHITE_R, WHITE_G, WHITE_B, 1, 0);
+        renderer.pushBox(kx, ky + 1.5, kz, 8.2, 5.2, 5.6, CHAR_R, CHAR_G, CHAR_B, 1, 0, kaiju.yaw, shinPitch * 0.4, bodyRoll * 0.5);
 
         // Tapered Calf Swell + Greave Armor + Neon-Green Shin Inlay + Twin Ankle Hydraulic Piston Rods
-        const calfF = (kneeF * 0.65 + ankleF * 0.35) - 1.5;
-        const calfU = kneeU * 0.65 + ankleU * 0.35;
-        const cx = bpX(calfF, calfU, kneeL), cy = bpY(calfF, calfU, kneeL), cz = bpZ(calfF, calfU, kneeL);
+        const cx = kx * 0.65 + ax * 0.35 - kFwdX * 1.5;
+        const cy = ky * 0.65 + ay * 0.35;
+        const cz = kz * 0.65 + az * 0.35 - kFwdZ * 1.5;
         drawLimbCap(renderer, kx, ky, kz, ax, ay, az, 6.8, 7.4, CHAR_R, CHAR_G, CHAR_B, 0);
         drawLimbHi(renderer, kx, ky, kz, cx, cy, cz, 9.4 + armorSplit * 1.1, 10.6, purpR, purpG, purpB, 0, 1.08);
         drawLimbBox(renderer, kx, ky, kz, ax, ay, az, 7.6 + armorSplit * 1.1, 8.8, purpR, purpG, purpB, 0, 0, 0.88);
         drawLimbBox(renderer, kx, ky, kz, ax, ay, az, 1.8, 9.4, GREEN_R, GREEN_G, GREEN_B, greenEm * 0.50, 0, 0.62);
         // Posterior ankle metallic hydraulic cylinder rod
-        drawLimbCap(renderer, bpX(ankleF - 4.2, ankleU + 14.0, ankleL), bpY(ankleF - 4.2, ankleU + 14.0, ankleL) + footLift * 0.5, bpZ(ankleF - 4.2, ankleU + 14.0, ankleL), bpX(ankleF - 3.6, ankleU - 1.5, ankleL), bpY(ankleF - 3.6, ankleU - 1.5, ankleL) + footLift, bpZ(ankleF - 3.6, ankleU - 1.5, ankleL), 1.8, 1.8, STEEL_R, STEEL_G, STEEL_B, 0);
+        drawLimbCap(renderer, ax - kFwdX * 4.2, ay + 14.0, az - kFwdZ * 4.2, ax - kFwdX * 3.6, ay - 1.5, az - kFwdZ * 3.6, 1.8, 1.8, STEEL_R, STEEL_G, STEEL_B, 0);
 
-        // Multi-Segment Pointed Cybernetic Eva Boot (purple heel spar, white instep bridge, beveled obsidian toe)
-        const toePitch = airB > 0.2 ? (bodyPitch + 0.55 * airB) : (bodyPitch * 0.10 - walkCycle * 0 * 0);
-        drawPlateAngled(renderer, bpX(ankleF + 5.2, ankleU - 4.0, ankleL), bpY(ankleF + 5.2, ankleU - 4.0, ankleL) + footLift, bpZ(ankleF + 5.2, ankleU - 4.0, ankleL), bodyYaw, toePitch, bodyRoll, 7.8, 3.8, 18.2, PURP_DK_R, PURP_DK_G, PURP_DK_B, 0);
-        renderer.pushWedge(bpX(ankleF + 1.5, ankleU - 2.4, ankleL), bpY(ankleF + 1.5, ankleU - 2.4, ankleL) + footLift, bpZ(ankleF + 1.5, ankleU - 2.4, ankleL), bodyYaw, toePitch + 1.15, bodyRoll, 6.8, 14.2, 7.8, WHITE_R, WHITE_G, WHITE_B, 1, 0);
-        renderer.pushWedge(bpX(ankleF - 2.2, ankleU - 1.8, ankleL), bpY(ankleF - 2.2, ankleU - 1.8, ankleL) + footLift, bpZ(ankleF - 2.2, ankleU - 1.8, ankleL), bodyYaw, toePitch - 0.65, bodyRoll, 5.2, 8.2, 5.8, purpR, purpG, purpB, 1, 0);
+        // Multi-Segment Pointed Cybernetic Eva Boot (grounded flat on street or tilted softly during swing/air)
+        const toePitch = airB > 0.2 ? (bodyPitch + 0.55 * airB) : (swingLiftPhase * rawWalkInt * 0.22 - Math.max(0, -legSin) * rawWalkInt * sprintInt * 0.22);
+        const fYaw = kaiju.yaw;
+        drawPlateAngled(renderer, ax + kFwdX * 5.2, ay - 4.0, az + kFwdZ * 5.2, fYaw, toePitch, 0, 7.8, 3.8, 18.2, PURP_DK_R, PURP_DK_G, PURP_DK_B, 0);
+        renderer.pushWedge(ax + kFwdX * 1.5, ay - 2.4, az + kFwdZ * 1.5, fYaw, toePitch + 1.15, 0, 6.8, 14.2, 7.8, WHITE_R, WHITE_G, WHITE_B, 1, 0);
+        renderer.pushWedge(ax - kFwdX * 2.2, ay - 1.8, az - kFwdZ * 2.2, fYaw, toePitch - 0.65, 0, 5.2, 8.2, 5.8, purpR, purpG, purpB, 1, 0);
       }
 
       // 3. 6-SEGMENT TAPERED BIOMECHANICAL WASP WAIST WITH GREEN VENTRAL RIBS
@@ -497,13 +517,14 @@ window.Kaiju3D = window.Kaiju3D || {};
         const armFwdReach = 15.0 + sprintInt * 24.0 + berserk * 7.0;
         const armBackPull = armSin < 0 ? (1.0 + sprintInt * 0.45) : (1.0 + sprintInt * 0.25);
 
-        // Coiled athletic ready idle arm posture + subtle breathing rise
-        let elbF = (-7.5 + breathIdle * 1.4) * (1 - rawWalkInt) + armSin * armFwdReach * 0.85 * armBackPull * rawWalkInt + airB * 12.0 + berserk * (1 - rawWalkInt) * 5.0;
-        let elbU = chestY - 19.0 + breathRise * 0.75 + Math.abs(armSin) * (6.0 + sprintInt * 9.0) * rawWalkInt + airB * 12.0;
-        let elbL = side * (24.5 + (1 - rawWalkInt) * 2.5 + sprintInt * 5.5 + airB * 11.0 + berserk * 6.5);
-        let wrF = (16.5 + breathIdle * 2.2) * (1 - rawWalkInt) + armSin * (armFwdReach * 1.52) * armBackPull * rawWalkInt + airB * 24.0 + berserk * (1 - rawWalkInt) * 14.0;
-        let wrU = chestY - 32.0 + breathRise * 0.9 + armSin * (12.0 + sprintInt * 19.0) * rawWalkInt + airB * 28.0 + berserk * (1 - rawWalkInt) * 5.5;
-        let wrL = side * (21.5 + (1 - rawWalkInt) * 1.5 + sprintInt * 4.0 + airB * 9.0 + berserk * 7.5);
+        // Coiled athletic ready idle arm posture -> low heaving beast crouch arms in Berserk!
+        const idleDropB = berserkCrouch * (1 - rawWalkInt);
+        let elbF = (-7.5 + breathIdle * 1.4) * (1 - rawWalkInt) + armSin * armFwdReach * 0.85 * armBackPull * rawWalkInt + airB * 12.0 + idleDropB * 16.0;
+        let elbU = chestY - 19.0 + breathRise * 0.75 + Math.abs(armSin) * (6.0 + sprintInt * 9.0) * rawWalkInt + airB * 12.0 + idleDropB * 4.0;
+        let elbL = side * (25.5 + (1 - rawWalkInt) * 3.0 + sprintInt * 5.5 + airB * 11.0 + idleDropB * 9.5);
+        let wrF = (16.5 + breathIdle * 2.2) * (1 - rawWalkInt) + armSin * (armFwdReach * 1.52) * armBackPull * rawWalkInt + airB * 24.0 + idleDropB * 14.0;
+        let wrU = chestY - 32.0 + breathRise * 0.9 + armSin * (12.0 + sprintInt * 19.0) * rawWalkInt + airB * 28.0 - idleDropB * 16.0;
+        let wrL = side * (22.5 + (1 - rawWalkInt) * 2.5 + sprintInt * 4.0 + airB * 9.0 + idleDropB * 10.5);
 
         if (lg && side > 0) {
           if (lgT < lg.coilEnd) {
@@ -637,7 +658,7 @@ window.Kaiju3D = window.Kaiju3D || {};
       const headThrashRoll = Math.cos(time * 18) * (transErupt * 0.24 + roaring * 0.10);
       const headYaw = twistYaw + headThrashYaw;
       const headRoll = bodyRoll + headThrashRoll;
-      const headPitch = bodyPitch * 0.36 + 0.05 + transClutch * 0.35 - transErupt * 0.85 - (transActive ? 0 : roaring * 0.68);
+      const headPitch = bodyPitch * 0.36 + 0.05 - berserkCrouch * 0.14 + transClutch * 0.35 - transErupt * 0.85 - (transActive ? 0 : roaring * 0.68);
       const headDeltaPitch = headPitch - bodyPitch;
       const cHY = Math.cos(headThrashYaw), sHY = Math.sin(headThrashYaw);
       const cHP = Math.cos(headDeltaPitch), sHP = Math.sin(headDeltaPitch);
