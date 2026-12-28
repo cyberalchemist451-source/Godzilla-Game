@@ -22,6 +22,10 @@ window.Kaiju3D = window.Kaiju3D || {};
     kaijuTitle: document.getElementById('kaiju-title'),
     kaijuSelect: document.getElementById('kaiju-select'),
     humanSelect: document.getElementById('human-select'),
+    kaijuPickerBtn: document.getElementById('kaiju-picker-btn'),
+    kaijuPickerMenu: document.getElementById('kaiju-picker-menu'),
+    humanPickerBtn: document.getElementById('human-picker-btn'),
+    humanPickerMenu: document.getElementById('human-picker-menu'),
     destructionFill: document.getElementById('destruction-fill'),
     destructionText: document.getElementById('destruction-text'),
     buildingsText: document.getElementById('buildings-text'),
@@ -287,40 +291,73 @@ window.Kaiju3D = window.Kaiju3D || {};
     }
   }
 
+  function syncPickerUI(selectEl, pickerBtn, pickerMenu, activeValue, placeholder) {
+    if (selectEl) selectEl.value = activeValue;
+    let label = placeholder;
+    if (pickerMenu) {
+      for (const item of pickerMenu.querySelectorAll('.char-picker-item')) {
+        const isMatch = item.dataset.value === activeValue && activeValue !== '';
+        item.classList.toggle('active', isMatch);
+        if (isMatch) label = item.textContent;
+      }
+    } else if (selectEl && selectEl.selectedOptions && selectEl.selectedOptions[0]) {
+      label = selectEl.selectedOptions[0].textContent || placeholder;
+    }
+    if (pickerBtn) pickerBtn.textContent = label;
+  }
+
+  function closeAllCharPickers() {
+    for (const [btn, menu] of [[ui.kaijuPickerBtn, ui.kaijuPickerMenu], [ui.humanPickerBtn, ui.humanPickerMenu]]) {
+      if (menu) menu.classList.add('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function syncBothPickers() {
+    syncPickerUI(ui.kaijuSelect, ui.kaijuPickerBtn, ui.kaijuPickerMenu, playScale === 'kaiju' ? currentKaijuId : '', '—');
+    syncPickerUI(ui.humanSelect, ui.humanPickerBtn, ui.humanPickerMenu, playScale === 'human' ? currentHumanId : '', '—');
+  }
+
+  function populateCharPicker(selectEl, pickerMenu, list, activeId, placeholder) {
+    if (selectEl) {
+      selectEl.innerHTML = '';
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = placeholder;
+      selectEl.appendChild(none);
+      for (const def of list) {
+        const opt = document.createElement('option');
+        opt.value = def.id;
+        opt.textContent = def.name;
+        selectEl.appendChild(opt);
+      }
+    }
+    if (pickerMenu) {
+      pickerMenu.innerHTML = '';
+      for (const def of list) {
+        const item = document.createElement('div');
+        item.className = 'char-picker-item';
+        item.setAttribute('role', 'option');
+        item.dataset.value = def.id;
+        item.textContent = def.name;
+        pickerMenu.appendChild(item);
+      }
+    }
+  }
+
   function populateKaijuSelector() {
     const list = KaijuRegistry.list();
-    ui.kaijuSelect.innerHTML = '';
-    const none = document.createElement('option');
-    none.value = '';
-    none.textContent = '—';
-    ui.kaijuSelect.appendChild(none);
-    for (const def of list) {
-      const opt = document.createElement('option');
-      opt.value = def.id;
-      opt.textContent = def.name;
-      ui.kaijuSelect.appendChild(opt);
-    }
     if (list.length > 0 && !KaijuRegistry.get(currentKaijuId)) {
       currentKaijuId = list[0].id;
     }
-    ui.kaijuSelect.value = playScale === 'kaiju' ? currentKaijuId : '';
+    populateCharPicker(ui.kaijuSelect, ui.kaijuPickerMenu, list, playScale === 'kaiju' ? currentKaijuId : '', '—');
+    syncPickerUI(ui.kaijuSelect, ui.kaijuPickerBtn, ui.kaijuPickerMenu, playScale === 'kaiju' ? currentKaijuId : '', '—');
   }
 
   function populateHumanSelector() {
-    if (!ui.humanSelect) return;
     const list = HumanRegistry.list();
-    ui.humanSelect.innerHTML = '';
-    const none = document.createElement('option');
-    none.value = '';
-    none.textContent = '—';
-    ui.humanSelect.appendChild(none);
-    for (const def of list) {
-      const opt = document.createElement('option');
-      opt.value = def.id;
-      opt.textContent = def.name;
-      ui.humanSelect.appendChild(opt);
-    }
-    ui.humanSelect.value = playScale === 'human' ? currentHumanId : '';
+    populateCharPicker(ui.humanSelect, ui.humanPickerMenu, list, playScale === 'human' ? currentHumanId : '', '—');
+    syncPickerUI(ui.humanSelect, ui.humanPickerBtn, ui.humanPickerMenu, playScale === 'human' ? currentHumanId : '', '—');
   }
 
   function isHumanMode() {
@@ -432,6 +469,7 @@ window.Kaiju3D = window.Kaiju3D || {};
     if (ui.touchStrafeRow) ui.touchStrafeRow.classList.toggle('hidden', !isHuman);
     if (ui.humanSelect) ui.humanSelect.value = isHuman ? def.id : '';
     if (ui.kaijuSelect) ui.kaijuSelect.value = isHuman ? '' : def.id;
+    syncBothPickers();
   }
 
   function spawnKaiju(kaijuId, preservePosition = false) {
@@ -1235,10 +1273,15 @@ window.Kaiju3D = window.Kaiju3D || {};
   }
 
   function releaseControlFocus(el) {
-    if (!el || typeof el.blur !== 'function') return;
-    el.blur();
+    if (el && typeof el.blur === 'function') el.blur();
+    if (glCanvas && typeof glCanvas.focus === 'function') {
+      glCanvas.focus({ preventScroll: true });
+    }
     setTimeout(() => {
-      if (document.activeElement === el) el.blur();
+      if (el && document.activeElement === el) el.blur();
+      if (glCanvas && document.activeElement !== glCanvas && !controlsOpen) {
+        glCanvas.focus({ preventScroll: true });
+      }
     }, 0);
   }
 
@@ -1248,9 +1291,20 @@ window.Kaiju3D = window.Kaiju3D || {};
       code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight';
   }
 
+  window.addEventListener('keypress', (e) => {
+    const activeEl = document.activeElement;
+    if ((activeEl && (activeEl.tagName === 'SELECT' || activeEl.tagName === 'BUTTON')) ||
+        (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON'))) {
+      e.preventDefault();
+      releaseControlFocus(activeEl);
+    }
+  }, { capture: true });
+
   window.addEventListener('keydown', (e) => {
     sfx.unlock();
     const code = e.code;
+
+    closeAllCharPickers();
 
     if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && code === 'Escape') {
       e.preventDefault();
@@ -1759,7 +1813,30 @@ window.Kaiju3D = window.Kaiju3D || {};
     });
   }
 
-  function bindCharacterSelect(selectEl, getFallbackId, onSelectCharacter) {
+  function bindCharacterSelect(selectEl, pickerBtn, pickerMenu, getFallbackId, onSelectCharacter) {
+    if (pickerBtn && pickerMenu) {
+      pickerBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = pickerMenu.classList.contains('hidden');
+        closeAllCharPickers();
+        if (willOpen) {
+          pickerMenu.classList.remove('hidden');
+          pickerBtn.setAttribute('aria-expanded', 'true');
+        }
+        releaseControlFocus(pickerBtn);
+      });
+      pickerMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const item = e.target.closest('.char-picker-item');
+        if (!item) return;
+        const val = item.dataset.value;
+        closeAllCharPickers();
+        clearFrameError();
+        if (val) onSelectCharacter(val);
+        syncBothPickers();
+        releaseControlFocus(pickerBtn);
+      });
+    }
     if (!selectEl) return;
     selectEl.addEventListener('keydown', (e) => {
       if (!e.ctrlKey && !e.metaKey && !e.altKey && e.code !== 'Escape') {
@@ -1771,16 +1848,22 @@ window.Kaiju3D = window.Kaiju3D || {};
       clearFrameError();
       if (!e.target.value) {
         selectEl.value = getFallbackId();
+        syncBothPickers();
         releaseControlFocus(selectEl);
         return;
       }
       onSelectCharacter(e.target.value);
+      syncBothPickers();
       releaseControlFocus(selectEl);
     });
   }
 
-  bindCharacterSelect(ui.kaijuSelect, () => (playScale === 'kaiju' ? currentKaijuId : ''), (id) => spawnKaiju(id, true));
-  bindCharacterSelect(ui.humanSelect, () => (playScale === 'human' ? currentHumanId : ''), (id) => spawnHuman(id, true));
+  window.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('.char-picker')) closeAllCharPickers();
+  });
+
+  bindCharacterSelect(ui.kaijuSelect, ui.kaijuPickerBtn, ui.kaijuPickerMenu, () => (playScale === 'kaiju' ? currentKaijuId : ''), (id) => spawnKaiju(id, true));
+  bindCharacterSelect(ui.humanSelect, ui.humanPickerBtn, ui.humanPickerMenu, () => (playScale === 'human' ? currentHumanId : ''), (id) => spawnHuman(id, true));
 
   ui.resetBtn.addEventListener('click', () => {
     clearFrameError();

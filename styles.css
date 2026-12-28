@@ -139,6 +139,69 @@ html, body {
   cursor: pointer;
 }
 
+.char-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.char-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 112px;
+  text-align: left;
+  user-select: none;
+}
+
+.char-picker-btn::after {
+  content: '▾';
+  font-size: 0.72rem;
+  color: #8f9bb3;
+}
+
+.char-picker-btn:hover {
+  background: #232d40;
+  border-color: #465779;
+}
+
+.char-picker-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  min-width: 185px;
+  max-height: min(62vh, 360px);
+  overflow-y: auto;
+  background: #141a25;
+  border: 1px solid #384968;
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.6);
+  z-index: 60;
+}
+
+.char-picker-item {
+  padding: 7px 10px;
+  border-radius: 5px;
+  font-size: 0.84rem;
+  color: #dbe4f3;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.char-picker-item:hover {
+  background: #233044;
+  color: #ffffff;
+}
+
+.char-picker-item.active {
+  background: #2c3f60;
+  color: #ffffff;
+  font-weight: 600;
+}
+
 .btn-reset {
   background: #233044;
   color: #edf2f7;
@@ -173,6 +236,11 @@ html, body {
 #gl-canvas {
   cursor: crosshair;
   touch-action: none;
+  outline: none;
+}
+
+#gl-canvas:focus {
+  outline: none;
 }
 
 #overlay-canvas {
@@ -698,8 +766,14 @@ html, body {
     font-size: 0.76rem;
   }
 
-  #human-select {
+  #human-select, #human-picker-btn {
+    min-width: 84px;
     max-width: 132px;
+  }
+
+  .char-picker-menu {
+    left: 0;
+    right: auto;
   }
 
   .controls-window-body {
